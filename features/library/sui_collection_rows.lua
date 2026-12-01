@@ -7,6 +7,7 @@
 --   CollectionRows.infoText(marker, count)   -- "★ · 12 books", "12 books"
 --   CollectionRows.isActive()                -- true while the Library list rows are SimpleUI's
 --   CollectionRows.getPerPage() / setPerPage(n) -- portrait rows per page of the list; redraws an open list
+--   CollectionRows.eachOpenList(fn)          -- fn(list) for every open collections list
 --   CollectionRows.PER_PAGE_DEFAULT          -- portrait rows per page the list starts with
 --   CollectionRows.perPage(menu)             -- rows per page, as the detailed list gets
 --   CollectionRows.updateItems(menu, ...)    -- Menu.updateItems, then restyles the rows
@@ -38,15 +39,24 @@ function M.getPerPage()
     return M.PER_PAGE_DEFAULT
 end
 
--- Redraws the collections list of every open file manager or reader that
--- uses these rows.
-local function _refreshOpen()
+-- Calls fn(list) for the collections list of every open file manager or reader.
+function M.eachOpenList(fn)
     for _i, name in ipairs{ "apps/filemanager/filemanager", "apps/reader/readerui" } do
         local app = package.loaded[name]
         local manager = app and app.instance and app.instance.collections
         local list = manager and manager.coll_list
-        if list and rawget(list, "updateItems") == M.updateItems then list:updateItems(1) end
+        if list then fn(list) end
     end
+end
+
+-- Redraws every open collections list laid out with rows of its own size:
+-- these rows, or a detailed list view (see sui_collection_views).
+local function _refreshOpen()
+    M.eachOpenList(function(list)
+        if rawget(list, "updateItems") == M.updateItems or list.display_mode_type == "list" then
+            list:updateItems(1)
+        end
+    end)
 end
 
 -- The default value is not stored.

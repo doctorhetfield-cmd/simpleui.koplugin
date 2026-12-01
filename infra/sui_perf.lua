@@ -1,7 +1,8 @@
 -- sui_perf.lua — Simple UI
--- Opt-in timing marks for the reader → screen return. Enabled by the setting
--- simpleui_debug_return_timing; each mark logs the milliseconds since
--- Perf.begin() and the resident memory of the process (Linux only).
+-- Opt-in timing marks for screen transitions (reader → screen return, tab
+-- switches). Enabled by the setting simpleui_debug_return_timing; each mark
+-- logs the milliseconds since Perf.begin() and the resident memory of the
+-- process (Linux only).
 
 local UIManager   = require("ui/uimanager")
 local logger      = require("logger")

@@ -733,12 +733,8 @@ local function buildScreens(st)
                 -- Invalidate the live screen's module-list cache (gap/bento fingerprint).
                 local SE = package.loaded["engines/sui_screen_engine"]
                     or package.loaded["screens/sui_homescreen"]
-                if SE and SE.getInstance then
-                    local live = SE.getInstance(st.screen_id or "hs")
-                    if live then live._enabled_mods_cache = nil end
-                elseif SE and SE._instance then
-                    SE._instance._enabled_mods_cache = nil
-                end
+                local live = SE and SE.alive(st.screen_id or "hs")
+                if live then live._enabled_mods_cache = nil end
             end,
         })
     end

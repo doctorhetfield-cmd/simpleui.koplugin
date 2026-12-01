@@ -737,12 +737,7 @@ local function _registerBuiltins()
                 end
                 local ok_hs, HS = pcall(require, "screens/sui_homescreen")
                 if ok_hs and HS and type(HS.show) == "function" then
-                    local saved_page = HS._current_page or 1
-                    if ctx.already_active then
-                        HS._current_page = 1
-                    elseif saved_page <= 1 then
-                        HS._current_page = 1
-                    end
+                    if ctx.already_active then HS.setSavedPage("hs", 1) end
                     local on_qa_tap = function(aid)
                         if plugin then
                             plugin:_navigate(aid, plugin.ui, Config.loadTabConfig(), false)
@@ -756,6 +751,12 @@ local function _registerBuiltins()
                             BB.setActiveAndRefreshFM(plugin, "homescreen", tabs)
                         else
                             plugin.active_action = "homescreen"
+                        end
+                    end
+                    if plugin then
+                        local ok_p, Patches = pcall(require, "infra/sui_patches")
+                        if ok_p and Patches and Patches.raiseParkedScreen(plugin, HS) then
+                            return
                         end
                     end
                     HS.show(on_qa_tap, on_goal_tap)
@@ -2029,6 +2030,41 @@ function QA.getEntry(id)
     end
     _dyn_entry.dim   = dim
     return _dyn_entry
+end
+
+-- Resolved label, icon and active state of each id, as one comparable string.
+function QA.stateSignature(ids)
+    local parts = {}
+    for i, id in ipairs(ids) do
+        local entry = QA.getEntry(id)
+        parts[i] = tostring(entry.label) .. "\0" .. tostring(entry.icon) .. (entry.dim and "\0dim" or "")
+    end
+    return table.concat(parts, "\1")
+end
+
+-- Remembers on a module root what resumeInPlace compares against: the build
+-- width, the action ids and their state.
+function QA.markResumable(root, w, ids)
+    root._sui_w      = w
+    root._sui_qa_ids = table.concat(ids, "\0")
+    root._sui_qa_sig = QA.stateSignature(ids)
+    return root
+end
+
+-- onResume of a root marked by markResumable: false when nothing changed,
+-- "rebuild" when the ids changed or `render(w)` returns nil, otherwise swaps
+-- in the body of the root `render` returns and frees the old one.
+function QA.resumeInPlace(content, ids, render)
+    if table.concat(ids, "\0") ~= content._sui_qa_ids then return "rebuild" end
+    local sig = QA.stateSignature(ids)
+    if sig == content._sui_qa_sig then return false end
+    local fresh = render(content._sui_w)
+    if not fresh then return "rebuild" end
+    local old = content[1]
+    content[1] = fresh[1]
+    content._sui_qa_sig = sig
+    old:free()
+    return true
 end
 
 -- ---------------------------------------------------------------------------

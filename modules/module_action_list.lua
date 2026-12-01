@@ -258,9 +258,16 @@ local function _migrateLabelScale(mod_id, pfx)
     SUISettings:del(pfx .. mod_id .. "_item_label_scale")
 end
 
-function M.build(w, ctx)
-    if not M.isEnabled(ctx.pfx) then return nil end
-    local qa_ids    = SUISettings:readSetting(ctx.pfx .. ITEMS_KEY) or {}
+local function validIds(ctx)
+    return QA.filterValidIds(SUISettings:readSetting(ctx.pfx .. ITEMS_KEY) or {})
+end
+
+-- Registers each row as a D-pad focus row of its own.
+local function registerStops(ctx, stops)
+    for i, stop in ipairs(stops) do ctx.kbStops(MOD_ID .. ":" .. i, { stop }) end
+end
+
+local function render(w, ctx, qa_ids, on_stops)
     local show_icons = not isIconHidden(ctx.pfx, MOD_SUFFIX)
     local align     = getAlignment(ctx.pfx, MOD_SUFFIX)
     local lf        = ctx.landscape_factor or 1
@@ -269,10 +276,32 @@ function M.build(w, ctx)
     local styles = Config.resolveTextStyles(ctx, MOD_ID, M.text_elems)
     d.fs = math.max(8, math.floor(d.fs * lf * (styles.label.scale or 1)))
     d.lbl_face, d.lbl_bold = SUIStyle.getTextFace(styles.label, d.fs)
-    return buildListWidget(w, qa_ids, show_icons, align, ctx.on_qa_tap, d, ctx.ink or Chrome.PLAIN_INK,
-        ctx.kbStops and function(stops)
-            for i, stop in ipairs(stops) do ctx.kbStops(MOD_ID .. ":" .. i, { stop }) end
-        end)
+    return buildListWidget(w, qa_ids, show_icons, align, ctx.on_qa_tap, d, ctx.ink or Chrome.PLAIN_INK, on_stops)
+end
+
+function M.build(w, ctx)
+    if not M.isEnabled(ctx.pfx) then return nil end
+    local qa_ids = validIds(ctx)
+    local widget = render(w, ctx, qa_ids, ctx.kbStops and function(stops) registerStops(ctx, stops) end)
+    return QA.markResumable(widget, w, qa_ids)
+end
+
+-- Rebuilds the rows in place when an action's label, icon or state changed;
+-- "rebuild" when the configured actions or the list width changed.
+function M.onResume(content, ctx)
+    local qa_ids = validIds(ctx)
+    local stops
+    local res = QA.resumeInPlace(content, qa_ids, function(w)
+        local fresh = render(w, ctx, qa_ids, ctx.kbStops and function(st) stops = st end)
+        -- The module chrome hugs the rows, so a wider or narrower list moves it.
+        if fresh[1]:getSize().w ~= content[1]:getSize().w then
+            fresh:free()
+            return nil
+        end
+        return fresh
+    end)
+    if res == true and stops then registerStops(ctx, stops) end
+    return res
 end
 
 function M.getHeight(ctx)

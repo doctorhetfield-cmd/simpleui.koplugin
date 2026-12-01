@@ -16,8 +16,9 @@
 -- rotation handling (ScreenWidget:onSetRotationMode) is generic and needs
 -- no hook from instance_cfg. screens/sui_homescreen.lua owns the
 -- built-in Homescreen's identity (id "hs" and its settings prefix/layout
--- key) and overrides ScreenEngine.show() to pass it in. The one exception is
--- _BUILTIN_ID (below), needed by _sget/_sset's legacy flat-state dispatch.
+-- key) and overrides ScreenEngine.show() to pass it in. The engine still
+-- names it through _BUILTIN_ID (below): the default id of _sget/_sset, the
+-- only screen that can be parked, and the first id in the screen listings.
 --
 -- screens/sui_homescreen.lua re-exports this file's module table (mutating
 -- it, not wrapping it — see that file's header) for every existing
@@ -61,6 +62,7 @@ local lfs              = require("libs/libkoreader-lfs")
 local VirtualPaths     = require("infra/sui_virtual_paths")
 local SUIWallpaper     = require("features/sui_wallpaper")
 local Backdrop         = require("infra/sui_backdrop")
+local WindowStack      = require("infra/sui_window_stack")
 local ScreenGestures   = require("engines/sui_screen_gestures")
 
 -- ---------------------------------------------------------------------------
@@ -176,21 +178,17 @@ function DotWidget:paintTo(bb, x, y)
     end
 end
 
--- Forward declaration needed so onCloseWidget() can reference it.
---
--- ScreenEngine is BOTH the module's public API (ScreenEngine.show, style
--- getters/setters, wallpaper, etc. — singleton/global) AND, for the
--- built-in Homescreen only (id == _BUILTIN_ID), the flat-field state store
--- (_instance, _cached_books_state, _current_page, _cfg_cache,
--- _stats_need_refresh, _library_was_visited) that main.lua, sui_patches.lua
--- and several modules already read/write directly via
--- require("screens/sui_homescreen").<field>. Those fields keep their exact
--- names and flat shape here for backward compatibility.
---
--- Custom Screens get the equivalent per-id bookkeeping in
--- ScreenEngine._cs_state[id] instead (see _sget/_sset below) — nothing
--- external depends on that shape, so it's free to be per-id from day one.
-local ScreenEngine = { _instance = nil, _cs_state = {} }
+-- ScreenEngine is the module's public API (ScreenEngine.show, style
+-- getters/setters, wallpaper, etc.). Per-screen state (_instance,
+-- _cached_books_state, _current_page, _cfg_cache, ...) lives in a table keyed
+-- by screen id, reachable only through the accessors below.
+local ScreenEngine = {}
+
+-- Per-screen state by id, "hs" included.
+local _state = {}
+-- The parked screen (at most one) and the file-browser-visited mark.
+local _parked_inst
+local _library_visited
 
 -- ---------------------------------------------------------------------------
 -- Soft-park (reader round-trip optimisation)
@@ -216,40 +214,124 @@ end
 -- Code-only; not exposed in any menu. Has no effect while "Fast Book Closing" is off.
 ScreenEngine.KEEP_PARKED_ACROSS_SUSPEND = true
 
--- The built-in Homescreen's id — the one place in this file that still
--- "knows" the built-in Homescreen exists, needed because _sget/_sset (below)
--- must decide whether to use the legacy flat-state shape or the per-id
--- ScreenEngine._cs_state[id] shape, a backward-compatibility concern tied to
--- this exact id and not something a Custom Screen's instance_cfg can opt
--- into.
+-- The built-in Homescreen's id.
 local _BUILTIN_ID = "hs"
 
--- ---------------------------------------------------------------------------
--- _sget(id, field) / _sset(id, field, value)
---
--- Single dispatch point for every singleton-shaped state field listed above.
--- id == _BUILTIN_ID reads/writes the flat ScreenEngine.<field>, exactly as
--- before, for backward compatibility with external callers. Any other id (a
--- Custom Screen) reads/writes ScreenEngine._cs_state[id].<field> instead,
--- auto-vivifying that per-id table on first write.
--- ---------------------------------------------------------------------------
+-- _sget(id, field) / _sset(id, field, value): per-screen state in _state[id],
+-- created on first write. A nil id means the built-in Homescreen.
 local function _sget(id, field)
-    if id == _BUILTIN_ID or not id then return ScreenEngine[field] end
-    local st = ScreenEngine._cs_state[id]
+    id = id or _BUILTIN_ID
+    local st = _state[id]
     return st and st[field]
 end
 
 local function _sset(id, field, value)
-    if id == _BUILTIN_ID or not id then
-        ScreenEngine[field] = value
-        return
-    end
-    local st = ScreenEngine._cs_state[id]
+    id = id or _BUILTIN_ID
+    local st = _state[id]
     if not st then
         st = {}
-        ScreenEngine._cs_state[id] = st
+        _state[id] = st
     end
     st[field] = value
+end
+
+-- ---------------------------------------------------------------------------
+-- Parking slot
+--
+-- At most one screen (the built-in Homescreen) is parked at a time: alive and
+-- in the window stack but hidden. A parked screen lives only in
+-- _parked_inst, never in the visible slot, so a visible instance is always
+-- open and shown. The widget keeps inst._parked = "reader" | "tab".
+-- ---------------------------------------------------------------------------
+function ScreenEngine.getParked(id)
+    local inst = _parked_inst
+    if inst and inst._id == id then return inst end
+end
+
+-- Closes the parked screen for real, keeping its books state and page for the
+-- next open. Its module-settings snapshot is discarded, as the reason for the
+-- drop is usually a settings or layout change.
+function ScreenEngine.dropParked()
+    local inst = _parked_inst
+    if not inst then return end
+    _parked_inst = nil
+    inst._parked = nil
+    inst._cfg_cache = nil
+    inst._navbar_closing_intentionally = true
+    UIManager:close(inst)
+    inst._navbar_closing_intentionally = nil
+end
+
+-- Single invalidation point for config/layout changes: drops the parked screen
+-- (for `id`, or any when nil) and clears the stored module-settings snapshot.
+-- Live instances and their ctx are left to the caller.
+function ScreenEngine.configChanged(id)
+    if not id or ScreenEngine.getParked(id) then ScreenEngine.dropParked() end
+    if id then
+        _sset(id, "_cfg_cache", nil)
+    else
+        for _, sid in ipairs(ScreenEngine.knownScreenIds()) do
+            _sset(sid, "_cfg_cache", nil)
+        end
+    end
+end
+
+-- Parks `inst` (the built-in Homescreen only), optionally right below `anchor`
+-- in the window stack. Returns false, changing nothing, when `inst` cannot be
+-- parked or is not on the stack together with the anchor.
+function ScreenEngine.park(inst, reason, anchor)
+    if not (inst and inst._id == _BUILTIN_ID) then return false end
+    if reason ~= "reader" and reason ~= "tab" then return false end
+    local stack = UIManager._window_stack
+    if not WindowStack.indexOf(stack, inst) then return false end
+    if anchor and not WindowStack.indexOf(stack, anchor) then return false end
+    if _parked_inst and _parked_inst ~= inst then
+        ScreenEngine.dropParked()
+    end
+    inst._parked = reason
+    inst:_pauseBackgroundWork()
+    if inst._db_conn then
+        pcall(function() inst._db_conn:close() end)
+        inst._db_conn = nil
+    end
+    if inst._ctx_cache then inst._ctx_cache.db_conn = nil end
+    _sset(_BUILTIN_ID, "_current_page", inst._current_page)
+    _sset(_BUILTIN_ID, "_instance", nil)
+    _parked_inst = inst
+    if anchor then WindowStack.moveBelow(stack, inst, anchor) end
+    return true
+end
+
+-- Parks `inst` under the reader that is about to open when Fast Book Closing
+-- is on and no other screen is live. Returns whether it is parked.
+function ScreenEngine.parkForReader(inst)
+    if inst._id ~= _BUILTIN_ID or not ScreenEngine.isSoftParkEnabled() then return false end
+    -- A parked screen is not counted as live; only the others are.
+    local others = #ScreenEngine.visibleScreenIds() - (inst._parked and 0 or 1)
+    return others == 0 and ScreenEngine.park(inst, "reader")
+end
+
+-- Takes the parked screen back to the top of the stack and into the live slot.
+-- Returns nil, closing it for real, when it left the stack or its layout no
+-- longer matches the screen width.
+function ScreenEngine.unpark(id)
+    local inst = ScreenEngine.getParked(id)
+    if not inst then return nil end
+    local stale = inst._layout_sw ~= nil and inst._layout_sw ~= Screen:getWidth()
+    if stale then
+        -- Dropping the dimension caches also closes the parked screen.
+        UI.invalidateDimCache()
+        SUIWallpaper.freeCache()
+        return nil
+    end
+    if not WindowStack.moveToTop(UIManager._window_stack, inst) then
+        ScreenEngine.dropParked()
+        return nil
+    end
+    _parked_inst = nil
+    inst._parked = nil
+    _sset(id, "_instance", inst)
+    return inst
 end
 
 -- ---------------------------------------------------------------------------
@@ -865,10 +947,14 @@ end
 -- ---------------------------------------------------------------------------
 
 -- Builds one full-screen gesture range per SCREEN_GESTURE_EVENTS entry. The
--- range is resolved at match time because the widget's dimen is resized and
--- positioned after construction.
+-- range is resolved at match time so it follows rotation; the widget's dimen
+-- stops above the bottom bar, where the navbar handlers also act.
 function ScreenWidget:_buildGestureEvents()
-    local function fullRange() return self.dimen end
+    local range = Geom:new{ x = 0, y = 0 }
+    local function fullRange()
+        range.w, range.h = Screen:getWidth(), Screen:getHeight()
+        return range
+    end
     local events = {}
     for _, def in ipairs(SCREEN_GESTURE_EVENTS) do
         events[def.event] = { GestureRange:new{ ges = def.ges, range = fullRange } }
@@ -1063,13 +1149,8 @@ end
 -- True when module `mod_id` is laid out on the visible page (or, in landscape,
 -- on either page of the visible spread).
 function ScreenWidget:_isModOnVisiblePage(mod_id)
-    local pages = self._enabled_mods_cache and self._enabled_mods_cache.pages_of_mods
-    local cur   = self._current_page or 1
-    local mods  = pages and pages[cur]
-    if not mods then return false end
-    if _pageHasMod(mods, mod_id) then return true end
-    local next_mods = _isLandscape() and pages[cur + 1]
-    return next_mods and _pageHasMod(next_mods, mod_id) or false
+    local shown = self:_shownMods()
+    return shown ~= nil and _pageHasMod(shown, mod_id)
 end
 
 -- Screen-space area a book module occupies. The pooled layout wrapper is
@@ -2029,6 +2110,24 @@ end
 -- (see ModuleChrome.ink). A module with `owns_chrome` is built at the full
 -- column width and mounted as it is: it draws its own boxes. `min_h` is the
 -- least height of the box (the row's tallest column, see _pack_bento).
+-- Ctx fields _buildModWidget sets for each module before its build.
+local MOD_CTX_FIELDS = { "col_w", "grow_h", "text_alpha", "ink", "palette" }
+
+-- Copies the per-module fields of `ctx` (nil ones included, as absent keys).
+local function modCtxSnapshot(ctx)
+    local snap = {}
+    for _, k in ipairs(MOD_CTX_FIELDS) do snap[k] = ctx[k] end
+    return snap
+end
+
+-- Puts back on the cached ctx the per-module fields `slot` was built with,
+-- before an in-place refresh of its module.
+function ScreenWidget:_applyModCtx(slot)
+    local ctx, snap = self._ctx_cache, slot.mod_ctx
+    if not (ctx and snap) then return end
+    for _, k in ipairs(MOD_CTX_FIELDS) do ctx[k] = snap[k] end
+end
+
 function ScreenWidget:_buildModWidget(mod, col_w, ctx, min_h)
     local ModuleChrome = require("features/sui_module_chrome")
     local chrome, build_w
@@ -2342,6 +2441,7 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
     self._clock_live        = nil
     self._clock_body_ref    = body
     self._stats_mod_slots   = {}
+    self._resume_mod_slots  = {}
     self._book_mod_slots    = {}
     self._book_mod_empty    = {}  -- book mod id -> col_w of a module built with no items
     self._cover_mod_slots   = {}
@@ -2413,17 +2513,22 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
             end
             cell[#cell+1] = self:_makeModWrapper(mod, widget, col_w)
 
+            local mod_ctx = modCtxSnapshot(ctx)
             if mod.has_covers and type(mod.updateCovers) == "function" then
-                self._cover_mod_slots[mod.id] = { mod = mod, widget = content }
+                self._cover_mod_slots[mod.id] = { mod = mod, widget = content, mod_ctx = mod_ctx }
             end
             if type(mod.updateStats) == "function" then
-                self._stats_mod_slots[mod.id] = { mod = mod, content = content }
+                self._stats_mod_slots[mod.id] = { mod = mod, content = content, mod_ctx = mod_ctx }
+            end
+            if type(mod.onResume) == "function" then
+                self._resume_mod_slots[mod.id] = { mod = mod, content = content, mod_ctx = mod_ctx }
             end
             -- Stash for _register_cell (widget, content + col_w needed by book slots).
             cell._sui_mod = mod
             cell._sui_widget = widget
             cell._sui_content = content
             cell._sui_col_w = col_w
+            cell._sui_mod_ctx = mod_ctx
             return cell
         end
 
@@ -2450,12 +2555,14 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
                     index    = #cell,
                     col_w    = col_w,
                     has_menu = true,
+                    mod_ctx  = cell._sui_mod_ctx,
                 }
             end
             cell._sui_mod = nil
             cell._sui_widget = nil
             cell._sui_content = nil
             cell._sui_col_w = nil
+            cell._sui_mod_ctx = nil
         end
 
         -- Packs mods into parent_body. container_w is the full available
@@ -2773,6 +2880,9 @@ function ScreenWidget:_setSlotDirty(mod_id, slot)
     end
 end
 
+-- Pause between data pass steps.
+local _DATA_STEP_GAP_S = 0.02
+
 -- ---------------------------------------------------------------------------
 -- _scheduleDataRefresh — queues the deferred data pass that follows a paint:
 -- authoritative book list, stats and in-place module updates. Calls made
@@ -2788,36 +2898,52 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
         -- pending flag in place, only ever from true to false, means
         -- the callback always does at least as much work as the
         -- strongest caller seen before it fires, regardless of
-        -- arrival order.
-        if not stats_only then
+        -- arrival order. Once the pass has started reading data, the
+        -- request is kept for another pass queued when this one ends.
+        if self._refresh_rerun ~= nil then
+            self._refresh_rerun = (self._refresh_rerun == "full" or not stats_only) and "full" or "stats"
+        elseif not stats_only then
             self._refresh_pending_stats_only = false
         end
         return
     end
     self._refresh_scheduled = true
     self._refresh_pending_stats_only = stats_only
+    -- nil until the pass starts; then false, or the refresh asked meanwhile.
+    self._refresh_rerun = nil
+    self._rebuild_queued = nil
     local token = {}
     self._pending_refresh_token = token
+    -- State of this pass, set by its first step.
+    local pass = {}
 
-    UIManager:scheduleIn(0.05, function()
-        if self._pending_refresh_token ~= token then return end
-        if _sget(self._id, "_instance") ~= self then return end
+    -- Ends this pass: none is pending any more.
+    local function stop()
         self._refresh_scheduled = false
-        -- Read live rather than the closed-over parameter: a later
-        -- caller may have upgraded this pending refresh (see above).
-        local pending_stats_only = self._refresh_pending_stats_only
+        self._pending_refresh_token = nil
+        self._refresh_rerun = nil
+    end
 
-        Perf.mark("data refresh start")
-        if not self._db_conn then
-            self._db_conn = Config.openStatsDB()
-        end
-        Perf.mark("data refresh: db opened")
-
-        if self._ctx_cache then
+    -- The pass runs one step at a time, with an input read between steps.
+    -- Steps only read data into the ctx; the last one updates the shown
+    -- modules and marks them dirty, in one go. A step with nothing to do
+    -- (need() false) is skipped when its turn comes; the last step has none.
+    local steps = {
+        -- Books.
+        { run = function()
+            -- Read live rather than the closed-over parameter: a later
+            -- caller may have upgraded this pending refresh (see above).
+            pass.stats_only = self._refresh_pending_stats_only
+            self._refresh_rerun = false
+            Perf.mark("data refresh start")
+            if not self._db_conn then
+                self._db_conn = Config.openStatsDB()
+            end
+            Perf.mark("data refresh: db opened")
+            if not self._ctx_cache then return false end
             -- A deferred first paint built the ctx without a connection.
             self._ctx_cache.db_conn = self._db_conn
-            -- 1. Get new book metadata (prefetchBooks).
-            if not pending_stats_only then
+            if not pass.stats_only then
                 local new_bs = self:_prefetchBooks()
                 if new_bs then
                     self._cached_books_state = new_bs
@@ -2866,22 +2992,16 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
                 -- Slots only exist for the modules of the displayed page(s)
                 -- (two in a landscape spread), so only those are checked.
                 local missing_slot = false
-                local pages = self._enabled_mods_cache and self._enabled_mods_cache.pages_of_mods or {}
-                local shown = { pages[self._current_page] }
-                if _isLandscape() then shown[2] = pages[self._current_page + 1] end
                 -- A module that built with no items only forces the rebuild
                 -- when the authoritative data now gives it some.
-                for _, page_mods in pairs(shown) do
-                    for _, mod in ipairs(page_mods) do
-                        if mod.is_book_mod and not self._book_mod_slots[mod.id] then
-                            local empty_w = self._book_mod_empty and self._book_mod_empty[mod.id]
-                            if not empty_w or self:_bookModHasItems(mod, empty_w) then
-                                missing_slot = mod.id
-                                break
-                            end
+                for _, mod in ipairs(self:_shownMods() or {}) do
+                    if mod.is_book_mod and not self._book_mod_slots[mod.id] then
+                        local empty_w = self._book_mod_empty and self._book_mod_empty[mod.id]
+                        if not empty_w or self:_bookModHasItems(mod, empty_w) then
+                            missing_slot = mod.id
+                            break
                         end
                     end
-                    if missing_slot then break end
                 end
                 if missing_slot then
                     Perf.mark("screen data refresh: full rebuild, no slot for " .. missing_slot)
@@ -2891,30 +3011,40 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
             end
 
             Perf.mark("data refresh: books resolved")
-            -- 2. Get new global stats
+        end },
+        -- Global stats.
+        { run = function()
             local SP = _getStatsProvider()
-            if SP then
-                local new_stats = SP.get(self._db_conn, self._ctx_cache.year_str, self._ctx_cache._needs_books)
-                if new_stats then self._ctx_cache.stats = new_stats end
-                if self._ctx_cache._needs_status and SP.getStatusCounts then
-                    self._ctx_cache.status_counts = SP.getStatusCounts()
-                end
-                Perf.mark("data refresh: status counts done")
-                if self._ctx_cache._needs_records and SP.getSessionRecords then
-                    self._ctx_cache.session_records = SP.getSessionRecords(self._db_conn)
-                end
-                Perf.mark("data refresh: session records done")
-                if self._ctx_cache._needs_year and SP.getYearData then
-                    self._ctx_cache.year_data = SP.getYearData(self._db_conn)
-                end
-                Perf.mark("data refresh: year data done")
-                if self._ctx_cache._needs_charts and SP.getChartData then
-                    self._ctx_cache.stat_charts = SP.getChartData(self._db_conn)
-                end
-                Perf.mark("data refresh: chart data done")
+            if not SP then return end
+            local new_stats = SP.get(self._db_conn, self._ctx_cache.year_str, self._ctx_cache._needs_books)
+            if new_stats then self._ctx_cache.stats = new_stats end
+            if self._ctx_cache._needs_status and SP.getStatusCounts then
+                self._ctx_cache.status_counts = SP.getStatusCounts()
             end
-
-            Perf.mark("data refresh: global stats done")
+            Perf.mark("data refresh: status counts done")
+        end },
+        -- Session records and year data.
+        { need = function()
+            return self._ctx_cache._needs_records or self._ctx_cache._needs_year
+        end, run = function()
+            local SP = _getStatsProvider()
+            if not SP then return end
+            if self._ctx_cache._needs_records and SP.getSessionRecords then
+                self._ctx_cache.session_records = SP.getSessionRecords(self._db_conn)
+            end
+            Perf.mark("data refresh: session records done")
+            if self._ctx_cache._needs_year and SP.getYearData then
+                self._ctx_cache.year_data = SP.getYearData(self._db_conn)
+            end
+            Perf.mark("data refresh: year data done")
+        end },
+        -- Chart data and per-book stats.
+        { run = function()
+            local SP = _getStatsProvider()
+            if SP and self._ctx_cache._needs_charts and SP.getChartData then
+                self._ctx_cache.stat_charts = SP.getChartData(self._db_conn)
+            end
+            Perf.mark("data refresh: chart data done")
             local MC = package.loaded["modules/module_currently"]
             if MC and MC.fetchBookStatsForCtx and self._ctx_cache.current_fp then
                 local pe = self._ctx_cache.prefetched and self._ctx_cache.prefetched[self._ctx_cache.current_fp]
@@ -2943,14 +3073,18 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
             end
 
             Perf.mark("data refresh: book stats done")
-            -- 3. Update Book Modules
+        end },
+        -- Shown modules updated in place.
+        { run = function()
+            -- Book modules
             -- Try updateStats in-place first (O(1), zero alloc).
             -- Only rebuilds the full widget if the module doesn't have updateStats
             -- (fallback for modules that don't support in-place update).
-            if not pending_stats_only then
+            if not pass.stats_only then
                 for id, slot in pairs(self._book_mod_slots or {}) do
                     local updated_in_place = false
                     if type(slot.mod.updateStats) == "function" then
+                        self:_applyModCtx(slot)
                         local ok, result = pcall(slot.mod.updateStats, slot.content, self._ctx_cache)
                         updated_in_place = ok and result
                     end
@@ -2975,14 +3109,15 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
             end
 
             Perf.mark("data refresh: book modules done")
-            -- 4. Update Stats Modules
+            -- Stats modules
             -- Each slot uses setDirty targeted at its own dimen,
             -- avoiding a global repaint of the entire screen.
             -- updateStats() returns false when _changed flags show none of the
             -- module's fields were re-fetched — skip setDirty entirely in that case.
             for id, slot in pairs(self._stats_mod_slots or {}) do
                 -- Book modules were already updated above, unless this pass is stats-only.
-                if pending_stats_only or not (self._book_mod_slots and self._book_mod_slots[id]) then
+                if pass.stats_only or not (self._book_mod_slots and self._book_mod_slots[id]) then
+                    self:_applyModCtx(slot)
                     local ok, changed = pcall(slot.mod.updateStats, slot.content, self._ctx_cache)
                     if not ok then
                         logger.warn("simpleui: updateStats failed for " .. tostring(id) .. ": " .. tostring(changed))
@@ -2992,8 +3127,28 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
                 end
             end
             Perf.finish("screen data refresh done")
+        end },
+    }
+
+    local function runStep(i)
+        if self._pending_refresh_token ~= token then return end
+        if _sget(self._id, "_instance") ~= self or self._parked or self._suspended
+                or (i > 1 and not self._ctx_cache) then
+            return stop()
         end
-    end)
+        while steps[i].need and not steps[i].need() do i = i + 1 end
+        if steps[i].run() == false then return stop() end
+        if self._pending_refresh_token ~= token then return end
+        if steps[i + 1] then
+            UI.scheduleAfterRound(_DATA_STEP_GAP_S, runStep, i + 1)
+            return
+        end
+        local rerun = self._refresh_rerun
+        stop()
+        if rerun then self:_scheduleDataRefresh(rerun == "stats") end
+    end
+
+    UI.scheduleAfterRound(0.05, runStep, 1)
 end
 
 -- ---------------------------------------------------------------------------
@@ -3034,14 +3189,18 @@ function ScreenWidget:_refresh(keep_cache, books_only, stats_only, page_turn)
     self._cfg_cache          = nil
     _sset(self._id, "_cfg_cache", nil)
 
-    if self._refresh_scheduled then return end
+    -- A queued rebuild covers this call; it supersedes a pending data pass.
+    if self._refresh_scheduled and self._rebuild_queued then return end
     self._refresh_scheduled = true
+    self._rebuild_queued = true
+    self._refresh_rerun = nil
     local token = {}
     self._pending_refresh_token = token
     UIManager:scheduleIn(0, function()
         if self._pending_refresh_token ~= token then return end
         if _sget(self._id, "_instance") ~= self then return end
         self._refresh_scheduled = false
+        self._rebuild_queued = nil
         if not self._navbar_container then return end
         self:_updatePage(false)
         self:_repaintIfShown("ui")
@@ -3203,7 +3362,8 @@ function ScreenWidget:_refreshBookModSlot(mod_id)
     -- so the slot is registered again here.
     if self._cover_mod_slots and slot.mod.has_covers
             and type(slot.mod.updateCovers) == "function" then
-        self._cover_mod_slots[mod_id] = { mod = slot.mod, widget = new_content }
+        self._cover_mod_slots[mod_id] = { mod = slot.mod, widget = new_content,
+                                          mod_ctx = slot.mod_ctx }
     end
 
     -- slot.mod.build() above can have queued brand-new files for cover
@@ -3324,6 +3484,7 @@ function ScreenWidget:_scheduleCoverPoll()
 
         for mod_id, slot in pairs(slots) do
             if type(slot.mod.updateCovers) == "function" then
+                self_ref:_applyModCtx(slot)
                 local ok, all_done, changed = pcall(slot.mod.updateCovers, slot.widget, ctx)
                 if ok then
                     local wrapper = self_ref._wrapper_pool and self_ref._wrapper_pool[mod_id]
@@ -3528,8 +3689,8 @@ end
 local _stats_sync_finish_scheduled = false
 
 function ScreenEngine.prepareForStatsSync()
-    for _, id in ipairs(ScreenEngine.liveScreenIds()) do
-        local inst = ScreenEngine.getInstance(id)
+    for _, id in ipairs(ScreenEngine.visibleScreenIds()) do
+        local inst = ScreenEngine.alive(id)
         if inst and inst._db_conn then
             pcall(function() inst._db_conn:close() end)
             inst._db_conn = nil
@@ -3557,11 +3718,11 @@ end
 
 function ScreenEngine.finishStatsSync()
     Config.endStatsSyncGuard()
-    for _, id in ipairs(ScreenEngine.liveScreenIds()) do
-        local inst = ScreenEngine.getInstance(id)
+    for _, id in ipairs(ScreenEngine.knownScreenIds()) do
+        local inst = ScreenEngine.alive(id)
         if inst then
             inst._ctx_cache = nil
-            if not inst._parked and _sget(inst._id, "_instance") == inst then
+            if _sget(inst._id, "_instance") == inst then
                 pcall(function() inst:_refresh(false) end)
             end
         end
@@ -3588,6 +3749,94 @@ function ScreenWidget:_pauseBackgroundWork()
     if ClockMod and ClockMod.cancelRefresh then ClockMod.cancelRefresh() end
 end
 
+-- Modules of the displayed page (both pages of a landscape spread), or nil
+-- when the page list is unknown.
+function ScreenWidget:_shownMods()
+    local pages = self._enabled_mods_cache and self._enabled_mods_cache.pages_of_mods
+    if not pages then return nil end
+    local cur = self._current_page or 1
+    local shown = {}
+    for _, mod in ipairs(pages[cur] or {}) do shown[#shown + 1] = mod end
+    if _isLandscape() then
+        for _, mod in ipairs(pages[cur + 1] or {}) do shown[#shown + 1] = mod end
+    end
+    return shown
+end
+
+-- True when the page list is unknown, or a module on the displayed page(s) has
+-- no in-place update path (see Registry.updatesInPlace) and so shows stale
+-- data until the page is rebuilt.
+function ScreenWidget:_shownPageNeedsRebuild()
+    local shown = self:_shownMods()
+    if not shown then return true end
+    for _, mod in ipairs(shown) do
+        if not Registry.updatesInPlace(mod) then return true end
+    end
+    return false
+end
+
+-- Runs onResume of the shown modules that declare it; repaints the ones
+-- changed in place. Returns true, without running the rest, as soon as one
+-- asks for a page rebuild.
+function ScreenWidget:_runResumeHooks()
+    local slots = self._resume_mod_slots
+    if not (slots and next(slots)) then return false end
+    for _, mod in ipairs(self:_shownMods() or {}) do
+        local slot = slots[mod.id]
+        if slot then
+            self:_applyModCtx(slot)
+            local ok, res = pcall(slot.mod.onResume, slot.content, self._ctx_cache)
+            if not ok then
+                logger.warn("simpleui: onResume failed for " .. tostring(mod.id) .. ": " .. tostring(res))
+            elseif res == "rebuild" then
+                return true
+            elseif res then
+                self:_setSlotDirty(mod.id, slot)
+            end
+        end
+    end
+    return false
+end
+
+-- Repaints a screen just raised from the parking slot, keeping its built page:
+-- shown modules run onResume, books and stats are re-read in place, and the
+-- clock and cover poll restart. The page is rebuilt (from the cached ctx) only
+-- when its ctx was dropped, `page` (optional) differs from the shown page, a
+-- shown module cannot update in place or an onResume asks for it.
+function ScreenWidget:_resumeFromPark(page)
+    local rebuilt = true
+    local turn = page ~= nil and page ~= (self._current_page or 1)
+    if turn then
+        self._current_page = page
+        self.page          = page
+    end
+    if not self._ctx_cache then
+        self:_updatePage(false)
+    elseif turn or self:_shownPageNeedsRebuild() or self:_runResumeHooks() then
+        self:_updatePage(true)
+    else
+        rebuilt = false
+    end
+    -- The raised screen replaces the whole screen, bars included.
+    UIManager:setDirty(self, "ui")
+    -- A data pass queued before parking never ran; let a new one be queued.
+    self._refresh_scheduled = false
+    self._pending_refresh_token = nil
+    -- The data pass below covers a pending refresh request.
+    self._stats_need_refresh = nil
+    _sset(self._id, "_stats_need_refresh", nil)
+    self:_scheduleDataRefresh(false)
+    local ClockMod = Registry.get("clock")
+    if ClockMod and Registry.isEnabled(ClockMod, self._pfx) and ClockMod.scheduleRefresh then
+        if not rebuilt and ClockMod.refreshNow then ClockMod.refreshNow(self) end
+        ClockMod.scheduleRefresh(self)
+    end
+    if self._page_has_covers and Config.cover_extraction_pending
+            and not self._cover_poll_timer then
+        self:_scheduleCoverPoll()
+    end
+end
+
 -- Whether the screen is built and in front of the user: not closed, parked
 -- beneath the reader or suspended. Deferred background work checks this
 -- between its steps.
@@ -3608,11 +3857,8 @@ function ScreenWidget:onResume()
         self._resume_pending = UI.isScreensaverShown() or nil
         return
     end
-    -- Parked: the reader owns the screen right now, and nothing here is
-    -- visible. Skip the refresh/timer work entirely — _raiseParkedScreen
-    -- (infra/sui_patches.lua) already refreshes this same state when the
-    -- screen is promoted back to the foreground, so doing it here too
-    -- would just be wasted work on a hidden widget.
+    -- Parked: nothing here is visible. _raiseParkedScreen resumes the screen
+    -- (books and stats re-read in place, clock restarted) when it comes back.
     if self._parked then return end
     -- Invalidate the time-series portion of the stats cache so that any reading
     -- done before the suspend (or while the device was awake in the reader) is
@@ -3653,6 +3899,12 @@ function ScreenWidget:onSetRotationMode(mode)
     local RUI = package.loaded["apps/reader/readerui"]
     if RUI and RUI.instance then
         logger.dbg("simpleui[rotation]:", tostring(self._id), "ignoring, ReaderUI open")
+        return
+    end
+
+    -- A parked screen keeps its old layout: close it so it is rebuilt on return.
+    if self._parked then
+        ScreenEngine.configChanged(nil)
         return
     end
 
@@ -3874,7 +4126,7 @@ function ScreenWidget:onCloseWidget()
 
     -- Consumes the "file browser visited" marker; the series grouping module
     -- reads it to decide when to flush its folder cover lookups.
-    ScreenEngine._library_was_visited = nil
+    _library_visited = nil
 
     -- The tree freed above leaves native buffers waiting for the GC; collect
     -- once the UI is idle so the reader/homescreen transition is not delayed.
@@ -3883,6 +4135,7 @@ function ScreenWidget:onCloseWidget()
     if _sget(self._id, "_instance") == self then
         _sset(self._id, "_instance", nil)
     end
+    if _parked_inst == self then _parked_inst = nil end
 end
 
 -- Mirrors native KOReader's FileManager:onShowingReader(): ReaderUI:showReader()
@@ -3925,13 +4178,12 @@ end
 function ScreenWidget:onShowingReader()
     self.dithered = nil
 
-    if ScreenEngine.isSoftParkEnabled() and self._id == _BUILTIN_ID
-            and #ScreenEngine.liveScreenIds() == 1 then
-        self._parked = true
-        self:_pauseBackgroundWork()
-        return
-    end
+    if ScreenEngine.parkForReader(self) then return end
 
+    if self._parked then
+        if _parked_inst == self then _parked_inst = nil end
+        self._parked = nil
+    end
     self._navbar_closing_intentionally = true
     -- The file manager beneath closes for the reader too: nothing is exposed.
     self._sui_closing_for_reader = true
@@ -3965,6 +4217,7 @@ function ScreenEngine._open(instance_cfg, on_qa_tap, on_goal_tap)
         "there is no implicit default here anymore")
     local id = instance_cfg.id
 
+    if ScreenEngine.getParked(id) then ScreenEngine.dropParked() end
     local existing = _sget(id, "_instance")
     if existing then
         UIManager:close(existing)
@@ -4027,14 +4280,28 @@ function ScreenEngine.showCustomScreen(screen_id)
     }, UI.makeQaTap(), UI.makeGoalTap())
 end
 
--- Returns the live widget instance for `id` (any screen — "hs" or a Custom
--- Screen), or nil if that screen isn't currently open. ScreenEngine._instance
--- remains the flat, hs-only field external code already reads directly;
--- this is the id-aware equivalent for callers that don't know in advance
--- which screen they're dealing with (e.g. the settings window, after saving
--- a layout that could belong to any screen).
-function ScreenEngine.getInstance(id)
+-- Returns the open, visible (not parked) widget instance for `id` ("hs" or a
+-- Custom Screen), or nil.
+function ScreenEngine.visible(id)
     return _sget(id, "_instance")
+end
+
+-- Returns the open widget instance for `id`, visible or parked, or nil.
+function ScreenEngine.alive(id)
+    return ScreenEngine.visible(id) or ScreenEngine.getParked(id)
+end
+
+-- Sets the page shown on the next open of `id`.
+function ScreenEngine.setSavedPage(id, n)
+    _sset(id, "_current_page", n)
+end
+
+-- Marks that the file browser was visited since the Homescreen last closed.
+function ScreenEngine.markLibraryVisited()
+    _library_visited = true
+end
+function ScreenEngine.libraryVisited()
+    return _library_visited == true
 end
 
 -- Returns the settings-key prefix for `id`, whether or not that screen is
@@ -4047,35 +4314,34 @@ end
 -- handlers) that need to check which modules are enabled on a screen
 -- without knowing in advance whether it's open right now.
 function ScreenEngine.getPfx(id)
-    local inst = _sget(id, "_instance")
+    local inst = ScreenEngine.alive(id)
     if inst then return inst._pfx end
     if id == _BUILTIN_ID or not id then return "simpleui_hs_" end
     return "simpleui_cs_" .. id .. "_"
 end
 
 -- Returns every screen id worth considering for cache invalidation: the
--- built-in Homescreen (always — its flat class-level state lives directly
--- on ScreenEngine regardless of whether it has ever been open) plus every
--- Custom Screen id with any tracked state this session (live right now, or
--- previously closed-but-warm via _navbar_closing_intentionally — see
+-- built-in Homescreen (always, whether or not it has ever been open) plus
+-- every Custom Screen id with any tracked state this session (live right
+-- now, or previously closed-but-warm via _navbar_closing_intentionally — see
 -- ScreenWidget:onCloseWidget). Deliberately does NOT enumerate every Custom
 -- Screen the user has ever created (infra/sui_custom_screens.lua's saved
 -- list) — only ones actually touched this session, keeping this cheap
 -- enough for a hot path like closing a book.
 function ScreenEngine.knownScreenIds()
     local ids = { _BUILTIN_ID }
-    for id in pairs(ScreenEngine._cs_state) do
-        ids[#ids + 1] = id
+    for id in pairs(_state) do
+        if id ~= _BUILTIN_ID then ids[#ids + 1] = id end
     end
     return ids
 end
 
--- Gets/sets the flat, id-level _cached_books_state — the same field a live
+-- Gets/sets the id-level _cached_books_state — the same field a live
 -- instance preserves into on an intentional close (see
 -- ScreenWidget:onCloseWidget's _navbar_closing_intentionally branch) so the
 -- next open is warm-seeded instead of fully cold. Callers that invalidate a
 -- closed screen's book cache (e.g. after a book closes elsewhere) use these
--- instead of reaching into ScreenEngine._cs_state directly.
+-- instead of reaching into the per-id state directly.
 function ScreenEngine.getCachedBooksState(id)
     return _sget(id, "_cached_books_state")
 end
@@ -4092,8 +4358,8 @@ end
 -- refreshScreen(..., false) promotes to its keep_cache path whenever
 -- _body and _ctx_cache are both still set.
 function ScreenEngine.setCfgCache(id, v)
-    _sset(id, "_cfg_cache", v)
-    local inst = _sget(id, "_instance")
+    if v == nil then ScreenEngine.configChanged(id) else _sset(id, "_cfg_cache", v) end
+    local inst = ScreenEngine.alive(id)
     if not inst then return end
     inst._cfg_cache = v
     if v == nil then
@@ -4117,13 +4383,13 @@ end
 
 -- Flags screen `id` for a refresh next time it becomes visible — covers
 -- both a currently-live-but-hidden instance and a fully closed one, since
--- ScreenWidget:onShow() checks both self._stats_need_refresh and this flat
--- field (see _sget/_sset dispatch above) before deciding whether to redraw.
+-- ScreenWidget:onShow() checks both self._stats_need_refresh and this
+-- per-id field before deciding whether to redraw.
 function ScreenEngine.setNeedsRefresh(id)
     _sset(id, "_stats_need_refresh", true)
 end
 function ScreenEngine.needsRefresh(id)
-    local inst = _sget(id, "_instance")
+    local inst = ScreenEngine.alive(id)
     return (inst and inst._stats_need_refresh) or _sget(id, "_stats_need_refresh") or false
 end
 
@@ -4134,7 +4400,7 @@ end
 function ScreenEngine.markAllStale()
     for _, id in ipairs(ScreenEngine.knownScreenIds()) do
         ScreenEngine.setNeedsRefresh(id)
-        local inst = _sget(id, "_instance")
+        local inst = ScreenEngine.alive(id)
         if inst then
             inst._ctx_cache          = nil
             inst._cached_books_state = nil
@@ -4148,13 +4414,20 @@ end
 -- screen isn't live — callers don't need to check first.
 function ScreenEngine.refreshScreen(id, keep_cache, books_only, stats_only)
     local w = _sget(id, "_instance")
-    if w then w:_refresh(keep_cache, books_only, stats_only) end
+    if w then
+        w:_refresh(keep_cache, books_only, stats_only)
+    else
+        -- A parked screen is not rebuilt while hidden. A data-only refresh is
+        -- covered by the in-place data pass on raise; a full one drops the
+        -- ctx so the page is rebuilt then.
+        local parked = ScreenEngine.getParked(id)
+        if parked and not (books_only or stats_only) then parked._ctx_cache = nil end
+    end
 end
 
 function ScreenEngine.refresh(keep_cache, books_only, stats_only)
-    if ScreenEngine._instance then
-        ScreenEngine._instance:_refresh(keep_cache, books_only, stats_only)
-    end
+    local inst = ScreenEngine.visible(_BUILTIN_ID)
+    if inst then inst:_refresh(keep_cache, books_only, stats_only) end
 end
 
 -- Immediately repaints whichever screen(s) are actually live right now —
@@ -4164,7 +4437,7 @@ end
 -- icons, style changes, ...) and so must reach whatever screen is currently
 -- on screen, not assume it's the Homescreen. No-op if nothing is live.
 function ScreenEngine.refreshAllLiveImmediate(keep_cache)
-    for _, id in ipairs(ScreenEngine.liveScreenIds()) do
+    for _, id in ipairs(ScreenEngine.visibleScreenIds()) do
         local w = _sget(id, "_instance")
         if w then w:_refreshImmediate(keep_cache) end
     end
@@ -4175,6 +4448,7 @@ end
 -- screens/sui_homescreen.lua for the ScreenEngine.close() wrapper that calls
 -- this with id = "hs".
 function ScreenEngine.closeScreen(id)
+    if ScreenEngine.getParked(id) then ScreenEngine.dropParked() end
     local inst = _sget(id, "_instance")
     if inst then
         UIManager:close(inst)
@@ -4209,20 +4483,8 @@ local function _rebuildScreenLayout(id)
     UIManager:setDirty(inst, "ui")
 end
 
---- Full layout rebuild for screen `id` — frees the wallpaper cache and
---- rebuilds the layout (dimensions, bar overlaps, positioning) before
---- invalidating the screen. For callers that want a single specific screen;
---- see ScreenEngine.rebuildAllLayouts() below for the "every live screen"
---- variant that screens/sui_homescreen.lua's ScreenEngine.rebuildLayout()
---- wrapper calls.
-function ScreenEngine.rebuildLayoutFor(id)
-    SUIWallpaper.freeCache()
-    _rebuildScreenLayout(id)
-end
-
--- Returns every screen id that currently has a live widget instance: the
--- built-in Homescreen (if open) plus every Custom Screen id present in
--- ScreenEngine._cs_state with a non-nil _instance.
+-- Returns every screen id that currently has a visible (not parked) widget
+-- instance, the built-in Homescreen first when open.
 --
 -- A Custom Screen can be live-but-hidden: SUIWindow-based overlays (the
 -- Settings Window, the Menu, wallpaper/style pickers, ...) are shown via
@@ -4231,31 +4493,31 @@ end
 -- without explicitly closing it — keeps a non-nil _instance for as long as
 -- whatever was opened on top of it stays open, and must be reached by a
 -- global rebuild too.
-local function _liveScreenIds()
+local function _visibleScreenIds()
     local ids = {}
-    if ScreenEngine._instance then
+    if ScreenEngine.visible(_BUILTIN_ID) then
         ids[#ids + 1] = _BUILTIN_ID
     end
-    for id, st in pairs(ScreenEngine._cs_state) do
-        if st._instance then
+    for id, st in pairs(_state) do
+        if id ~= _BUILTIN_ID and st._instance then
             ids[#ids + 1] = id
         end
     end
     return ids
 end
 
-ScreenEngine.liveScreenIds = _liveScreenIds
+ScreenEngine.visibleScreenIds = _visibleScreenIds
 
 --- Re-fetches stats for every live screen without touching book data.
 function ScreenEngine.refreshAllLiveStats()
-    for _, id in ipairs(_liveScreenIds()) do
+    for _, id in ipairs(_visibleScreenIds()) do
         ScreenEngine.refreshScreen(id, false, false, true)
     end
 end
 
 --- Full layout rebuild for every screen that currently has a live widget
 --- instance (the built-in Homescreen plus any Custom Screen left open in
---- the background — see _liveScreenIds() above). Frees the wallpaper cache
+--- the background — see _visibleScreenIds() above). Frees the wallpaper cache
 --- once — it's a shared cache, freeing it per screen would be pointless —
 --- then rebuilds each live screen in turn. `opts.keep_wallpaper` skips the
 --- free for changes that leave the wallpaper image untouched.
@@ -4265,10 +4527,12 @@ end
 --- sui_menu, sui_settings_window) reaches every live screen without
 --- needing to know about screen ids.
 function ScreenEngine.rebuildAllLayouts(opts)
+    -- A parked screen keeps its old layout: close it so it is rebuilt on return.
+    ScreenEngine.configChanged(nil)
     if not (opts and opts.keep_wallpaper) then
         SUIWallpaper.freeCache()
     end
-    for _, id in ipairs(_liveScreenIds()) do
+    for _, id in ipairs(_visibleScreenIds()) do
         _rebuildScreenLayout(id)
     end
 end

@@ -447,15 +447,16 @@ local function makeInstance(inst_id)
         return string.format(N_("(%d/%d — %d left)", "(%d/%d — %d left)", rem), n, max, rem)
     end
 
-    function S.build(w, ctx)
-        if not S.isEnabled(ctx.pfx) then return nil end
-        -- Items and labels are stored under pfx_qa (the short QA prefix) so
-        -- that the menu writers (makeQAMenu / makeQAMenuFallback) and the widget
-        -- builder read/write the same settings key.
-        local qa_pfx      = ctx.pfx_qa or ctx.pfx
-        local items_key   = qa_pfx .. slot_suffix .. "_items"
-        local labels_key  = qa_pfx .. slot_suffix .. "_labels"
-        local qa_ids      = SUISettings:readSetting(items_key) or {}
+    -- Valid action ids of this instance. Items and labels are stored under
+    -- pfx_qa (the short QA prefix) so that the menu writers (makeQAMenu /
+    -- makeQAMenuFallback) and the widget builder read/write the same key.
+    local function validIds(ctx)
+        local qa_pfx = ctx.pfx_qa or ctx.pfx
+        return QA.filterValidIds(SUISettings:readSetting(qa_pfx .. slot_suffix .. "_items") or {})
+    end
+
+    local function render(w, ctx, qa_ids)
+        local labels_key  = (ctx.pfx_qa or ctx.pfx) .. slot_suffix .. "_labels"
         local show_labels = SUISettings:nilOrTrue(labels_key)
         local lf          = ctx.landscape_factor or 1
         -- Uses the RAW module scale: `w` (this column's width) is already
@@ -474,6 +475,19 @@ local function makeInstance(inst_id)
         return buildQAWidget(w, qa_ids, show_labels, ctx.on_qa_tap, d, getShape(ctx.pfx), SUIWallpaper.resolveSurface(buttonSurface(ctx.pfx)), nil, getAlign(ctx.pfx),
             ctx.kbStops and function(stops, row) ctx.kbStops(row and (S.id .. ":r" .. row) or S.id, stops) end,
             grid)
+    end
+
+    function S.build(w, ctx)
+        if not S.isEnabled(ctx.pfx) then return nil end
+        local qa_ids = validIds(ctx)
+        return QA.markResumable(render(w, ctx, qa_ids), w, qa_ids)
+    end
+
+    -- Rebuilds the buttons in place when an action's label, icon or state
+    -- changed; "rebuild" when the configured actions changed.
+    function S.onResume(content, ctx)
+        local qa_ids = validIds(ctx)
+        return QA.resumeInPlace(content, qa_ids, function(w) return render(w, ctx, qa_ids) end)
     end
 
     function S.getHeight(ctx)

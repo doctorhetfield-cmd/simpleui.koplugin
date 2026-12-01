@@ -879,7 +879,7 @@ function SUIWindow:close()
         if type(stack) ~= "table" then return end
         for i = #stack, 1, -1 do
             local w = stack[i] and stack[i].widget
-            if w and w.name == "homescreen" then
+            if w and w.name == "homescreen" and not w._parked then
                 w.dithered = nil
                 UIManager:setDirty(w, "ui")
                 break

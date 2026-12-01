@@ -628,7 +628,7 @@ function M.registerTouchZones(plugin, fm_self)
                 if not SUISettings:nilOrTrue("simpleui_topbar_settings_on_hold") then
                     return true
                 end
-                _showTopbarSettingsWindow(plugin)
+                _showTopbarSettingsWindow(_getCore().getLivePlugin(plugin))
                 return true
             end,
         },

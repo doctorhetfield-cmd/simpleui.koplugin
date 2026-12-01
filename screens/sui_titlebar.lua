@@ -78,6 +78,7 @@ local SIZE_KEY    = "simpleui_tb_size_pct"
 local STYLE_KEY   = "simpleui_tb_style"
 local TABS_ORDER_KEY = "simpleui_tb_tabs_order"
 local SEARCH_ID   = "fm_search"
+local COLL_ID     = "collections"
 
 M.STYLE_CLASSIC = "classic"
 M.STYLE_TABS    = "tabs"
@@ -91,6 +92,7 @@ local _VIS_DEFAULTS = {
     sub_menu      = true,
     sub_close     = false,
     sub_back      = true,
+    [COLL_ID]     = false,
 }
 
 -- Default side/order configs for FM and injected widgets.
@@ -947,7 +949,8 @@ local function _installBackController(fm_self, shown_x, on_state)
                     fc_self._sui_leaf_origin = nil
                     if fc_self.path == origin.leaf then
                         BM.returnFromLeaf(fc_self, fm_self, origin)
-                        refreshState(fc_self, 1)
+                        -- The list may open on the page of the book it came from.
+                        refreshState(fc_self, fc_self.page or 1)
                         return true
                     end
                 end
@@ -1233,11 +1236,12 @@ local function _availableModes()
     return (BM and BM.isEnabled()) and BM.MODES or { "normal" }
 end
 
--- Strip items in saved order: the browse tabs followed by the search button
--- by default.
+-- Strip items in saved order: the browse tabs, the collections tab and the
+-- search button by default.
 function M.getTabsOrder()
     local BM       = _BrowseMeta()
     local defaults = { _unpack(BM and BM.MODES or { "normal" }) }
+    defaults[#defaults + 1] = COLL_ID
     defaults[#defaults + 1] = SEARCH_ID
     return Config.mergeOrder(SUISettings:readSetting(TABS_ORDER_KEY), defaults)
 end
@@ -1248,7 +1252,7 @@ function M.setTabsOrder(order) SUISettings:saveSetting(TABS_ORDER_KEY, order) en
 -- are available in the current configuration.
 function M.getTabsEntries()
     local BM     = _BrowseMeta()
-    local labels = { [SEARCH_ID] = _("Search") }
+    local labels = { [SEARCH_ID] = _("Search"), [COLL_ID] = _("Collections") }
     for _i, mode in ipairs(_availableModes()) do
         labels[mode] = BM and BM.getModeLabel(mode) or _("Library")
     end
@@ -1278,6 +1282,30 @@ local function _stripItems(search_w)
     return items, has_search
 end
 
+-- Set while the collections list opens from the library tabs, so that its
+-- title bar shows the tabs too (see M.applyToSub).
+local _coll_tabs_pending = false
+
+-- Runs `fn(...)`, which opens the collections list, with the library tabs
+-- requested for its title bar.
+local function _withCollTabs(fn, ...)
+    _coll_tabs_pending = true
+    local ok, err = pcall(fn, ...)
+    _coll_tabs_pending = false
+    if not ok then error(err, 0) end
+end
+
+local function _liveFM()
+    local FileManager = package.loaded["apps/filemanager/filemanager"]
+    return FileManager and FileManager.instance
+end
+
+-- Opens the collections list of `fm` with the library tabs in its title bar.
+local function _openCollections(fm)
+    local coll = fm and fm.collections
+    if coll and coll.onShowCollList then _withCollTabs(coll.onShowCollList, coll) end
+end
+
 -- True when `view` (see _installBackController) is a top-level view of the
 -- library, where the tabs apply: the home folder, or the Authors/Series/Tags
 -- lists. Folders below it, the books of one author/series/tag and a series
@@ -1303,6 +1331,13 @@ local function _isFilesystemView(view)
     return not BM or not BM.getPathLevel(view.path)
 end
 
+-- True when `view` is the flat view, whose menu acts on the folder it lists.
+local function _isFlatView(view)
+    if view.series then return false end
+    local BM = _BrowseMeta()
+    return BM ~= nil and BM.getPathLevel(view.path) == "flat"
+end
+
 -- Name shown in place of the tabs on an inner view.
 local function _innerViewLabel(view)
     if view.series then return view.series._sg_series_name or "" end
@@ -1324,8 +1359,8 @@ local function _applyTabs(fm_self, tb)
         _padTapArea(rb, m)
     end)
 
-    -- The menu actions only apply to the filesystem views: the button is moved
-    -- off-screen with its callbacks disabled elsewhere.
+    -- The menu actions only apply to the filesystem views and the flat view:
+    -- the button is moved off-screen with its callbacks disabled elsewhere.
     local function setMenuVisible(visible)
         local rb, snap = tb.right_button, fm_self._titlebar_rb
         if not (rb and snap) then return end
@@ -1372,11 +1407,16 @@ local function _applyTabs(fm_self, tb)
         tabs      = items,
         ink_fn    = _barInk,
         on_select = function(mode)
+            if mode == COLL_ID then return _openCollections(fm_self) end
             local BM = _BrowseMeta()
             if BM then BM.activateMode(fm_self, mode) end
         end,
         -- Long press: switch to the tab, then show its view and sort options.
         on_hold = function(mode)
+            if mode == COLL_ID then
+                _openCollections(fm_self)
+                return require("features/library/sui_sort_sheet").show(fm_self, COLL_ID)
+            end
             local BM = _BrowseMeta()
             if not BM then return end
             if BM.getCurrentMode(fm_self.file_chooser) ~= mode then
@@ -1394,7 +1434,7 @@ local function _applyTabs(fm_self, tb)
     _installBackController(fm_self, up_x, function(_, view, back_visible)
         local x = back_visible and strip_x_back or strip_x_flush
         strip:setSpan(x, menu_x - x)
-        setMenuVisible(_isFilesystemView(view))
+        setMenuVisible(_isFilesystemView(view) or _isFlatView(view))
         if _isLibraryRoot(view) then
             local BM = _BrowseMeta()
             strip:setActive(BM and BM.getPathMode(view.path) or "normal")
@@ -1727,17 +1767,80 @@ function M.applyToSub(widget)
         end
     end
 
+    -- Collections list opened from the library tabs: its strip shows those
+    -- tabs, with the collections tab active, in place of the page title.
+    local lib_tabs = tabs_m ~= nil and widget.name == "coll_list"
+        and (widget._sui_lib_tabs or _coll_tabs_pending)
+    if lib_tabs and not widget._sui_lib_tabs then
+        widget._sui_lib_tabs = true
+        -- A rotation closes the list and opens a new one, which keeps the tabs.
+        local recreate = widget._recreate_func
+        if recreate then
+            widget._recreate_func = function(...) _withCollTabs(recreate, ...) end
+        end
+    end
+
+    -- A collection opened from that list goes back to a new list, which keeps
+    -- the tabs.
+    if widget.name == "collections" and widget.onReturn and not widget._sui_lib_tabs_return then
+        local fm   = _liveFM()
+        local list = fm and fm.collections and fm.collections.coll_list
+        if list and list._sui_lib_tabs then
+            widget._sui_lib_tabs_return = true
+            local on_return = widget.onReturn
+            widget.onReturn = function(...) _withCollTabs(on_return, ...) end
+        end
+    end
+
     -- Title strip (tabs style): the page title as a bold left-aligned label,
     -- flush left while the back button is hidden and right of it while shown.
-    local strip, strip_x_flush, strip_x_back
+    local strip, strip_x_flush, strip_x_back, search_btn
     if tabs_m then
         strip_x_flush = tabs_m.margin
         strip_x_back  = tabs_m.margin + iw + tabs_m.back_gap
+        local items, on_select, on_hold
+        if lib_tabs then
+            local has_search
+            items, has_search = _stripItems(iw)
+            local fm = _liveFM()
+            -- The collections tab goes back to the first page, or shows its
+            -- options on a long press; any other tab closes the list and acts
+            -- as on the library bar.
+            local function toLibrary(handler)
+                return function(id)
+                    if id == COLL_ID then
+                        if handler == "on_hold" then
+                            return require("features/library/sui_sort_sheet").show(_liveFM(), COLL_ID)
+                        end
+                        return widget:onGotoPage(1)
+                    end
+                    if widget.close_callback then
+                        widget.close_callback(true)
+                    else
+                        require("ui/uimanager"):close(widget)
+                    end
+                    local live = _liveFM()
+                    local fm_strip = live and live._titlebar_tab_strip
+                    if fm_strip and fm_strip[handler] then fm_strip[handler](id) end
+                end
+            end
+            on_select, on_hold = toLibrary("on_select"), toLibrary("on_hold")
+            if has_search and fm then
+                search_btn = _newSearchButton(tb, fm, iw, nil, TABS_ICON_SCALE)
+                _padTapArea(search_btn, tabs_m)
+                search_btn.overlap_offset = { _hideOffset(sw), 0 }
+                table.insert(tb, search_btn)
+                widget._titlebar_sub_search_btn = search_btn
+            end
+        end
         strip = require("engines/sui_tab_strip").new{
-            width  = menu_x - strip_x_flush,
-            height = tb:getHeight(),
-            face   = tabs_m.face,
-            ink_fn = _barInk,
+            width     = menu_x - strip_x_flush,
+            height    = tb:getHeight(),
+            face      = tabs_m.face,
+            tabs      = items,
+            on_select = on_select,
+            on_hold   = on_hold,
+            ink_fn    = _barInk,
         }
         strip.overlap_align = nil
         strip:setSpan(strip_x_flush, menu_x - strip_x_flush)
@@ -1745,15 +1848,17 @@ function M.applyToSub(widget)
         -- after the bar was built; take it from there and blank the native one.
         local native = tb.title_widget and tb.title_widget.text
         widget._titlebar_sub_title = (native and native ~= "") and native or widget.title or ""
-        strip:setLabel(widget._titlebar_sub_title)
+        if lib_tabs then strip:setActive(COLL_ID) else strip:setLabel(widget._titlebar_sub_title) end
         table.insert(tb, strip)
         widget._titlebar_sub_strip = strip
         if tb.setTitle then pcall(tb.setTitle, tb, "", true) end
 
-        -- The host updates the title through the title bar; route it to the strip.
+        -- The host updates the title through the title bar; route it to the
+        -- strip, which shows it unless it shows the library tabs.
         widget._titlebar_sub_orig_setTitle = rawget(tb, "setTitle") or false
         tb.setTitle = function(tb_self, text)
             widget._titlebar_sub_title = text or ""
+            if lib_tabs then return end
             strip:setLabel(widget._titlebar_sub_title)
             require("ui/uimanager"):setDirty(tb_self.show_parent or widget, "ui", tb_self.dimen)
         end
@@ -1826,7 +1931,17 @@ function M.applyToSub(widget)
                     if strip then
                         local x = visible and strip_x_back or strip_x_flush
                         strip:setSpan(x, menu_x - x)
-                        strip:setLabel(w_self._titlebar_sub_title)
+                        if lib_tabs then
+                            strip:setActive(COLL_ID)
+                        else
+                            strip:setLabel(w_self._titlebar_sub_title)
+                        end
+                        -- The search button sits in its cell of the tabs.
+                        if search_btn then
+                            local cell_x = strip:getCellX(SEARCH_ID)
+                            search_btn.overlap_offset = {
+                                cell_x and (x + cell_x - tabs_m.tap_pad_h) or _hideOffset(sw), 0 }
+                        end
                     end
                     if w_self.title_bar then
                         require("ui/uimanager"):setDirty(w_self.title_bar.show_parent or w_self, "ui", w_self.title_bar.dimen)
@@ -1881,6 +1996,14 @@ function M.restoreSub(widget)
         pcall(strip.free, strip)
         widget._titlebar_sub_strip = nil
         widget._titlebar_sub_title = nil
+    end
+    if widget._titlebar_sub_search_btn then
+        local btn = widget._titlebar_sub_search_btn
+        if btn.image then pcall(btn.image.free, btn.image) end
+        for i = #tb, 1, -1 do
+            if tb[i] == btn then table.remove(tb, i); break end
+        end
+        widget._titlebar_sub_search_btn = nil
     end
 
     widget._titlebar_sub_lb      = nil

@@ -7,14 +7,20 @@
 -- CoverBrowser's display mode. Under the rows the sheet toggles the flat view
 -- (Library) and the grouping of series books. The Authors / Series / Tags
 -- tabs keep a view and a sort of their own for their list (see
--- sui_tab_views), and, listed as a list, their own items per page.
+-- sui_tab_views), and, listed as a list, their own items per page. The
+-- Collections tab sets the view and the rows per page of the collections list
+-- (see sui_collection_views) and opens its arrangement.
 --
--- It also registers the "number of books" collate in FileChooser.collates:
--- metadata folders (Authors/Series/Tags) are sorted by the number of books
--- they hold; everything else falls back to the name.
+-- It also registers two collates in FileChooser.collates: "number of books",
+-- which sorts metadata folders (Authors/Series/Tags) by the number of books
+-- they hold, everything else by name; and "recently opened", which sorts books
+-- by when KOReader last opened them (its history) and metadata folders by
+-- their most recently opened book (`recent_time`), the rest after them by name.
 --
---   SortSheet.install() / SortSheet.uninstall()  — register / remove the collate
---   SortSheet.show(fm, mode)                     — show the sheet for a browse mode
+--   SortSheet.install() / SortSheet.uninstall()  — register / remove the collates
+--   SortSheet.RECENT_ID                          — id of the "recently opened" collate
+--   SortSheet.recentTimes()                      — { [path] = time } of the books in the history
+--   SortSheet.show(fm, mode)                     — show the sheet for a browse mode or SortSheet.COLLECTIONS
 --   SortSheet.sortsFacetFolders(id)              — whether a collate orders metadata folders
 --   SortSheet.viewOptions(fm, mode)              — { { id, text }, … } views a tab offers
 --   SortSheet.getView / setView(fm, mode, id)    — current view of a tab and its change
@@ -31,10 +37,19 @@ local TabViews    = require("features/library/sui_tab_views")
 
 local M = {}
 
-local COUNT_ID = "sui_count"
+local COUNT_ID  = "sui_count"
+local RECENT_ID = "sui_recent"
+M.RECENT_ID = RECENT_ID
+
+local function _collectionViews() return require("features/library/sui_collection_views") end
+local function _collectionRows() return require("features/library/sui_collection_rows") end
+
+-- Tab id of the collections list.
+local COLLECTIONS = _collectionViews().MODE
+M.COLLECTIONS = COLLECTIONS
 
 -- Collates that sort the metadata folders of the Authors/Series/Tags tabs.
-local FACET_COLLATES = { "strcoll", "natural", COUNT_ID }
+local FACET_COLLATES = { "strcoll", "natural", COUNT_ID, RECENT_ID }
 
 local COUNT_COLLATE = {
     text              = _("number of books"),
@@ -53,16 +68,57 @@ local COUNT_COLLATE = {
     end,
 }
 
-function M.install()
-    local FileChooser = require("ui/widget/filechooser")
-    FileChooser.collates[COUNT_ID] = COUNT_COLLATE
+local function _history()
+    local ok, ReadHistory = pcall(require, "readhistory")
+    return ok and ReadHistory or nil
 end
 
--- A saved "sui_count" left behind falls back to the name in getCollate().
+-- Time each book of KOReader's history was last opened, by path.
+function M.recentTimes()
+    local times = {}
+    local ReadHistory = _history()
+    for _i, entry in ipairs(ReadHistory and ReadHistory.hist or {}) do
+        times[entry.file] = times[entry.file] or entry.time
+    end
+    return times
+end
+
+local RECENT_COLLATE = {
+    text              = _("recently opened"),
+    menu_order        = 35,
+    can_collate_mixed = true,
+    init_sort_func    = function()
+        local times = M.recentTimes()
+        return function(a, b)
+            local ta, tb = a.recent_time or times[a.path], b.recent_time or times[b.path]
+            if ta ~= tb then
+                if not ta then return false end
+                if not tb then return true end
+                return ta > tb
+            end
+            return ffiUtil.strcoll(a.text, b.text)
+        end
+    end,
+    -- The date the history shows; nothing for a book never opened.
+    mandatory_func    = function(item)
+        local ReadHistory = _history()
+        local index = ReadHistory and ReadHistory:getIndexByFile(item.path)
+        return index and ReadHistory.hist[index].mandatory or ""
+    end,
+}
+
+local OWN_COLLATES = { [COUNT_ID] = COUNT_COLLATE, [RECENT_ID] = RECENT_COLLATE }
+
+function M.install()
+    local FileChooser = require("ui/widget/filechooser")
+    for id, collate in pairs(OWN_COLLATES) do FileChooser.collates[id] = collate end
+end
+
+-- A saved collate of these left behind falls back to the name in getCollate().
 function M.uninstall()
     local FileChooser = require("ui/widget/filechooser")
-    if FileChooser.collates[COUNT_ID] == COUNT_COLLATE then
-        FileChooser.collates[COUNT_ID] = nil
+    for id, collate in pairs(OWN_COLLATES) do
+        if FileChooser.collates[id] == collate then FileChooser.collates[id] = nil end
     end
 end
 
@@ -75,17 +131,13 @@ function M.sortsFacetFolders(id)
     return false
 end
 
--- Most buttons on one segments row; longer groups wrap onto further rows.
-local ROW_MAX = 3
-
--- Groups of the file-browser collates, each with the short button label of
--- its collates. The sheet title shows the full name of the current one.
+-- Groups of the file-browser collates, each with the row label of its collates.
 local function _libraryGroups()
     return {
         { title = _("Name"), collates = {
             { "strcoll", _("Alphabetical") }, { "natural", _("Natural") } } },
         { title = _("Date"), collates = {
-            { "access", _("Last read") }, { "date", _("Modified") } } },
+            { "access", _("Last read") }, { RECENT_ID, _("Recent") }, { "date", _("Modified") } } },
         { title = _("Progress"), collates = {
             { "percent_unopened_first", _("Unopened first") },
             { "percent_unopened_last",  _("Unopened last") },
@@ -101,7 +153,8 @@ end
 -- The collates of a metadata tab, as one untitled group.
 local function _facetGroups()
     return { { collates = {
-        { "strcoll", _("Alphabetical") }, { "natural", _("Natural") }, { COUNT_ID, _("Book count") } } } }
+        { "strcoll", _("Alphabetical") }, { "natural", _("Natural") }, { COUNT_ID, _("Book count") },
+        { RECENT_ID, _("Recent") } } } }
 end
 
 -- Groups offered for `mode`, keeping only the collates that exist. Collates
@@ -165,6 +218,8 @@ function M.setView(fm, mode, id)
         local cb = fm.coverbrowser
         if not cb then return end
         cb:setDisplayMode(id ~= CLASSIC and id or nil)
+    elseif mode == COLLECTIONS then
+        _collectionViews().setView(id)
     else
         TabViews.setView(mode, id)
         _refresh(fm, mode)
@@ -179,14 +234,26 @@ local function _viewLabel(fm, mode)
     return ""
 end
 
--- Portrait items per page of a metadata tab listed as a list.
+-- Portrait items per page of a metadata tab listed as a list, or of the
+-- collections list.
 function M.getPerPage(_fm, mode)
+    if mode == COLLECTIONS then return _collectionRows().getPerPage() end
     return TabViews.getPerPage(mode)
 end
 
 function M.setPerPage(fm, mode, n)
+    if mode == COLLECTIONS then return _collectionRows().setPerPage(n) end
     TabViews.setPerPage(mode, n)
     _refresh(fm, mode)
+end
+
+-- Range and default of getPerPage for `mode`.
+local function _perPageRange(mode)
+    if mode == COLLECTIONS then
+        local CollectionRows = _collectionRows()
+        return CollectionRows.PER_PAGE_MIN, CollectionRows.PER_PAGE_MAX, CollectionRows.PER_PAGE_DEFAULT
+    end
+    return TabViews.PER_PAGE_MIN, TabViews.PER_PAGE_MAX, TabViews.defaultPerPage(mode)
 end
 
 -- ---------------------------------------------------------------------------
@@ -282,10 +349,18 @@ function M.setReverse(fm, mode, on)
     end
 end
 
+-- The label of the current collate on the sort page, and its direction.
 local function _sortLabel(fm, mode)
     local fc = fm.file_chooser
-    local collate = fc.collates[M.getSort(fm, mode)] or fc.collates.strcoll
-    return collate.text
+    local id = M.getSort(fm, mode)
+    local label = (fc.collates[id] or fc.collates.strcoll).text
+    for _i, group in ipairs(M.sortGroups(fc, mode)) do
+        for _j, c in ipairs(group.collates) do
+            if c[1] == id then label = c[2] end
+        end
+    end
+    if M.isReverse(fm, mode) then return T(_("%1, reversed"), label) end
+    return label
 end
 
 -- ---------------------------------------------------------------------------
@@ -303,6 +378,7 @@ function M.show(fm, mode)
     local per_page_row = { text = _("Items per page"), keep_open = true }
     local grid_row     = { text = _("Items per page"), keep_open = true }
     local sort_row     = { text = _("Sort"), chevron = true, keep_open = true }
+    local arrange_row  = { text = _("Arrange collections"), chevron = true }
     local function refreshRows()
         view_row.value = _viewLabel(fm, mode)
         if mode ~= "normal" then
@@ -312,7 +388,7 @@ function M.show(fm, mode)
         elseif M.libraryLayout(fm) == "list" then
             per_page_row.value = tostring(M.getLibraryPerPage(fm))
         end
-        sort_row.value = _sortLabel(fm, mode)
+        if mode ~= COLLECTIONS then sort_row.value = _sortLabel(fm, mode) end
     end
 
     -- Options of how the list is built, shown under the rows: the flat view
@@ -356,6 +432,11 @@ function M.show(fm, mode)
     -- per page of a list, nothing for the classic view.
     function rootSections()
         local rows = { view_row }
+        if mode == COLLECTIONS then
+            if _collectionViews().usesPerPage() then rows[#rows + 1] = per_page_row end
+            rows[#rows + 1] = arrange_row
+            return { ActionSheet.list(rows) }
+        end
         if mode ~= "normal" then
             if TabViews.isListView(TabViews.getView(mode)) then rows[#rows + 1] = per_page_row end
         elseif M.libraryLayout(fm) == "mosaic" then
@@ -370,57 +451,61 @@ function M.show(fm, mode)
         return sections
     end
 
-    local function sortSections()
-        local sections = {}
+    -- The sort page: the collates as an index of their groups, and the
+    -- direction (and, in the Library, the mixing of folders and files) in
+    -- the footer, so it stays in view.
+    local sortPage
+    local function updateSortPage()
+        local sections, footer = sortPage()
+        win:update{ sections = sections, footer = footer }
+    end
+
+    function sortPage()
+        local groups = {}
         local current = M.getSort(fm, mode)
         for _i, group in ipairs(M.sortGroups(fc, mode)) do
-            if group.title then
-                sections[#sections + 1] = { type = "note", text = group.title }
-            end
-            local row
-            for j, c in ipairs(group.collates) do
-                if (j - 1) % ROW_MAX == 0 then
-                    row = { type = "segments", items = {} }
-                    sections[#sections + 1] = row
-                end
+            local items = {}
+            for _j, c in ipairs(group.collates) do
                 local id = c[1]
-                row.items[#row.items + 1] = {
+                items[#items + 1] = {
                     text     = c[2],
-                    selected = id == current,
+                    checked  = id == current,
                     callback = function()
                         if id ~= current then M.setSort(fm, mode, id) end
                         refreshRows()
-                        win:update{ title = T(_("Sort by: %1"), _sortLabel(fm, mode)), sections = sortSections() }
+                        updateSortPage()
                     end,
                 }
             end
+            groups[#groups + 1] = { title = group.title, items = items }
         end
+        -- The tabs list their few collates on one row.
+        local columns = mode == "normal" and 2 or 3
 
         local reverse = M.isReverse(fm, mode)
-        local toggles = { {
-            text     = _("Reverse sorting"),
-            toggle   = reverse,
+        local footer = { {
+            text     = _("Reverse"),
+            selected = reverse,
             callback = function()
                 M.setReverse(fm, mode, not reverse)
-                win:update{ sections = sortSections() }
+                refreshRows()
+                updateSortPage()
             end,
         } }
         if mode == "normal" then
             local collate = fc:getCollate()
             local mixed = G_reader_settings:isTrue("collate_mixed")
-            toggles[#toggles + 1] = {
-                text     = _("Folders and files mixed"),
+            footer[#footer + 1] = {
+                text     = _("Folders mixed"),
                 enabled  = collate.can_collate_mixed or false,
-                toggle   = collate.can_collate_mixed and mixed or false,
+                selected = collate.can_collate_mixed and mixed or false,
                 callback = function()
                     fm:onSetMixedSorting(not mixed)
-                    win:update{ sections = sortSections() }
+                    updateSortPage()
                 end,
             }
         end
-
-        sections[#sections + 1] = ActionSheet.list(toggles)
-        return sections
+        return { { type = "index", columns = columns, groups = groups } }, footer
     end
 
     view_row.callback = function()
@@ -461,15 +546,23 @@ function M.show(fm, mode)
             }
             return
         end
+        local min, max, default = _perPageRange(mode)
         spin{
             title   = _("Items per page"),
             info    = _("Portrait list mode"),
             value   = M.getPerPage(fm, mode),
-            min     = TabViews.PER_PAGE_MIN,
-            max     = TabViews.PER_PAGE_MAX,
-            default = TabViews.defaultPerPage(mode),
+            min     = min,
+            max     = max,
+            default = default,
             apply   = function(n) M.setPerPage(fm, mode, n) end,
         }
+    end
+
+    -- The manager's arrangement of its open list, shown as an Arrange window.
+    arrange_row.callback = function()
+        win:close()
+        local manager = fm.collections
+        if manager and manager.coll_list then manager:sortCollections() end
     end
 
     grid_row.callback = function()
@@ -491,10 +584,12 @@ function M.show(fm, mode)
     end
 
     sort_row.callback = function()
+        local sections, footer = sortPage()
         win:showPage{
-            title    = T(_("Sort by: %1"), _sortLabel(fm, mode)),
+            title    = _("Sort"),
             icon     = "sort",
-            sections = sortSections(),
+            sections = sections,
+            footer   = footer,
         }
     end
 

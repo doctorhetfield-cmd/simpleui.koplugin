@@ -405,11 +405,11 @@ local function pickQuote()
 
         pos  = 1
 
-        logger.warn("simpleui quote: new deck n=" .. n .. " pos=" .. pos)
+        logger.dbg("simpleui quote: new deck n=" .. n .. " pos=" .. pos)
 
     else
 
-        logger.warn("simpleui quote: loaded deck pos=" .. pos .. "/" .. n)
+        logger.dbg("simpleui quote: loaded deck pos=" .. pos .. "/" .. n)
 
     end
 
@@ -433,7 +433,7 @@ local function pickQuote()
 
         pos = 1
 
-        logger.warn("simpleui quote: reshuffled, next pos=1")
+        logger.dbg("simpleui quote: reshuffled, next pos=1")
 
     end
 
@@ -441,7 +441,7 @@ local function pickQuote()
 
     _saveDeck(deck, pos)
 
-    logger.warn("simpleui quote: showing idx=" .. idx .. " saved pos=" .. pos)
+    logger.dbg("simpleui quote: showing idx=" .. idx .. " saved pos=" .. pos)
 
     return quotes[idx]
 
@@ -1006,7 +1006,7 @@ local function buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quo
 
     if not h then
 
-        logger.warn("simpleui: quote: buildFromHighlight: pool empty, showing fallback")
+        logger.dbg("simpleui: quote: buildFromHighlight: pool empty, showing fallback")
 
         return buildWidget(
 
@@ -1022,7 +1022,7 @@ local function buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quo
 
     end
 
-    logger.warn("simpleui: quote: showing highlight from '" .. tostring(h.title) .. "': " .. tostring(h.text):sub(1, 60))
+    logger.dbg("simpleui: quote: showing highlight from '" .. tostring(h.title) .. "': " .. tostring(h.text):sub(1, 60))
 
     local attr = "— " .. h.title
 
@@ -1042,7 +1042,7 @@ local function buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quo
     local text = h.text:gsub(LEADING_QUOTES, ''):gsub(TRAILING_QUOTES, '')
     text = text:gsub('^[\u{2014}\u{2013}]%s*', '')
     return buildWidget(inner_w, "\u{201C}" .. text .. "\u{201D}", attr, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment),
-           h.filepath, h.title, h.pos0, h.page
+           h.filepath, h.pos0, h.page
 
 end
 
@@ -1062,7 +1062,7 @@ local function buildFromMixed(inner_w, fonts, vspan_gap, text_alpha, clr_quote, 
 
         else
 
-            return buildFromQuote(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment), nil, nil, nil, nil
+            return buildFromQuote(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
 
         end
 
@@ -1072,7 +1072,7 @@ local function buildFromMixed(inner_w, fonts, vspan_gap, text_alpha, clr_quote, 
 
     else
 
-        return buildFromQuote(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment), nil, nil, nil, nil
+        return buildFromQuote(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
 
     end
 
@@ -1097,7 +1097,7 @@ local function buildFromCustomMixed(inner_w, fonts, vspan_gap, pfx, text_alpha, 
 
         else
 
-            return buildFromCustomQuote(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment), nil, nil, nil, nil
+            return buildFromCustomQuote(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
         end
 
@@ -1107,7 +1107,7 @@ local function buildFromCustomMixed(inner_w, fonts, vspan_gap, pfx, text_alpha, 
 
     else
 
-        return buildFromCustomQuote(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment), nil, nil, nil, nil
+        return buildFromCustomQuote(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
     end
 
@@ -1184,7 +1184,10 @@ local function fontSizes(scale, styles)
            math.max(6, math.floor(_BASE_QUOTE_ATTR_FS * scale * styles.author.scale))
 end
 
-function M.build(w, ctx)
+-- Renders the next quote: its padded body (pinned to getHeight in fixed-height
+-- mode), the fixed height (nil when dynamic) and the highlight's source, if any.
+-- `fixed_h` (optional) is the fixed height when the caller already has it.
+local function renderBody(w, ctx, fixed_h)
 
     local scale      = Config.getModuleScale("quote", ctx.pfx) * (ctx.landscape_factor or 1)
 
@@ -1214,17 +1217,16 @@ function M.build(w, ctx)
 
     local content
     local hl_filepath
-    local hl_title
     local hl_pos0
     local hl_page
 
     if source == "highlights" then
 
-        content, hl_filepath, hl_title, hl_pos0, hl_page = buildFromHighlight(w, fonts, vspan_gap, text_alpha, _clr_quote, _clr_attr, alignment)
+        content, hl_filepath, hl_pos0, hl_page = buildFromHighlight(w, fonts, vspan_gap, text_alpha, _clr_quote, _clr_attr, alignment)
 
     elseif source == "mixed" then
 
-        content, hl_filepath, hl_title, hl_pos0, hl_page = buildFromMixed(w, fonts, vspan_gap, text_alpha, _clr_quote, _clr_attr, alignment)
+        content, hl_filepath, hl_pos0, hl_page = buildFromMixed(w, fonts, vspan_gap, text_alpha, _clr_quote, _clr_attr, alignment)
 
     elseif source == "custom" then
 
@@ -1232,7 +1234,7 @@ function M.build(w, ctx)
 
     elseif source == "custom_mixed" then
 
-        content, hl_filepath, hl_title, hl_pos0, hl_page = buildFromCustomMixed(w, fonts, vspan_gap, ctx and ctx.pfx, text_alpha, _clr_quote, _clr_attr, alignment)
+        content, hl_filepath, hl_pos0, hl_page = buildFromCustomMixed(w, fonts, vspan_gap, ctx and ctx.pfx, text_alpha, _clr_quote, _clr_attr, alignment)
 
     else
 
@@ -1250,87 +1252,102 @@ function M.build(w, ctx)
 
     -- When fixed height is active, pin the frame to exactly getHeight() so the
     -- homescreen layout is stable regardless of how many lines the quote wraps to.
-    local fixed = isFixedHeight(ctx and ctx.pfx)
-    if fixed then
+    fixed_h = fixed_h or (isFixedHeight(ctx and ctx.pfx) and M.getHeight(ctx)) or nil
+    if fixed_h then
         local Geom2 = require("ui/geometry")
         frame = CenterContainer:new{
-            dimen = Geom2:new{ w = w, h = M.getHeight(ctx) },
+            dimen = Geom2:new{ w = w, h = fixed_h },
             frame,
         }
     end
 
-    local open_fn = ctx and ctx.open_fn
+    return frame, fixed_h, hl_filepath, hl_pos0, hl_page
 
-    if hl_filepath and open_fn then
-        local Geom = require("ui/geometry")
-        local frame_size = frame:getSize()
+end
 
-        local tappable = InputContainer:new{
-
-            dimen  = Geom:new{ x = 0, y = 0, w = frame_size.w, h = frame_size.h },
-
-            _fp    = hl_filepath,
-
-            _title = hl_title or hl_filepath:match("([^/]+)%.[^%.]+$") or "?",
-
-            _pos0  = hl_pos0,
-
-            _page  = hl_page,
-
-            _open  = open_fn,
-
-            [1]    = frame,
-
-        }
-
-        tappable.ges_events = {
-
-            TapQuote = {
-
-                GestureRange:new{
-
-                    ges   = "tap",
-
-                    range = function() return tappable.dimen end,
-
-                },
-
-            },
-
-        }
-
-        function tappable:onTapQuote()
-            if not self._open then return true end
-            -- When "Ask before opening file" is enabled, open_fn (openBook in
-            -- sui_homescreen) already shows a ConfirmBox — skip ours to avoid
-            -- two confirmation dialogs in a row.
-            if G_reader_settings:isTrue("file_ask_to_open") then
-                self._open(self._fp, self._pos0, self._page)
-            else
-                local fp    = self._fp
-                local pos0  = self._pos0
-                local page  = self._page
-                local open  = self._open
-                local BD        = require("ui/bidi")
-                local Dialogs = require("features/dialogs/sui_dialogs")
-                Dialogs.confirm{
-                    text        = _("Open this file?") .. "\n\n" .. BD.filename(fp:match("([^/]+)$")),
-                    ok_text     = _("Open"),
-                    cancel_text = _("Cancel"),
-                    ok_callback = function()
-                        open(fp, pos0, page)
-                    end,
-                }
-            end
-            return true
-        end
-
-        return tappable
-
-    end
-
+-- Puts a freshly rendered quote into `root`; its tap opens the highlight's
+-- file only when there is one and the screen can open it.
+local function mountBody(root, ctx, fixed_h)
+    local frame, h, fp, pos0, page = renderBody(root._sui_w, ctx, fixed_h)
+    local open_fn = fp and ctx and ctx.open_fn
+    root[1]       = frame
+    root._sui_h   = h
+    root._fp      = open_fn and fp or nil
+    root._pos0    = open_fn and pos0 or nil
+    root._page    = open_fn and page or nil
+    root._open    = open_fn or nil
     return frame
+end
 
+local function onTapQuote(self)
+    if not self._open then return end
+    -- When "Ask before opening file" is enabled, open_fn (openBook in
+    -- sui_homescreen) already shows a ConfirmBox — skip ours to avoid
+    -- two confirmation dialogs in a row.
+    if G_reader_settings:isTrue("file_ask_to_open") then
+        self._open(self._fp, self._pos0, self._page)
+    else
+        local fp    = self._fp
+        local pos0  = self._pos0
+        local page  = self._page
+        local open  = self._open
+        local BD        = require("ui/bidi")
+        local Dialogs = require("features/dialogs/sui_dialogs")
+        Dialogs.confirm{
+            text        = _("Open this file?") .. "\n\n" .. BD.filename(fp:match("([^/]+)$")),
+            ok_text     = _("Open"),
+            cancel_text = _("Cancel"),
+            ok_callback = function()
+                open(fp, pos0, page)
+            end,
+        }
+    end
+    return true
+end
+
+-- One D-pad stop on an openable quote; the row is left empty otherwise.
+local function registerStop(root, ctx)
+    if not ctx.kbStops then return end
+    if root._open then
+        ctx.kbStops(M.id, { { id = "quote", widget = root } })
+    else
+        root._kb_focused = nil
+        ctx.kbStops(M.id, {})
+    end
+end
+
+-- The root is always the same tappable container, so onResume can swap the
+-- quote under it whatever its source.
+function M.build(w, ctx)
+    local Geom = require("ui/geometry")
+    local tappable = InputContainer:new{ _sui_w = w, onTapQuote = onTapQuote }
+    local frame_size = mountBody(tappable, ctx):getSize()
+    tappable.dimen = Geom:new{ x = 0, y = 0, w = frame_size.w, h = frame_size.h }
+    tappable.ges_events = {
+        TapQuote = {
+            GestureRange:new{
+                ges   = "tap",
+                range = function() return tappable.dimen end,
+            },
+        },
+    }
+    if ctx.kbStops then UI.makeFocusable(tappable, onTapQuote) end
+    registerStop(tappable, ctx)
+    return tappable
+end
+
+-- Shows the next quote in place when the height is fixed and unchanged;
+-- otherwise the page is rebuilt and its build picks the next quote.
+function M.onResume(content, ctx)
+    local h = content._sui_h and isFixedHeight(ctx.pfx) and M.getHeight(ctx)
+    if not h or h ~= content._sui_h then
+        return "rebuild"
+    end
+    local old = content[1]
+    mountBody(content, ctx, h)
+    old:free()
+    registerStop(content, ctx)
+    return true
 end
 
 

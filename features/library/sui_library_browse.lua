@@ -47,6 +47,7 @@
 --   M.setFlat(fm, on)                        — save the setting and show the matching Library view
 --   M.flatHomePath()                         — flat view of the library home folder
 --   M.isFlatRoot(fc)                         — whether the flat view is the top level of `fc`
+--   M.warmTabData(fc, dimension, part)       — fill the data caches of a tab's top-level list
 --   M.navigateToFlat(fm, folder, opts)       — navigate FM to the flat view of `folder`;
 --                                              opts.entry makes it the root (no up item)
 
@@ -289,37 +290,34 @@ function M.navigateTo(fm, mode)
     -- Always mark the dim_list root as the entry point so the up button is
     -- never shown when the user is at the top-level Authors/Series list.
     fc._browse_by_meta_entry_path = target
+    -- No remembered position: the list opens on page 1.
+    fc.path_items[target] = nil
     fm._navbar_suppress_path_change = true
     fc:changeToPath(target)
     fm._navbar_suppress_path_change = nil
     if fm.updateTitleBarPath then
         pcall(function() fm:updateTitleBarPath(target) end)
     end
-    -- Re-evaluates the title-bar state for page 1: onGotoPage re-checks the
-    -- path-based back-button state, which depends on lock_home_folder.
-    if fc.onGotoPage then
-        pcall(function() fc:onGotoPage(1) end)
-    end
     M.setSavedMode(mode)
 end
 
 -- Navigates the FM to the flat view of `folder`. With opts.entry the flat view
 -- is the top level (no up item); otherwise the up item returns to `folder`.
--- opts.focus is a book of the list to focus.
+-- opts.focus is a book of the list to focus: the list opens on its page, else
+-- on page 1.
 function M.navigateToFlat(fm, folder, opts)
     local fc = fm and fm.file_chooser
     if not fc then return end
 
     local target = VirtualPath.buildFlat(folder)
     fc._browse_by_meta_entry_path = (opts and opts.entry) and target or nil
+    -- No remembered position: the list opens on page 1 or on the focused book.
+    fc.path_items[target] = nil
     fm._navbar_suppress_path_change = true
     fc:changeToPath(target, opts and opts.focus)
     fm._navbar_suppress_path_change = nil
     if fm.updateTitleBarPath then
         pcall(function() fm:updateTitleBarPath(target) end)
-    end
-    if fc.onGotoPage then
-        pcall(function() fc:onGotoPage(1) end)
     end
 end
 
@@ -348,9 +346,10 @@ function M.navigateToRoot(fc, fm, mode)
     local target = VirtualPath.buildDimList(base, nil, mode)
     -- Re-set the entry path so the up button stays hidden at this level.
     fc._browse_by_meta_entry_path = target
+    -- No remembered position: the list opens on page 1.
+    fc.path_items[target] = nil
     if fc.path == target then
         if fm then fm._navbar_suppress_path_change = true end
-        pcall(function() fc:onGotoPage(1) end)
         pcall(function() fc:refreshPath() end)
         if fm then fm._navbar_suppress_path_change = nil end
     else
@@ -359,9 +358,6 @@ function M.navigateToRoot(fc, fm, mode)
         if fm then fm._navbar_suppress_path_change = nil end
         if fm and fm.updateTitleBarPath then
             pcall(function() fm:updateTitleBarPath(target) end)
-        end
-        if fc.onGotoPage then
-            pcall(function() fc:onGotoPage(1) end)
         end
     end
 end
@@ -426,6 +422,24 @@ local function _listingFilter(fc)
     return variant, accept
 end
 
+-- Fills the metadata caches of the top-level list of the `dimension` tab, as
+-- the tab would list it from where `fc` is, so switching to it reads no data.
+-- `part` is "values" (the library metadata and the tab's values) or "counts"
+-- (the files behind each value), so the work can be split in two steps.
+function M.warmTabData(fc, dimension, part)
+    if not (fc and fc.path and M.isEnabled() and FilterState.isDimension(dimension)) then return end
+    local ok_bim, bim = pcall(require, "bookinfomanager")
+    if not ok_bim or not bim then return end
+    local base = VirtualPath.getBaseDir(fc.path)
+    _ensureCacheBaseDir(base)
+    if part == "values" then
+        MetadataSource.getFacetValues(bim, base, dimension, nil, M.getShowEmpty())
+    else
+        local variant, accept = _listingFilter(fc)
+        MetadataSource.getValidFacetCounts(bim, base, dimension, nil, variant, accept)
+    end
+end
+
 -- Returns the number of books by *author_name* under the current FM base_dir.
 function M.getAuthorBookCount(fc, author_name)
     if not fc or not author_name or author_name == "" then return 0 end
@@ -484,14 +498,13 @@ function M.navigateToLeaf(fm, dimension, value, opts)
     end
 
     fc._browse_by_meta_entry_path = VirtualPath.buildDimList(base, nil, mode)
+    -- No remembered position: the leaf opens on page 1.
+    fc.path_items[target] = nil
     fm._navbar_suppress_path_change = true
     fc:changeToPath(target)
     fm._navbar_suppress_path_change = nil
     if fm.updateTitleBarPath then
         pcall(function() fm:updateTitleBarPath(target) end)
-    end
-    if fc.onGotoPage then
-        pcall(function() fc:onGotoPage(1) end)
     end
     -- Persist the mode so the next session restores the virtual tree.
     M.setSavedMode(mode)
@@ -583,8 +596,9 @@ end
 -- so the folder decoration (stacked-cover lines + badge) is rendered even
 -- when no cover is available (e.g. the "no author"/"no series" bucket whose
 -- books have no cached covers yet). `first_paths` are the books its cover is
--- taken from, in order; the list is shared, read-only.
-local function _facetFolder(fc, base_dir, filter_state, dimension, entry, index, count, first_paths, collate)
+-- taken from, in order; the list is shared, read-only. `recent` (optional)
+-- maps facet keys to when their most recently opened book was opened.
+local function _facetFolder(fc, base_dir, filter_state, dimension, entry, index, count, first_paths, collate, recent)
     local value = entry[1]
     local item  = fc:getListItem(nil, VirtualPath.displayValue(value),
         VirtualPath.buildLeaf(base_dir, filter_state, dimension, value),
@@ -594,14 +608,35 @@ local function _facetFolder(fc, base_dir, filter_state, dimension, entry, index,
     item.is_virtual_meta_leaf = true
     item.virtual_leaf_count   = count
     item.cover_paths          = first_paths
+    item.recent_time          = recent and recent[entry.key]
     return item
+end
+
+-- Per facet key of `dimension`, when its most recently opened book was
+-- opened, if the list at `path` is sorted by recently opened; nil otherwise.
+local function _recentByFacet(fc, bim, base_dir, filter_state, dimension, path)
+    local tab_mode = TabViews.rootMode(path)
+    local sort_id  = tab_mode and TabViews.getSort(tab_mode) or (select(2, fc:getCollate()))
+    if sort_id ~= SortSheet.RECENT_ID then return nil end
+
+    local times, latest, time = SortSheet.recentTimes(), {}, nil
+    local function update(key)
+        if not latest[key] or time > latest[key] then latest[key] = time end
+    end
+    local variant, accept = _listingFilter(fc)
+    local definition = FilterState.DIMENSIONS[dimension]
+    for _i, row in ipairs(MetadataSource.getValidRows(bim, base_dir, filter_state, variant, accept)) do
+        time = times[row[1]]
+        if time then FilterState.eachFacetValue(row, definition, update) end
+    end
+    return latest
 end
 
 -- Appends to `dirs` one folder per sub-group of the leaf `filter_state`
 -- reaches, when sub-grouping applies. Returns the set of group keys listed as
 -- folders (their books are not listed again), or nil when the leaf is not
 -- split.
-local function _appendSubgroupFolders(fc, bim, base_dir, filter_state, collate, dirs)
+local function _appendSubgroupFolders(fc, bim, base_dir, filter_state, collate, dirs, path)
     local dimension = FilterState.subgroupDimension(filter_state)
     if not (dimension and FolderCovers.getSeriesGrouping(FilterState.entryDimension(filter_state))) then
         return nil
@@ -618,11 +653,12 @@ local function _appendSubgroupFolders(fc, bim, base_dir, filter_state, collate, 
     local groups = FilterState.selectGroups(sizes, total)
 
     local values = MetadataSource.getFacetValues(bim, base_dir, dimension, filter_state, false)
+    local recent = collate and _recentByFacet(fc, bim, base_dir, filter_state, dimension, path)
     for i, entry in ipairs(values) do
         if groups[entry.key] then
             dirs[#dirs + 1] = collate
                 and _facetFolder(fc, base_dir, filter_state, dimension, entry, i,
-                                 counts[entry.key], firsts[entry.key], collate)
+                                 counts[entry.key], firsts[entry.key], collate, recent)
                 or true
         end
     end
@@ -708,11 +744,12 @@ local function _getVirtualList(fc, path, collate)
         -- Only built when collate is truthy: a falsy collate means the caller
         -- only wants a cheap item COUNT (mirrors FileChooser:getList's own
         -- "collate == nil count only" path in KOReader core).
-        local real_counts, real_firsts = {}, {}
+        local real_counts, real_firsts, recent = {}, {}, nil
         if collate then
             local variant, accept = _listingFilter(fc)
             real_counts, real_firsts = MetadataSource.getValidFacetCounts(
                 bim, base_dir, active_dimension, filter_state, variant, accept)
+            recent = _recentByFacet(fc, bim, base_dir, filter_state, active_dimension, path)
         end
 
         for i, entry in ipairs(values) do
@@ -725,7 +762,7 @@ local function _getVirtualList(fc, path, collate)
                 local real_count = real_counts[entry.key] or 0
                 if real_count > 0 then
                     dirs[#dirs + 1] = _facetFolder(fc, base_dir, filter_state, active_dimension,
-                        entry, i, real_count, real_firsts[entry.key], collate)
+                        entry, i, real_count, real_firsts[entry.key], collate, recent)
                 end
             end
         end
@@ -741,7 +778,7 @@ local function _getVirtualList(fc, path, collate)
         local leaf_dimension = trail[#trail] and trail[#trail].dimension
         MetadataSource.sortFiles(rows, leaf_dimension)
 
-        local subgroups = _appendSubgroupFolders(fc, bim, base_dir, filter_state, collate, dirs)
+        local subgroups = _appendSubgroupFolders(fc, bim, base_dir, filter_state, collate, dirs, path)
 
         for _, row in ipairs(rows) do
             -- Books of a sub-group are listed inside its folder.
@@ -893,9 +930,10 @@ local function _installPatches()
         _orig_refreshPath = FileChooser.refreshPath
         local orig = _orig_refreshPath
         FileChooser.refreshPath = function(fc)
-            -- Listing the path already shown picks up library changes, so the
-            -- cached metadata is dropped; moving to another path keeps it.
-            if fc._sui_listed_path == fc.path then MetadataSource.clearCache() end
+            -- Listing the path already shown picks up files changed on disk,
+            -- so what depends on them is checked again; moving to another
+            -- path keeps it. Metadata changes are caught by MetadataSource.
+            if fc._sui_listed_path == fc.path then MetadataSource.clearListings() end
             fc._sui_listed_path = fc.path
             return orig(fc)
         end
@@ -912,13 +950,9 @@ local function _installPatches()
                     M.exitToNormal(fc, FM and FM.instance)
                     return true
                 end
-                fc:changeToPath(item.path, item.is_go_up and fc.path)
-                -- Re-evaluate the back-button after entering a virtual
-                -- sub-folder, so lock_home_folder does not suppress it
-                -- incorrectly.
-                if fc.onGotoPage then
-                    pcall(function() fc:onGotoPage(1) end)
-                end
+                -- No remembered position: the folder opens on page 1.
+                fc.path_items[item.path] = nil
+                fc:changeToPath(item.path)
                 return true
             end
             return orig(fc, item)
@@ -1082,9 +1116,58 @@ end
 -- FileManager safety patches
 -- ---------------------------------------------------------------------------
 
-local _orig_createFolder = nil
-local _orig_setHome      = nil
-local _patched_fm_safety = false
+local _orig_createFolder          = nil
+local _orig_setHome               = nil
+local _orig_getPlusDialogButtons  = nil
+local _patched_fm_safety          = false
+
+-- Fields of the file manager that read the current folder when called without
+-- one; in the flat view they are given the folder it lists.
+local _FOLDER_ACTIONS = { "pasteFileFromClipboard", "setHome" }
+
+-- Wraps a menu callback so the folder actions it runs act on `folder`.
+local function _onFolder(fm, folder, fn)
+    return function(...)
+        local saved = {}
+        for _i, name in ipairs(_FOLDER_ACTIONS) do
+            saved[name] = rawget(fm, name)
+            local action = fm[name]
+            fm[name] = function(self, path, ...) return action(self, path or folder, ...) end
+        end
+        local ok, err = pcall(fn, ...)
+        for _i, name in ipairs(_FOLDER_ACTIONS) do fm[name] = saved[name] end
+        if not ok then error(err, 0) end
+    end
+end
+
+-- Buttons of the file manager menu in the flat view: built for the folder the
+-- view lists, without "New folder", whose folder the view would not show.
+local function _flatPlusDialogButtons(fm)
+    local fc      = fm.file_chooser
+    local virtual = fc.path
+    local folder  = VirtualPath.getBaseDir(virtual)
+    fc.path = folder
+    local ok, title, buttons = pcall(_orig_getPlusDialogButtons, fm)
+    fc.path = virtual
+    if not ok then error(title, 0) end
+
+    local new_folder = require("gettext")("New folder")
+    for i = #buttons, 1, -1 do
+        local row = buttons[i]
+        local count = #row
+        for j = count, 1, -1 do
+            local btn = row[j]
+            if btn.text == new_folder then
+                table.remove(row, j)
+            else
+                if btn.callback then btn.callback = _onFolder(fm, folder, btn.callback) end
+                if btn.hold_callback then btn.hold_callback = _onFolder(fm, folder, btn.hold_callback) end
+            end
+        end
+        if count > 0 and #row == 0 then table.remove(buttons, i) end
+    end
+    return title, buttons
+end
 
 local function _installFMSafetyPatches()
     if _patched_fm_safety then return end
@@ -1100,8 +1183,17 @@ local function _installFMSafetyPatches()
 
     _orig_setHome = FM.setHome
     FM.setHome = function(fm, path)
-        if fm.file_chooser and VirtualPath.isVirtual(fm.file_chooser.path) then return end
+        local target = path or (fm.file_chooser and fm.file_chooser.path)
+        if target and VirtualPath.isVirtual(target) then return end
         _orig_setHome(fm, path)
+    end
+
+    _orig_getPlusDialogButtons = FM.getPlusDialogButtons
+    FM.getPlusDialogButtons = function(fm)
+        if fm.file_chooser and VirtualPath.isFlat(fm.file_chooser.path) then
+            return _flatPlusDialogButtons(fm)
+        end
+        return _orig_getPlusDialogButtons(fm)
     end
 end
 
@@ -1111,9 +1203,11 @@ local function _removeFMSafetyPatches()
     if FM then
         if _orig_createFolder then FM.createFolder = _orig_createFolder end
         if _orig_setHome      then FM.setHome      = _orig_setHome      end
+        if _orig_getPlusDialogButtons then FM.getPlusDialogButtons = _orig_getPlusDialogButtons end
     end
-    _orig_createFolder = nil
-    _orig_setHome      = nil
+    _orig_createFolder         = nil
+    _orig_setHome              = nil
+    _orig_getPlusDialogButtons = nil
     _patched_fm_safety = false
 end
 

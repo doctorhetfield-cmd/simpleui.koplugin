@@ -69,6 +69,23 @@
 --                                            the extra height in px, to use it)
 --   M.getMenuItems(ctx_menu) → table | nil  (nil = no settings sub-menu)
 --
+--   -- Refresh contract (optional — how a built module follows data changes
+--   -- without rebuilding the page; see Registry.updatesInPlace):
+--   M.updateStats(content, ctx) → bool   async data pass (may query the DB);
+--                             true = the content widget changed in place
+--   M.onResume(content, ctx) → true | false | "rebuild"
+--                             sync, before the repaint when the parked Home
+--                             Screen reappears; must be cheap (no DB).
+--                             true = changed in place, "rebuild" = the page
+--                             must be rebuilt
+--   During both calls ctx carries the module's own col_w, grow_h, text_alpha,
+--   ink and palette, as during its build.
+--   M.refreshNow(screen)     modules with their own refresh timer (clock)
+--   M.static = true          never changes once built
+--   updateStats / onResume that replace focusable widgets call ctx.kbStops
+--   again with the same keys as build; when the keys would change they
+--   return "rebuild" (false in a book module) instead of replacing them.
+--
 -- Instantiable modules (e.g. quick_actions_row) declare
 --   M.instanciable = true
 --   M.makeInstance(id) → sub-module descriptor
@@ -525,6 +542,15 @@ end
 
 function Registry.get(id)
     _load(); return _by_id[id]
+end
+
+-- True when a built module follows data changes without a page rebuild
+-- (see the refresh contract in the header).
+function Registry.updatesInPlace(mod)
+    return (mod.is_book_mod or mod.static
+        or type(mod.updateStats) == "function"
+        or type(mod.onResume) == "function"
+        or type(mod.refreshNow) == "function") and true or false
 end
 
 function Registry.isEnabled(mod, pfx)

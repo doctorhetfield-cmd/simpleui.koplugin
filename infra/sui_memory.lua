@@ -20,6 +20,7 @@ local BASE_BUDGETS = {
     crop   =  4 * MiB,   -- cropped cover slots
     ref    =  4 * MiB,   -- downscaled reference covers
     raster =  3 * MiB,   -- masks, shadows and sprites (infra/sui_raster_cache.lua)
+    fan    =  3 * MiB,   -- scaled folder fan cards (features/library/sui_fan_cards.lua)
     tilt   =  4 * MiB,   -- warped cover deck slots
 }
 

@@ -29,6 +29,8 @@ local BD = require("ui/bidi")
 local Config = require("infra/sui_config")
 local SUISettings = require("infra/sui_store")
 local Backdrop = require("infra/sui_backdrop")
+local Perf = require("infra/sui_perf")
+local WindowStack = require("infra/sui_window_stack")
 
 -- Lazy reference to sui_style — used by _safeIconFile() to validate icon paths
 -- before passing them to ImageWidget. Loaded on first use to avoid a circular
@@ -370,8 +372,16 @@ function M.resizePaginationButtons(widget, icon_size)
         end
         local txt = widget.page_info_text
         if txt then
+            -- init() derives the text colour from `enabled`; the menu may have
+            -- disabled the button without dimming it, so the colour is kept.
+            local fgcolor = txt.label_widget and txt.label_widget.fgcolor
             txt.text_font_size = M.getPaginationFontSize()
             txt:init()
+            local label = txt.label_widget
+            if fgcolor and label then
+                label.fgcolor = fgcolor
+                if label.update then label:update() end
+            end
         end
     end)
     -- Apply any user-defined icon overrides for the pagination chevrons.
@@ -1207,7 +1217,7 @@ function M.registerTouchZones(plugin, fm_self)
             if not SUISettings:nilOrTrue("simpleui_bar_settings_on_hold") then
                 return true
             end
-            _showNavbarSettingsWindow(plugin)
+            _showNavbarSettingsWindow(_UI().getLivePlugin(plugin))
             return true
         end,
     }
@@ -1245,7 +1255,19 @@ end
 -- Tab tap handler
 -- ---------------------------------------------------------------------------
 
+-- A screen that is parked or already closed: its zones, copied onto the file
+-- manager, resolve to the live file manager.
+local function _resolveParkedTarget(fm_self)
+    if fm_self and (fm_self._parked or not WindowStack.indexOf(UIManager._window_stack, fm_self)) then
+        local FM = package.loaded["apps/filemanager/filemanager"]
+        return FM and FM.instance or fm_self
+    end
+    return fm_self
+end
+
 function M.onTabTap(plugin, action_id, fm_self)
+    plugin, fm_self = _UI().getLivePlugin(plugin), _resolveParkedTarget(fm_self)
+    Perf.begin("tab " .. action_id)
     -- Action-only tabs: fire their action without changing the active tab.
     -- Delegated entirely to QA.execute — no action-specific knowledge needed here.
     if _isActionOnly(action_id) then
@@ -1276,7 +1298,7 @@ function M.onTabTap(plugin, action_id, fm_self)
     -- on the about-to-close widget is wasted work.
     local hs_open = (function()
         local HS = package.loaded["screens/sui_homescreen"]
-        return HS and HS._instance ~= nil
+        return HS and HS.visible("hs") ~= nil
     end)()
     local injected_open = fm_self ~= plugin.ui and fm_self._navbar_injected
     if fm_self._navbar_container and action_id ~= "homescreen" and not hs_open
@@ -1290,7 +1312,7 @@ function M.onTabTap(plugin, action_id, fm_self)
     -- the HS bar — noticeable when navpager is disabled.
     if hs_open and action_id ~= "homescreen" and not already_active then
         local HS = package.loaded["screens/sui_homescreen"]
-        local hs_inst = HS and HS._instance
+        local hs_inst = HS and HS.visible("hs")
         if hs_inst and hs_inst._navbar_container then
             M.showActiveTab(hs_inst, indicator_tab, tabs)
         end
@@ -1338,7 +1360,7 @@ end
 -- ---------------------------------------------------------------------------
 local function _executeInPlace(action_id, plugin, fm)
     local HS      = package.loaded["screens/sui_homescreen"]
-    local hs_inst = HS and HS._instance
+    local hs_inst = HS and HS.visible("hs")
     local UI_mod  = require("infra/sui_core")
     local stack   = UI_mod.getWindowStack()
     local hs_idx  = nil
@@ -1353,14 +1375,11 @@ local function _executeInPlace(action_id, plugin, fm)
     local needs_stack_sink = not _QA().isAsyncInPlace(action_id)
 
     if needs_stack_sink and hs_inst then
-        for i, entry in ipairs(stack) do
-            if entry.widget == hs_inst then hs_idx = i; break end
-        end
+        hs_idx = WindowStack.indexOf(stack, hs_inst)
         if hs_idx and hs_idx > 1 then
             -- The action may act on the file list.
             require("infra/sui_patches").materializeLazyListing()
-            local entry = table.remove(stack, hs_idx)
-            table.insert(stack, 1, entry)
+            WindowStack.moveTo(stack, hs_inst, 1)
         end
     end
 
@@ -1368,13 +1387,7 @@ local function _executeInPlace(action_id, plugin, fm)
     _QA().execute(action_id, { plugin = plugin, fm = fm, show_unavailable = showUnavailable })
 
     if needs_stack_sink and hs_inst and hs_idx and hs_idx > 1 then
-        for i, entry in ipairs(stack) do
-            if entry.widget == hs_inst then
-                local e = table.remove(stack, i)
-                table.insert(stack, hs_idx, e)
-                break
-            end
-        end
+        WindowStack.moveTo(stack, hs_inst, hs_idx)
     end
     UIManager:setDirty(hs_inst or fm, "ui")
 end
@@ -1382,6 +1395,7 @@ end
 function M.navigate(plugin, action_id, fm_self, tabs, force)
     -- Do not navigate or reopen screens while KOReader is quitting.
     if UIManager._simpleui_exiting or UIManager._exit_code ~= nil then return end
+    plugin, fm_self = _UI().getLivePlugin(plugin), _resolveParkedTarget(fm_self)
 
     -- When the HS tab is tapped from inside the reader, route through
     -- closeReaderToHomescreen so onClose(false) suppresses the reader's
@@ -1410,41 +1424,18 @@ function M.navigate(plugin, action_id, fm_self, tabs, force)
 
     -- Resolve the indicator tab for browse actions (authors/series/tags):
     -- use the action's own tab if it is on the bar, otherwise Library.
-    -- This must happen before the FM-fallback block so that the synced
-    -- live_plugin.active_action already carries the correct value.
     local indicator_tab = _resolveActiveTab(action_id, tabs)
     if not _isActionOnly(action_id) then
         plugin.active_action = indicator_tab
-    end
-
-    -- When the FM has been torn down and recreated (e.g. after returning from
-    -- the reader), plugin.ui on the *old* plugin instance no longer has
-    -- _navbar_container. Fall back to the live FileManager instance so that
-    -- replaceBar and QA.execute operate on the real widget.
-    if not (fm and fm._navbar_container) then
-        local FM2 = package.loaded["apps/filemanager/filemanager"]
-        local live = FM2 and FM2.instance
-        if live and live._navbar_container then
-            fm = live
-            -- Also sync active_action to the live plugin so the indicator is
-            -- updated on the correct plugin instance.
-            local live_plugin = live._simpleui_plugin
-            if live_plugin and live_plugin ~= plugin then
-                live_plugin.active_action = plugin.active_action
-                plugin = live_plugin
-            end
-        end
     end
 
     -- Detect if a screen — the built-in Homescreen OR a Custom Screen — is
     -- currently open (fm_self is the FM but that screen is on top — the tap
     -- came through its injected bottombar). Generic via UI.getOpenScreen()
     -- (infra/sui_core.lua — single authority also used by
-    -- _showBookmarkBrowserSourceDialog in sui_quickactions.lua) rather than
-    -- the old HS._instance-only check: a Custom Screen left open was never
-    -- matched here, so FM-opening actions (Library, Authors, Series, ...)
-    -- ran against the real FM underneath while the Custom Screen kept
-    -- covering it — the action fired but nothing visible ever happened.
+    -- _showBookmarkBrowserSourceDialog in sui_quickactions.lua), so an open
+    -- Custom Screen is matched too and FM-opening actions (Library, Authors,
+    -- Series, ...) do not run unseen beneath it.
     local UI_core = require("infra/sui_core")
     local open_id, hs_inst = UI_core.getOpenScreen()
     local hs_open   = hs_inst ~= nil
@@ -1459,23 +1450,36 @@ function M.navigate(plugin, action_id, fm_self, tabs, force)
     end
 
     if hs_open then
-        -- Close the open screen first — the FM is invisible underneath so
-        -- there is no benefit to navigating it before the close. Doing
-        -- navigation after avoids a redundant FM repaint while it is still
-        -- covered.
-        -- When the user taps the homescreen tab while already on the
-        -- built-in Homescreen (already_active), reset to page 1 NOW —
-        -- before close — so that onCloseWidget (which runs deferred)
-        -- preserves the correct value (1) via the
-        -- _navbar_closing_intentionally path, instead of overwriting it
-        -- with the stale current page afterwards. Only meaningful for the
-        -- built-in Homescreen — a Custom Screen has no "homescreen" tab.
-        if already_active and action_id == "homescreen" and open_id == "hs" then
-            hs_inst._current_page = 1
+        -- The built-in Homescreen stays alive under the FM (parked) so the
+        -- next visit raises it without rebuilding; Custom Screens, and a
+        -- Homescreen over an open reader, are closed.
+        local RUI0 = package.loaded["apps/reader/readerui"]
+        local park_tab = open_id == "hs" and not (RUI0 and RUI0.instance)
+        if park_tab and already_active and action_id == "homescreen" then
+            hs_inst:_setPage(1)
+            return
         end
-        hs_inst._navbar_closing_intentionally = true
-        pcall(function() UIManager:close(hs_inst) end)
-        hs_inst._navbar_closing_intentionally = nil
+        local parked = false
+        if park_tab then
+            parked = require("engines/sui_screen_engine").park(hs_inst, "tab", fm)
+            if parked then
+                local ok_p, Patches = pcall(require, "infra/sui_patches")
+                if ok_p and Patches then Patches.listExposedFileManager() end
+                UIManager:setDirty(fm)
+                Perf.mark("fm exposed")
+            end
+        end
+        if not parked then
+            -- Close the open screen first: the FM is invisible underneath so
+            -- navigating it before the close would repaint it while covered.
+            -- Reset to page 1 before closing so onCloseWidget keeps it.
+            if already_active and action_id == "homescreen" and open_id == "hs" then
+                hs_inst._current_page = 1
+            end
+            hs_inst._navbar_closing_intentionally = true
+            pcall(function() UIManager:close(hs_inst) end)
+            hs_inst._navbar_closing_intentionally = nil
+        end
 
         -- Reader still under the homescreen: leave it before any FM action
         -- so closing the screen does not simply reveal the open book.
@@ -1574,7 +1578,9 @@ function M.rebuildAllNavbars(plugin)
             UI.replaceTopbar(w, new_topbar)
         end
         plugin:_registerTouchZones(w)
-        UIManager:setDirty(w, "ui")  -- single setDirty — container is a child of w
+        -- Single setDirty — container is a child of w. A parked widget is
+        -- covered and repaints in full when raised.
+        if not w._parked then UIManager:setDirty(w, "ui") end
     end
 
     rebuildWidget(plugin.ui)
@@ -1612,6 +1618,28 @@ end
 
 function M.setPowerTabActive(plugin, active, prev_action)
     M.setTempTabActive(plugin, "power", active, prev_action)
+end
+
+-- Gives a menu the height `h` and lays its items out again. Menu sizes its
+-- content from inner_dimen, set once at init, and `frame` (its own outer
+-- frame) holds boxes copied from it: the content overlap and the footers.
+local function _resizeMenu(menu, frame, h)
+    local inner_dimen = menu.inner_dimen
+    if not (inner_dimen and menu.updateItems) then return end
+    local old_h = inner_dimen.h
+    local new_h = h - 2 * (menu.border_size or 0)
+    if new_h == old_h then return end
+    inner_dimen.h = new_h
+    local content = frame and frame[1]
+    if content and content.dimen and content.dimen.h == old_h then
+        -- OverlapGroup keeps its size synced with its dimen.
+        content.dimen.h = new_h
+        if content._size then content._size.h = new_h end
+        for _i, child in ipairs(content) do
+            if child.dimen and child.dimen.h == old_h then child.dimen.h = new_h end
+        end
+    end
+    menu:updateItems()
 end
 
 function M.rewrapAllWidgets(plugin)
@@ -1652,32 +1680,10 @@ function M.rewrapAllWidgets(plugin)
         -- Allow patches.lua injection hook to re-apply on the next show.
         inner._navbar_height_reduced = nil
 
-        -- 2. FileChooser inside the FM widget (plugin.ui / fm).
-        local fc = w.file_chooser
-        if fc then
-            fc.height = content_h
-            fc.y      = content_y
-            -- Trigger a full relayout so item rows are recalculated.
-            local ok_rc = pcall(function() fc:_recalculateDimen() end)
-            if not ok_rc then
-                -- Fallback: just update dimen directly.
-                if fc.dimen then fc.dimen.h = content_h; fc.dimen.y = content_y end
-            end
-        end
-
-        -- 3. Injected widgets (History, Collections, etc.) that set
-        --    .dimen on themselves and their first child.
+        -- 2. Injected widgets (History, Collections, etc.): the window box.
         if w._navbar_injected then
             w._navbar_height_reduced = nil
-            if w.dimen then w.dimen.h = content_h; w.dimen.y = content_y end
-            if w[1] and w[1].dimen then w[1].dimen.h = content_h; w[1].dimen.y = content_y end
-            -- Recalculate item layout if the widget supports it.
-            local ok_rc = pcall(function() w:_recalculateDimen() end)
-            if not ok_rc then
-                pcall(function()
-                    if w[1] then w[1]:_recalculateDimen() end
-                end)
-            end
+            UI.fitWindowDimen(w)
         end
 
             local ok_p, Patches = pcall(require, "infra/sui_patches")
@@ -1689,6 +1695,16 @@ function M.rewrapAllWidgets(plugin)
         -- Resize the pagination chevrons to match Simple UI settings.
         -- This is needed after rotation since onShow does not fire again.
         M.resizePaginationButtons(w.file_chooser or w, M.getPaginationIconSize())
+        -- 3. The FM's file chooser (painted inside the content area, so its
+        --    dimen is that area) or an injected menu is laid out again once
+        --    its footer has its new size.
+        local fc = w.file_chooser
+        if fc then
+            if fc.dimen then fc.dimen.h = content_h end
+            _resizeMenu(fc, fc[1], content_h)
+        elseif w._navbar_injected then
+            _resizeMenu(w, inner, content_h)
+        end
         UIManager:setDirty(w, "ui")  -- single setDirty — container is a child of w
     end
 

@@ -185,11 +185,18 @@ end
 --- (title, date, size, ...) sort a shallow copy themselves; this never
 --- mutates the cache.
 function LibraryScan.getRaw(home_dir)
-    if not home_dir or home_dir == "" then return {} end
-    local entry = getEntry(home_dir, home_dir, supportedExt)
+    local list = LibraryScan.getRawShared(home_dir)
     local copy = {}
-    for i = 1, #entry.list do copy[i] = entry.list[i] end
+    for i = 1, #list do copy[i] = list[i] end
     return copy
+end
+
+--- Same scan as getRaw(), uncopied: the same table for as long as the
+--- library is unchanged, so callers can tell a rescan by its identity.
+--- Callers must not mutate it.
+function LibraryScan.getRawShared(home_dir)
+    if not home_dir or home_dir == "" then return {} end
+    return getEntry(home_dir, home_dir, supportedExt).list
 end
 
 --- Convenience wrapper — just the filepaths, same order as getRaw().

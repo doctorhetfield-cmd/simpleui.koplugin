@@ -9,14 +9,9 @@
 -- DB source: page_stat_data (base table) instead of the page_stat VIEW, so
 -- SQLite can use the start_time index to bound each scan to its window.
 --
--- DB roundtrips per cold-cache call: 3
---   Query 1a — per-day buckets over the last ~month: today/week/rolling-7-day/
---     month, seconds and pages.
---   Query 1b — duration sums for the year and all-time windows, and the page
---     turns of all time and of today.
---   Query 2  — streak: active days from the stats ledger (one index-only
---     validation query plus today's rows) + freeze-aware walk; the same days
---     give the recent-days dots and the longest streak.
+-- DB roundtrips per cold-cache call: one ledger read (one-row tracking check
+--   plus today's rows). Every window and the streak are built from its
+--   per-day entries.
 -- Reading sessions (see SP.getSessionRecords), the chart data (see
 --   SP.getChartData) and the year data (see SP.getYearData) are separate,
 --   on-demand queries.
@@ -36,7 +31,6 @@ local SP = {}
 -- Keyed by calendar day ("YYYY-MM-DD"). Invalidated by SP.invalidate(),
 -- called from:
 --   • main.lua:onCloseDocument   (after a reading session)
---   • sui_homescreen:onShow      (when _stats_need_refresh is set)
 --   • module_reading_goals       (after goal thresholds change)
 -- The day key handles midnight rollover without an explicit call.
 
@@ -129,111 +123,53 @@ local function rownum(v)
 end
 
 -- ---------------------------------------------------------------------------
--- Query 1: time-series stats, split by how far back each window reaches.
---
--- Short windows (today / week / rolling 7 days / month) need per-day buckets
--- so pages are counted as DISTINCT per day. day_buckets groups the rows since
--- `window_since` into one row per calendar day; the outer SELECT uses CASE
--- WHEN on the ISO-8601 date column to partition sums across windows in one
--- scan. `window_since` is the earliest start of those windows minus a day of
--- slack, so the scan only touches roughly the last month of rows.
---
--- Long windows (year / all time) only need a duration sum, so a second query
--- skips the per-row date formatting and bucketing. The year bound is applied
--- to start_time (the indexed column) rather than to a formatted date.
---
--- page_stat_data is read directly (not the page_stat view) and duration > 0
--- excludes zero-duration rows, matching the page_stat VIEW's semantics.
--- Dates are pre-computed by SP.get() from a single os.date("*t") call, so
--- this function makes no os.date calls of its own.
+-- Time-series stats from the stats ledger (infra/sui_stats_ledger): one entry
+-- per day with seconds, page turns and distinct pages, so every window is a sum
+-- over day labels and pages are counted distinct per day, then summed.
 --
 -- Two distinct windows feed two different cards:
 --   week_date     — Monday of the current calendar week ("This week" card).
 --   rolling7_date — today minus 6 full days ("avg 7 days" card). Must stay a
 --     true trailing window, independent of week_date, to match the Reading
 --     Stats window's own rolling average.
+-- Dates are pre-computed by SP.get() from a single os.date("*t") call.
 -- ---------------------------------------------------------------------------
-local function fetchTimeSeries(conn, window_since, year_start, today_start,
-                               today_str, week_date, month_date, rolling7_date)
+local function timeSeriesFromLedger(snap, today_str, week_date, rolling7_date, month_date, year_str)
     local r = {
         today_secs     = 0,
         today_pages    = 0,
+        today_turns    = 0,
         week_secs      = 0,
         week_pages     = 0,
         rolling7_secs  = 0,
         rolling7_pages = 0,
-        avg_secs       = 0,
-        avg_pages      = 0,
         month_secs     = 0,
         month_pages    = 0,
         year_secs      = 0,
         total_secs     = 0,
         total_turns    = 0,
-        today_turns    = 0,
     }
-
-    local ok, err = pcall(function()
-        local rw = conn:exec(string.format([[
-            WITH day_buckets AS (
-                SELECT
-                    strftime('%%Y-%%m-%%d', start_time, 'unixepoch', 'localtime') AS d,
-                    sum(duration)                          AS sd,
-                    count(DISTINCT page || '@' || id_book) AS pg
-                FROM page_stat_data
-                WHERE start_time >= %d AND duration > 0
-                GROUP BY d
-            )
-            SELECT
-                COALESCE(sum(CASE WHEN d = '%s' THEN sd ELSE 0 END), 0),
-                COALESCE(sum(CASE WHEN d = '%s' THEN pg ELSE 0 END), 0),
-                COALESCE(sum(CASE WHEN d >= '%s' THEN sd ELSE 0 END), 0),
-                COALESCE(sum(CASE WHEN d >= '%s' THEN pg ELSE 0 END), 0),
-                COALESCE(sum(CASE WHEN d >= '%s' THEN sd ELSE 0 END), 0),
-                COALESCE(sum(CASE WHEN d >= '%s' THEN pg ELSE 0 END), 0),
-                COALESCE(sum(CASE WHEN d >= '%s' THEN sd ELSE 0 END), 0),
-                COALESCE(sum(CASE WHEN d >= '%s' THEN pg ELSE 0 END), 0)
-            FROM day_buckets;
-        ]], window_since,
-            today_str,    today_str,
-            week_date,    week_date,
-            rolling7_date, rolling7_date,
-            month_date,   month_date))
-        if rw and rw[1] and rw[1][1] then
-            r.today_secs     = rownum(rw[1][1])
-            r.today_pages    = rownum(rw[2] and rw[2][1])
-            r.week_secs      = rownum(rw[3] and rw[3][1])
-            r.week_pages     = rownum(rw[4] and rw[4][1])
-            r.rolling7_secs  = rownum(rw[5] and rw[5][1])
-            r.rolling7_pages = rownum(rw[6] and rw[6][1])
-            r.avg_secs       = math.floor(r.rolling7_secs  / 7)
-            r.avg_pages      = math.floor(r.rolling7_pages / 7)
-            r.month_secs     = rownum(rw[7] and rw[7][1])
-            r.month_pages    = rownum(rw[8] and rw[8][1])
+    for _, e in ipairs(snap.list) do
+        local d = e.day
+        r.total_secs  = r.total_secs + e.secs
+        r.total_turns = r.total_turns + e.turns
+        if d:sub(1, 4) == year_str then r.year_secs = r.year_secs + e.secs end
+        if d >= month_date then
+            r.month_secs, r.month_pages = r.month_secs + e.secs, r.month_pages + e.pages
         end
-
-        Perf.mark("stats: short windows query done")
-        local rl = conn:exec(string.format([[
-            SELECT
-                COALESCE(sum(CASE WHEN start_time >= %d THEN duration ELSE 0 END), 0),
-                COALESCE(sum(duration), 0),
-                count(*),
-                COALESCE(sum(CASE WHEN start_time >= %d THEN 1 ELSE 0 END), 0)
-            FROM page_stat_data
-            WHERE duration > 0;
-        ]], year_start, today_start))
-        if rl and rl[1] and rl[1][1] then
-            r.year_secs  = rownum(rl[1][1])
-            r.total_secs = rownum(rl[2] and rl[2][1])
-            r.total_turns = rownum(rl[3] and rl[3][1])
-            r.today_turns = rownum(rl[4] and rl[4][1])
+        if d >= rolling7_date then
+            r.rolling7_secs, r.rolling7_pages = r.rolling7_secs + e.secs, r.rolling7_pages + e.pages
         end
-        Perf.mark("stats: year/total query done")
-    end)
-    if not ok then
-        logger.warn("simpleui: stats_provider: fetchTimeSeries failed: " .. tostring(err))
-        return r, err
+        if d >= week_date then
+            r.week_secs, r.week_pages = r.week_secs + e.secs, r.week_pages + e.pages
+        end
+        if d == today_str then
+            r.today_secs, r.today_pages, r.today_turns = e.secs, e.pages, e.turns
+        end
     end
-    return r, nil
+    r.avg_secs  = math.floor(r.rolling7_secs  / 7)
+    r.avg_pages = math.floor(r.rolling7_pages / 7)
+    return r
 end
 
 -- ---------------------------------------------------------------------------
@@ -249,13 +185,10 @@ end
 -- ---------------------------------------------------------------------------
 local STREAK_DOTS_DAYS = 14
 
--- "YYYY-MM-DD" of every day with reading time, newest first; nil when the
--- ledger cannot be read.
-local function fetchActiveDays(conn)
-    local ledger = require("infra/sui_stats_ledger").get(conn)
-    if not ledger then return nil end
+-- "YYYY-MM-DD" of every day with reading time, newest first.
+local function activeDaysOf(snap)
     local days = {}
-    for i, e in ipairs(ledger:activeDates()) do days[i] = e[1] end
+    for i, e in ipairs(snap:activeDates()) do days[i] = e[1] end
     return days
 end
 
@@ -285,19 +218,36 @@ local function fetchStreak(active, today_str, week_dates)
     return streak, week
 end
 
--- Longest run of consecutive active days in the whole history (frozen days
--- count, like in the current streak). Nil when it cannot be computed.
-local function fetchLongestStreak(active)
+-- Longest run of consecutive active days (frozen days count, like in the
+-- current streak), memoized over the completed days; today only extends it
+-- through `current`. The key changes with the day rollover, a ledger rebuild
+-- and the frozen dates, so the memo outlives SP.invalidate*().
+local _longest_key, _longest_prefix
+
+-- `current` is today's running streak; nil when it cannot be computed.
+local function longestStreak(snap, active, frozen, today_str, current)
     local longest
     local ok, err = pcall(function()
         local SF = _getStreakFreeze()
         if not (active and SF and SF.computeLongestDayStreak) then return end
-        longest = SF.computeLongestDayStreak(active, {
-            frozen_dates = SF.getFrozenDatesInRange and SF.getFrozenDatesInRange(nil, nil) or {},
-        })
+        local state = snap.state
+        local stamp = state.token or string.format("%d:%d:%d", state.count, state.min_t, state.max_t)
+        local key = string.format("%d:%s|%s", state.through, stamp, table.concat(frozen, ","))
+        if key ~= _longest_key then
+            local done, done_frozen = {}, {}
+            for _, d in ipairs(active) do
+                if d < today_str then done[#done + 1] = d end
+            end
+            for _, d in ipairs(frozen) do
+                if d < today_str then done_frozen[#done_frozen + 1] = d end
+            end
+            _longest_prefix = SF.computeLongestDayStreak(done, { frozen_dates = done_frozen })
+            _longest_key = key
+        end
+        longest = math.max(_longest_prefix, current)
     end)
     if not ok then
-        logger.warn("simpleui: stats_provider: fetchLongestStreak failed: " .. tostring(err))
+        logger.warn("simpleui: stats_provider: longestStreak failed: " .. tostring(err))
     end
     return longest
 end
@@ -1264,7 +1214,7 @@ local function fetchYearPages(conn, year)
 
     local ok, err = true, nil
     if from <= 12 then ok, err = pcall(function()
-        -- Pages are counted as in fetchTimeSeries: distinct pages per day, summed.
+        -- Pages are counted as in timeSeriesFromLedger: distinct pages per day, summed.
         local rw = conn:exec(string.format([[
             WITH day_buckets AS (
                 SELECT strftime('%%Y-%%m-%%d', start_time, 'unixepoch', 'localtime') AS d,
@@ -1379,6 +1329,7 @@ function SP.get(db_conn, year_str, needs_books)
             books_total   = 0,
             db_conn_fatal = _cache.db_conn_fatal,
             _has_books    = true,
+            _books_day    = today_str,
             _changed      = { timeseries = false, streak = false, books = true },
         }
         local by, bt = countFinishedBooks(year_str or tostring(t.year))
@@ -1389,15 +1340,12 @@ function SP.get(db_conn, year_str, needs_books)
         return result
     end
 
-    -- Compute timestamps once, shared by all sub-queries.
+    -- Compute timestamps once, shared by all windows.
     -- Local midnights built from the date fields, so a DST change cannot shift them.
-    local start_today = os.time{ year = t.year, month = t.month, day = t.day, hour = 0 }
     -- t.wday: 1=Sunday, 2=Monday, ..., 7=Saturday -> days since Monday = (t.wday-2) % 7
     local week_start     = os.time{ year = t.year, month = t.month, day = t.day - ((t.wday - 2) % 7), hour = 0 }
     local rolling7_start = os.time{ year = t.year, month = t.month, day = t.day - 6, hour = 0 }
     local month_start = os.time{ year = t.year, month = t.month, day = 1,
-                                  hour = 0,     min  = 0,  sec = 0 }
-    local year_start  = os.time{ year = t.year, month = 1, day = 1,
                                   hour = 0,     min  = 0,  sec = 0 }
 
     local t_week     = os.date("*t", week_start)
@@ -1413,8 +1361,6 @@ function SP.get(db_conn, year_str, needs_books)
     local week_date     = string.format("%04d-%02d-%02d", t_week.year,     t_week.month,     t_week.day)
     local rolling7_date = string.format("%04d-%02d-%02d", t_rolling7.year, t_rolling7.month, t_rolling7.day)
     local month_date    = string.format("%04d-%02d-%02d", t_month.year,    t_month.month,    t_month.day)
-    -- Earliest start among the bucketed windows, minus a day of slack.
-    local window_since  = math.min(week_start, rolling7_start, month_start) - 86400
 
     -- _changed tells consumers which categories were re-fetched this call, so
     -- updateStats() can skip rebuilding cards whose data is unchanged.
@@ -1446,22 +1392,26 @@ function SP.get(db_conn, year_str, needs_books)
     local db_stamp = Config.getStatsDbStamp()
     local queries_ok = false
     if db_conn then
-        local ts, ts_err = fetchTimeSeries(db_conn, window_since, year_start, start_today,
-                                           today_str, week_date, month_date, rolling7_date)
-        queries_ok = not ts_err
-        result.today_secs  = ts.today_secs
-        result.today_pages = ts.today_pages
-        result.week_secs   = ts.week_secs
-        result.week_pages  = ts.week_pages
-        result.avg_secs    = ts.avg_secs
-        result.avg_pages   = ts.avg_pages
-        result.month_secs  = ts.month_secs
-        result.month_pages = ts.month_pages
-        result.year_secs   = ts.year_secs
-        result.total_secs  = ts.total_secs
-        result.total_turns = ts.total_turns
-        result.today_turns = ts.today_turns
-        if ts_err and Config.isFatalDbError(ts_err) then
+        local snap, snap_err = require("infra/sui_stats_ledger").get(db_conn)
+        Perf.mark("stats: ledger done")
+        queries_ok = snap ~= nil
+        if snap then
+            local ts = timeSeriesFromLedger(snap, today_str, week_date, rolling7_date, month_date,
+                                            tostring(t.year))
+            result.today_secs  = ts.today_secs
+            result.today_pages = ts.today_pages
+            result.week_secs   = ts.week_secs
+            result.week_pages  = ts.week_pages
+            result.avg_secs    = ts.avg_secs
+            result.avg_pages   = ts.avg_pages
+            result.month_secs  = ts.month_secs
+            result.month_pages = ts.month_pages
+            result.year_secs   = ts.year_secs
+            result.total_secs  = ts.total_secs
+            result.total_turns = ts.total_turns
+            result.today_turns = ts.today_turns
+            Perf.mark("stats: time series done")
+        elseif Config.isFatalDbError(snap_err) then
             result.db_conn_fatal = true
         end
 
@@ -1484,10 +1434,15 @@ function SP.get(db_conn, year_str, needs_books)
                 result.longest_streak = _cache and _cache.longest_streak
                 _streak_cache_valid = false
             else
-                local active = fetchActiveDays(db_conn)
+                local active = snap and activeDaysOf(snap)
                 result.streak, result.streak_week = fetchStreak(active, today_str, streak_week_dates)
                 Perf.mark("stats: current streak done")
-                result.longest_streak = fetchLongestStreak(active)
+                local frozen = {}
+                pcall(function()
+                    local SF = _getStreakFreeze()
+                    frozen = SF and SF.getFrozenDatesInRange and SF.getFrozenDatesInRange(nil, nil) or {}
+                end)
+                result.longest_streak = snap and longestStreak(snap, active, frozen, today_str, result.streak)
                 Perf.mark("stats: longest streak done")
 
                 -- Streak Manager freeze mechanic (day-based earning hook):
@@ -1501,29 +1456,58 @@ function SP.get(db_conn, year_str, needs_books)
     end
 
     -- ── Finished-book counts (year + total, from the ledger) ──────────────
-    if not needs_books then
-        -- No consumer needs books_year/books_total: leave them at zero.
-        -- Not cached under today_str, so a later needs_books=true call on
-        -- the same day still fills them instead of reading zeros.
-        return result
-    end
-    Perf.mark("stats: before finished books")
-    local by, bt = countFinishedBooks(year_str or tostring(t.year))
-    Perf.mark("stats: finished books done")
     local previous = _cache
-    result.books_year  = by
-    result.books_total = bt
-    result._changed.books = not (previous and previous._has_books
-        and previous.books_year == by and previous.books_total == bt)
-    _books_dirty = false
+    if needs_books then
+        Perf.mark("stats: before finished books")
+        local by, bt = countFinishedBooks(year_str or tostring(t.year))
+        Perf.mark("stats: finished books done")
+        result.books_year  = by
+        result.books_total = bt
+        result._changed.books = not (previous and previous._has_books
+            and previous.books_year == by and previous.books_total == bt)
+        result._has_books = true
+        result._books_day = today_str
+        _books_dirty = false
+    elseif previous and previous._books_day == today_str and not _books_dirty then
+        -- Counted earlier today and unchanged since: carried over.
+        result.books_year  = previous.books_year
+        result.books_total = previous.books_total
+        result._changed.books = false
+        result._has_books = true
+        result._books_day = today_str
+    else
+        -- Not counted: the last known counts only feed the cold-start
+        -- snapshot, and a later needs_books=true call counts them.
+        result.books_year  = previous and previous.books_year or 0
+        result.books_total = previous and previous.books_total or 0
+        result._has_books  = false
+    end
 
-    result._has_books = true
     _cache     = result
     _cache_day = today_str
     _db_stamp  = queries_ok and db_stamp or nil
     _persistStaleStats(result)
     Perf.mark("stats: persist done")
     return result
+end
+
+-- Rolls the stats ledger to today and fills the longest-streak memo, so the
+-- first stats refresh after a reading session finds both ready. Does nothing
+-- when the ledger would need a rebuild.
+function SP.prewarm()
+    pcall(function()
+        local conn = Config.openStatsDB()
+        if not conn then return end
+        pcall(function()
+            local snap = require("infra/sui_stats_ledger").getIfCurrent(conn)
+            local SF = _getStreakFreeze()
+            if snap then
+                local frozen = SF and SF.getFrozenDatesInRange and SF.getFrozenDatesInRange(nil, nil) or {}
+                longestStreak(snap, activeDaysOf(snap), frozen, os.date("%Y-%m-%d"), 0)
+            end
+        end)
+        conn:close()
+    end)
 end
 
 -- ---------------------------------------------------------------------------

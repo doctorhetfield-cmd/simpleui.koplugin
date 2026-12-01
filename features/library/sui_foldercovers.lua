@@ -40,6 +40,7 @@ local CoverWidgets   = require("features/library/sui_cover_widgets")
 local CE             = require("features/sui_cover_elements")
 local GroupCell      = require("engines/sui_group_cell")
 local RasterCache    = require("infra/sui_raster_cache")
+local FanCards       = require("features/library/sui_fan_cards")
 local Text           = require("infra/sui_text")
 local CoverOverrides = require("features/library/sui_cover_overrides")
 local GroupActions   = require("features/library/sui_group_actions")
@@ -316,6 +317,7 @@ end
 function M.invalidateCache()
     _itc = nil
     RasterCache.clear()
+    FanCards.clear()
 end
 
 -- Public wrapper for the FileChooser item-table cache invalidation.
@@ -419,6 +421,14 @@ local function _isRealFolder(entry)
     return not (entry.is_series_group or entry.is_virtual_meta_leaf)
 end
 
+-- Whether a folder whose cover plan found no book shows the "Empty folder"
+-- placeholder: a real folder, or a virtual one that lists no book (an empty
+-- collection), while subfolder covers are on.
+local function _showsEmpty(entry, plan)
+    return plan.seen == 0 and M.getSubfolderCover()
+        and (_isRealFolder(entry) or entry.virtual_leaf_count == 0)
+end
+
 -- Ordered book paths a virtual entry takes its cover from, or nil for a real
 -- folder (`entry` may be nil for a bare path). The list is shared, read-only.
 local function _virtualCoverPaths(entry, dir_path)
@@ -440,15 +450,39 @@ local function _coverDepth(style)
 end
 
 -- Cover plan of a folder cell: the books that make up the cover it shows
--- (`slots` of them), starting with `lead` when given.
-local function _planFolderCover(item, BookInfoManager, slots, depth, lead)
+-- (`slots` of them), starting with `lead` when given. `known` (optional): see
+-- CoverFinder.plan.
+local function _planFolderCover(item, BookInfoManager, slots, depth, lead, known)
     local entry, menu = item.entry, item.menu
     local paths = _virtualCoverPaths(entry, entry.path)
     if paths then
         return CoverFinder.plan(CoverFinder.listCandidates(paths, lead),
-            slots, BookInfoManager, menu.cover_specs)
+            slots, BookInfoManager, menu.cover_specs, known)
     end
-    return CoverFinder.planDir(menu, entry.path, slots, depth, BookInfoManager, lead)
+    return CoverFinder.planDir(menu, entry.path, slots, depth, BookInfoManager, lead, known)
+end
+
+-- Cards of a folder fan from its cover plan: the cached card of a book the
+-- plan knew as cached, else its cover to fit and cache under `cardKey(path)`.
+-- Nil when a known card is no longer cached.
+local function _fanCards(plan, cardKey)
+    local cards = {}
+    for _i, c in ipairs(plan.covers) do
+        local key = cardKey(c.path)
+        if c.known then
+            local image = FanCards.widget(key)
+            if not image then
+                for _j, card in ipairs(cards) do
+                    if card.image then card.image:free() end
+                end
+                return nil
+            end
+            cards[#cards + 1] = { image = image }
+        else
+            cards[#cards + 1] = { bb = c.data, w = c.w, h = c.h, shared = true, key = key }
+        end
+    end
+    return cards
 end
 
 -- The static `.cover.*` image of a real folder as { file, w, h }, or nil.
@@ -1020,6 +1054,10 @@ local function _installStripPatch(MosaicMenuItem, BookInfoManager, _STRIP_H,
                         x, y + self._simpleui_strip_top,
                         0, 0, self.width, _STRIP_H)
                 end
+                -- Refreshes of this item alone (a cover loaded in the
+                -- background) must also reach the strip, below self[1].
+                self.refresh_dimen = (self.refresh_dimen or self[1].dimen):combine(Geom:new{
+                    x = x, y = y + self._simpleui_strip_top, w = self.width, h = _STRIP_H })
             end
         end -- MosaicMenuItem:paintTo (strip wrapper)
     end -- FileManager_strip.setupLayout
@@ -1383,12 +1421,11 @@ function M.install()
         -- Defer the first folder-cover pass while any SimpleUI screen (the
         -- built-in Homescreen or a Custom Screen) is visible, so it paints
         -- first and the user sees no blank frames. Generic across both via
-        -- ScreenEngine.liveScreenIds() rather than the flat HS._instance
-        -- field, which is only ever populated for the built-in Homescreen —
-        -- a Custom Screen visible at this point would otherwise never
-        -- trigger the deferral, risking the same blank-frame flash.
+        -- ScreenEngine.visibleScreenIds(), so a Custom Screen visible at
+        -- this point also triggers the deferral, avoiding the same
+        -- blank-frame flash.
         local ScreenEngine = package.loaded["engines/sui_screen_engine"]
-        local any_live = ScreenEngine and #ScreenEngine.liveScreenIds() > 0
+        local any_live = ScreenEngine and #ScreenEngine.visibleScreenIds() > 0
         if any_live and not self.menu._fc_hs_deferred then
             self.menu._fc_hs_deferred = true
             local menu_ref = self.menu
@@ -1396,7 +1433,7 @@ function M.install()
             UIManager:nextTick(function()
                 menu_ref._fc_hs_deferred = false
                 local SE2 = package.loaded["engines/sui_screen_engine"]
-                if SE2 and #SE2.liveScreenIds() > 0 then return end
+                if SE2 and #SE2.visibleScreenIds() > 0 then return end
                 local fm = package.loaded["apps/filemanager/filemanager"]
                 if not fm or not fm.instance or fm.instance.tearing_down then return end
                 menu_ref:updateItems()
@@ -1472,8 +1509,8 @@ function M.install()
     -- Paints the covers a plan has ready and keeps the cell waiting for the
     -- rest: an incomplete cover is repainted, and refreshed on screen, as more
     -- of its books are extracted. A folder whose books have no cover art
-    -- (none, or ignored) gets the placeholder with its name; a bookless real
-    -- folder gets the "Empty folder" placeholder when that option is on.
+    -- (none, or ignored) gets the placeholder with its name; a bookless folder
+    -- gets the "Empty folder" placeholder when that option is on (_showsEmpty).
     function MosaicMenuItem:_applyCoverPlan(plan, quad, display)
         local ready = #plan.covers
         if ready > 0 then
@@ -1497,7 +1534,7 @@ function M.install()
             self._fc_painted = ready
         elseif plan.complete and plan.seen > 0 then
             self:_setPlaceholderCover(display, ((self.text or ""):gsub("/$", "")))
-        elseif plan.complete and M.getSubfolderCover() and _isRealFolder(self.entry) then
+        elseif plan.complete and _showsEmpty(self.entry, plan) then
             self:_setPlaceholderCover(display, _("Empty folder"))
         end
         if not plan.complete then
@@ -1826,6 +1863,14 @@ function M.install()
         ListMenuItem._simpleui_lm_patched     = true
         ListMenuItem._simpleui_lm_orig_update = ListMenuItem.update
         ListMenuItem._simpleui_lm_orig_paintTo = ListMenuItem.paintTo
+        ListMenuItem._simpleui_lm_orig_onFocus = ListMenuItem.onFocus
+
+        -- Focus underline follows the library's "hide selection underline" option.
+        function ListMenuItem:onFocus()
+            self._underline_container.color = M.getHideUnderline()
+                and SUIStyle.COLOR.surface or SUIStyle.COLOR.text_primary
+            return true
+        end
 
         -- Finished books of the "fade" mode are lightened over their whole
         -- row content, below the separator lines.
@@ -1873,8 +1918,17 @@ function M.install()
             end
 
             if fan then
-                local plan = _planFolderCover(self, BookInfoManager,
-                    dot and FolderFan.MAX - 1 or FolderFan.MAX, _coverDepth("quad"), lead)
+                local slots = dot and FolderFan.MAX - 1 or FolderFan.MAX
+                local box_w, box_h = FolderFan.coverBox(fan)
+                FanCards.sync()
+                local function cardKey(path) return FanCards.key(path, box_w, box_h, fan.uniform) end
+                local plan = _planFolderCover(self, BookInfoManager, slots, _coverDepth("quad"), lead,
+                    function(path) return FanCards.has(cardKey(path)) end)
+                local book_cards = plan.complete and _fanCards(plan, cardKey)
+                if plan.complete and not book_cards then
+                    plan = _planFolderCover(self, BookInfoManager, slots, _coverDepth("quad"), lead)
+                    book_cards = plan.complete and _fanCards(plan, cardKey)
+                end
                 if not plan.complete then
                     if dot then dot.cover_bb:free() end
                     _awaitCovers(self, BookInfoManager, plan.requests)
@@ -1884,12 +1938,10 @@ function M.install()
                 if dot then
                     cards[1] = { bb = dot.cover_bb, w = dot.cover_w, h = dot.cover_h }
                 end
-                for _i, c in ipairs(plan.covers) do
-                    cards[#cards + 1] = { bb = c.data, w = c.w, h = c.h, shared = true }
-                end
+                for _i, card in ipairs(book_cards) do cards[#cards + 1] = card end
                 if #cards == 0 then
                     local name = (self.text or ""):gsub("/$", "")
-                    local empty = plan.seen == 0 and M.getSubfolderCover() and _isRealFolder(entry)
+                    local empty = _showsEmpty(entry, plan)
                     cards[1] = { title = empty and _("Empty folder") or name }
                 end
                 self:_setListFolderFan(cards, fan)
@@ -1908,7 +1960,7 @@ function M.install()
             elseif _isFolderRow(entry) then
                 -- Same placeholder as the mosaic: the folder's name, or "Empty folder".
                 local name = (self.text or ""):gsub("/$", "")
-                local empty = plan.seen == 0 and M.getSubfolderCover() and _isRealFolder(entry)
+                local empty = _showsEmpty(entry, plan)
                 self:_setListFolderCover(nil, empty and _("Empty folder") or name)
             end
         end -- updateFolderCover
@@ -2176,6 +2228,7 @@ function M.uninstall()
     CoverFinder.clearCache()
     CoverWidgets.clearLabelMetricsCache()
     RasterCache.clear()
+    FanCards.clear()
 
     local ListMenuItem = _getListMenuItem()
     if ListMenuItem and ListMenuItem._simpleui_lm_patched then
@@ -2186,6 +2239,10 @@ function M.uninstall()
         if ListMenuItem._simpleui_lm_orig_paintTo then
             ListMenuItem.paintTo = ListMenuItem._simpleui_lm_orig_paintTo
             ListMenuItem._simpleui_lm_orig_paintTo = nil
+        end
+        if ListMenuItem._simpleui_lm_orig_onFocus then
+            ListMenuItem.onFocus = ListMenuItem._simpleui_lm_orig_onFocus
+            ListMenuItem._simpleui_lm_orig_onFocus = nil
         end
         ListMenuItem._setListFolderCover  = nil
         ListMenuItem._setListFolderFan    = nil

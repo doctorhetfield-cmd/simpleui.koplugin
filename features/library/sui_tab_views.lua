@@ -30,7 +30,7 @@ local M = {}
 
 M.META_MODES = { "author", "series", "tags" }
 M.VIEWS      = { "mosaic_image", "mosaic_text", "list_image_meta", "list_only_meta", "list_image_filename" }
-M.SORTS      = { "strcoll", "natural", "sui_count" }
+M.SORTS      = { "strcoll", "natural", "sui_count", "sui_recent" }
 
 local DEFAULT_VIEW = { author = "list_only_meta", series = "list_image_meta", tags = "list_only_meta" }
 
@@ -103,8 +103,10 @@ function M.cbMode(view)
 end
 
 -- The tab (`author`/`series`/`tags`) whose top-level list `path` is. A list
--- narrowed by an earlier filter is not a tab root.
+-- narrowed by an earlier filter is not a tab root, nor a menu whose path is
+-- not a folder (the collections list has `true`).
 function M.rootMode(path)
+    if type(path) ~= "string" then return nil end
     local _base, state, dimension, level = require("features/library/sui_virtual_path").parse(path)
     if level ~= "dim_list" or not (state and #state.trail == 0) then return nil end
     for _i, mode in ipairs(M.META_MODES) do

@@ -2358,7 +2358,8 @@ SimpleUIPlugin._buildMenus = function(self)
         local book_items = {
             {
                 text = _("Closing Book Notice"),
-                help_text = _("Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."),
+                help_text = _("Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes.")
+                    .. "\n\n" .. _("With Fast Book Closing on, the notice only shows when the Home Screen has to be rebuilt."),
                 sub_item_table = {
                     {
                         text = _("Always"),
@@ -2973,6 +2974,30 @@ SimpleUIPlugin._buildMenus = function(self)
         }
     end
 
+    -- "View" row of a library tab (a browse mode or the collections list).
+    local function viewItem(fm, mode)
+        local SortSheet = require("features/library/sui_sort_sheet")
+        local function viewOptions()
+            local options = {}
+            for _j, option in ipairs(SortSheet.viewOptions(fm, mode)) do
+                options[#options + 1] = { value = option.id, label = option.text }
+            end
+            return options
+        end
+        return Config.makeRadioSubmenuItem{
+            text          = _("View"),
+            options       = viewOptions,
+            get           = function() return SortSheet.getView(fm, mode) end,
+            set           = function(id) SortSheet.setView(fm, mode, id) end,
+            current_label = function()
+                local current = SortSheet.getView(fm, mode)
+                for _j, option in ipairs(viewOptions()) do
+                    if option.value == current then return option.label end
+                end
+            end,
+        }
+    end
+
     -- One submenu per library tab with its view and sort. They read and write
     -- through the same functions as the sheet of a long press on the tab.
     -- `extras[mode]` lists rows appended to that tab's submenu.
@@ -2985,13 +3010,6 @@ SimpleUIPlugin._buildMenus = function(self)
                 text = BM.getModeLabel(mode),
                 sub_item_table_func = function()
                     local fc = fm.file_chooser
-                    local function viewOptions()
-                        local options = {}
-                        for _j, option in ipairs(SortSheet.viewOptions(fm, mode)) do
-                            options[#options + 1] = { value = option.id, label = option.text }
-                        end
-                        return options
-                    end
                     local function sortOptions()
                         local options = {}
                         for _j, group in ipairs(SortSheet.sortGroups(fc, mode)) do
@@ -3004,18 +3022,7 @@ SimpleUIPlugin._buildMenus = function(self)
                         return options
                     end
                     local sub = {
-                        Config.makeRadioSubmenuItem{
-                            text          = _("View"),
-                            options       = viewOptions,
-                            get           = function() return SortSheet.getView(fm, mode) end,
-                            set           = function(id) SortSheet.setView(fm, mode, id) end,
-                            current_label = function()
-                                local current = SortSheet.getView(fm, mode)
-                                for _j, option in ipairs(viewOptions()) do
-                                    if option.value == current then return option.label end
-                                end
-                            end,
-                        },
+                        viewItem(fm, mode),
                         Config.makeRadioSubmenuItem{
                             text          = _("Sort"),
                             options       = sortOptions,
@@ -3425,15 +3432,17 @@ SimpleUIPlugin._buildMenus = function(self)
 
                     local items = tabDisplayItems(fm, extras)
 
-                    -- Collections list, drawn with SimpleUI's rows.
-                    local CollectionRows = require("features/library/sui_collection_rows")
+                    -- Collections list: its view, and the items per page of
+                    -- its list views.
+                    local CollectionRows  = require("features/library/sui_collection_rows")
+                    local CollectionViews = require("features/library/sui_collection_views")
                     items[#items + 1] = {
                         text           = _("Collections"),
-                        sub_item_table = { Config.makeSpinItem{
+                        sub_item_table = { viewItem(fm, CollectionViews.MODE), Config.makeSpinItem{
                             text          = _("Items per Page"),
                             title         = _("Items per page"),
                             info          = _("Portrait list mode"),
-                            enabled_func  = CollectionRows.isActive,
+                            enabled_func  = CollectionViews.usesPerPage,
                             get           = CollectionRows.getPerPage,
                             set           = CollectionRows.setPerPage,
                             refresh       = refreshMenu,

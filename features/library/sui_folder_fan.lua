@@ -6,6 +6,7 @@
 --   FolderFan.getMode() / setMode(v)       -- "fan" (default) or "single"
 --   FolderFan.geometry(row_w, row_h, o)    -- card size and offsets, or nil when the row is too short
 --   FolderFan.width(g, n)                  -- width of a fan of n cards
+--   FolderFan.coverBox(g)                  -- max_w, max_h a cover is fitted in
 --   FolderFan.build(cards, g)              -- the fan widget; cards[1] is the front card
 
 local M = {}
@@ -61,16 +62,26 @@ function M.width(g, n)
     return g.card_w + (n - 1) * g.step + g.shadow
 end
 
--- Framed card of one cover: `card.bb` (cover buffer of card.w × card.h;
--- `card.shared` marks one that belongs to BookInfoManager and must outlive the
--- widget) or the generated cover for `card.title`.
+-- Box a cover is fitted in inside a card of geometry `g`.
+function M.coverBox(g)
+    return g.card_w - 2 * g.border, g.card_h - 2 * g.border
+end
+
+-- Framed card of one cover: `card.image` (a cover widget already fitted in
+-- coverBox), `card.bb` (cover buffer of card.w × card.h; `card.shared` marks
+-- one that belongs to BookInfoManager and must outlive the widget), cached
+-- under `card.key` once fitted, or the generated cover for `card.title`.
 local function _card(card, g)
     local FrameContainer = require("ui/widget/container/framecontainer")
-    local max_w, max_h = g.card_w - 2 * g.border, g.card_h - 2 * g.border
+    local max_w, max_h = M.coverBox(g)
     local inner, inner_w, inner_h
-    if card.bb then
-        inner = require("features/library/sui_cover_widgets").fitCover(
-            card.bb, card.w, card.h, max_w, max_h, g.uniform, not card.shared)
+    if card.image or card.bb then
+        inner = card.image
+        if not inner then
+            inner = require("features/library/sui_cover_widgets").fitCover(
+                card.bb, card.w, card.h, max_w, max_h, g.uniform, not card.shared)
+            if card.key then require("features/library/sui_fan_cards").store(card.key, inner) end
+        end
         local size = inner:getSize()
         inner_w, inner_h = size.w, size.h
     else

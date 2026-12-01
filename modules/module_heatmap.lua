@@ -227,16 +227,41 @@ function M.label_right_func(ctx)
     return T(_("%1 weeks"), getWeeks(pfx))
 end
 
-function M.build(w, ctx)
-    local L = computeLayout(w, ctx)
+-- Cheap change signature of a fetched data map: view + range + total seconds
+-- + non-empty entries. Covers { [key] = secs } and { [wd] = { [hour] = secs } }.
+local function dataSig(L, map)
+    local total, n = 0, 0
+    local function add(v)
+        if type(v) == "table" then
+            for _, x in pairs(v) do add(x) end
+        elseif v and v > 0 then
+            total, n = total + v, n + 1
+        end
+    end
+    add(map)
+    return string.format("%s|%d|%d|%d", L.mode, L.start_t, total, n)
+end
+
+-- Reading data behind the card for the layout's view.
+local function fetchData(L, ctx)
+    local map, fatal
+    if L.mode == MODE_CALENDAR then
+        map, fatal = HD.getDailyReadingData(L.start_t, L.end_t, ctx and ctx.db_conn)
+    else
+        map, fatal = HD.getWeekdayHourReadingData(L.start_t, L.end_t, ctx and ctx.db_conn)
+    end
+    if fatal and ctx then ctx.db_conn_fatal = true end
+    return map
+end
+
+-- Card body: the view's grid or bars plus the optional legend.
+local function buildBody(L, ctx, data_map)
     -- Labels follow the content colours over the module fill.
     local label_fg = (ctx and ctx.ink or Chrome.PLAIN_INK).sub
 
     local grid_widget
     if L.mode == MODE_HOURS then
-        local wd_hour_map, fatal = HD.getWeekdayHourReadingData(L.start_t, L.end_t, ctx and ctx.db_conn)
-        if fatal and ctx then ctx.db_conn_fatal = true end
-        local hours, peak_hour = HD.hourTotals(wd_hour_map)
+        local hours, peak_hour = HD.hourTotals(data_map)
         local bar_w, gap = Charts.fitBars(#hours, L.avail_w, L.cell_size)
         grid_widget = bar_w and Charts.bars{
             values = hours, bar_w = bar_w, gap = gap, avail_h = L.body_h,
@@ -244,15 +269,11 @@ function M.build(w, ctx)
             labels = HOUR_AXIS, label_face = L.fonts.small, label_color = label_fg,
         } or VerticalSpan:new{ width = L.body_h }
     elseif L.mode == MODE_DAYPART then
-        local wd_hour_map, fatal = HD.getWeekdayHourReadingData(L.start_t, L.end_t, ctx and ctx.db_conn)
-        if fatal and ctx then ctx.db_conn_fatal = true end
         local is_12h = G_reader_settings:isTrue("twelve_hour_clock")
-        grid_widget = HW.buildDayPartHeatmap(wd_hour_map, L.fonts, L.avail_w, is_12h,
+        grid_widget = HW.buildDayPartHeatmap(data_map, L.fonts, L.avail_w, is_12h,
             { cell_size = L.cell_size, label_fg = label_fg })
     else
-        local daily_map, fatal = HD.getDailyReadingData(L.start_t, L.end_t, ctx and ctx.db_conn)
-        if fatal and ctx then ctx.db_conn_fatal = true end
-        grid_widget = HW.buildRangeHeatmap(daily_map, L.start_t, L.end_t, L.fonts, L.avail_w,
+        grid_widget = HW.buildRangeHeatmap(data_map, L.start_t, L.end_t, L.fonts, L.avail_w,
             { cell_size = L.cell_size, label_fg = label_fg })
     end
 
@@ -271,10 +292,18 @@ function M.build(w, ctx)
         table.insert(body, VerticalSpan:new{ width = L.gap_v })
         table.insert(body, CenterContainer:new{ dimen = Geom:new{ w = L.avail_w, h = legend:getSize().h }, legend })
     end
+    return body
+end
 
+function M.build(w, ctx)
+    local L = computeLayout(w, ctx)
+    local data_map = fetchData(L, ctx)
+    local body = buildBody(L, ctx, data_map)
     local tappable = InputContainer:new{
         dimen = Geom:new{ w = w, h = body:getSize().h },
         [1]   = body,
+        _sui_w   = w,
+        _sui_sig = dataSig(L, data_map),
     }
     tappable.ges_events = {
         TapHeatmap = { GestureRange:new{ ges = "tap", range = function() return tappable.dimen end } },
@@ -283,8 +312,28 @@ function M.build(w, ctx)
         openPopup()
         return true
     end
+    if ctx.kbStops then
+        UI.makeFocusable(tappable, tappable.onTapHeatmap)
+        ctx.kbStops(M.id, { { id = "heatmap", widget = tappable } })
+    end
 
     return tappable
+end
+
+-- Swaps the card body in place when the reading data behind it changed.
+function M.updateStats(widget, ctx)
+    if not widget or not widget._sui_sig then return false end
+    -- Reading time unchanged this cycle: skip the query entirely.
+    local changed = ctx and ctx.stats and ctx.stats._changed
+    if changed and changed.timeseries == false then return false end
+    local L = computeLayout(widget._sui_w, ctx)
+    local data_map = fetchData(L, ctx)
+    local sig = dataSig(L, data_map)
+    if sig == widget._sui_sig then return false end
+    local old = widget[1]
+    widget[1], widget._sui_sig = buildBody(L, ctx, data_map), sig
+    if old and old.free then old:free() end
+    return true
 end
 
 function M.getHeight(ctx)

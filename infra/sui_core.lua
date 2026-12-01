@@ -53,7 +53,7 @@ local _dim = {}
 -- time: a Custom Screen instance can outlive the FileManager/ReaderUI
 -- object that was live when it was opened (e.g. the reader closes and a
 -- fresh FileManager+plugin instance is created while the Custom Screen is
--- still on screen), and unlike HS._instance, Custom Screen instances have
+-- still on screen), and unlike the Homescreen, Custom Screen instances have
 -- no equivalent "refresh _on_qa_tap after FM recreation" call sites
 -- scattered through sui_patches.lua. Resolving fresh on every tap sidesteps
 -- that staleness class entirely instead of requiring parity plumbing at
@@ -63,14 +63,15 @@ local _dim = {}
 --- Resolve the currently-live SimpleUIPlugin instance, from either the
 --- active FileManager (fm._simpleui_plugin, set in sui_patches.lua's
 --- patchFileManagerClass) or the active ReaderUI (readerui.simpleui, set at
---- plugin registration) — whichever is currently on screen.
-function M.getLivePlugin()
+--- plugin registration) — whichever is currently on screen. Returns
+--- `fallback` when neither has one.
+function M.getLivePlugin(fallback)
     local FM = package.loaded["apps/filemanager/filemanager"]
     local fm = FM and FM.instance
     if fm and fm._simpleui_plugin then return fm._simpleui_plugin end
     local RUI = package.loaded["apps/reader/readerui"]
     local rui = RUI and RUI.instance
-    return rui and rui.simpleui
+    return rui and rui.simpleui or fallback
 end
 
 --- Resolve whichever screen — the built-in Homescreen or a Custom Screen —
@@ -83,19 +84,19 @@ end
 --- features/sui_quickactions.lua's _showBookmarkBrowserSourceDialog() (deciding
 --- whether to keep the open screen alive/restored around an async dialog)
 --- need exactly this lookup. Before this helper existed both call sites
---- duplicated the same ScreenEngine.liveScreenIds()[1] + getInstance() pair
+--- duplicated the same ScreenEngine.visibleScreenIds()[1] + alive() pair
 --- independently — centralised here so the "which screen is open" logic
 --- only has one place to get right (and one place to extend, e.g. if this
 --- ever needs to consider more than the first live id).
 ---
 --- At most one screen is normally live/topmost at a time, so the first id
---- from ScreenEngine.liveScreenIds() is the one currently on top.
+--- from ScreenEngine.visibleScreenIds() is the one currently on top.
 function M.getOpenScreen()
     local ok, ScreenEngine = pcall(require, "engines/sui_screen_engine")
     if not ok or not ScreenEngine then return nil, nil end
-    local id = ScreenEngine.liveScreenIds()[1]
+    local id = ScreenEngine.visibleScreenIds()[1]
     if not id then return nil, nil end
-    return id, ScreenEngine.getInstance(id)
+    return id, ScreenEngine.alive(id)
 end
 
 --- Standard Quick-Action-tap callback: resolves the live plugin at call
@@ -320,6 +321,9 @@ end
 
 function M.invalidateDimCache()
     _dim = {}
+    -- A parked screen was laid out with the old dimensions.
+    local engine = package.loaded["engines/sui_screen_engine"]
+    if engine and engine.configChanged then engine.configChanged(nil) end
     local bb = package.loaded["screens/sui_bottombar"]
     if bb and bb.invalidateDimCache then bb.invalidateDimCache() end
     local tb = package.loaded["screens/sui_topbar"]
@@ -331,8 +335,8 @@ function M.invalidateDimCache()
     -- rather than assuming the Homescreen.
     local hs = package.loaded["screens/sui_homescreen"]
     if hs then
-        for _, id in ipairs(hs.liveScreenIds()) do
-            local inst = hs.getInstance(id)
+        for _, id in ipairs(hs.visibleScreenIds()) do
+            local inst = hs.alive(id)
             if inst and inst._vspan_pool then
                 inst._vspan_pool = {}
             end
@@ -409,6 +413,17 @@ function M.fitToContentArea(target)
     target.height                 = M.getContentHeight()
     target.y                      = M.getContentTop()
     target._navbar_height_reduced = true
+end
+
+-- Sets the box a top-level window carrying the bars repaints and takes
+-- gestures in to the area above the bottom bar. Painting moves a window's
+-- dimen to the window origin, so the box starts at the top edge. The dimen is
+-- updated in place: widgets keep references to it as gesture ranges.
+function M.fitWindowDimen(widget)
+    local dimen = widget.dimen
+    if not dimen then return end
+    dimen.y = 0
+    dimen.h = Screen:getHeight() - _BB().TOTAL_H()
 end
 
 -- ---------------------------------------------------------------------------
@@ -568,6 +583,23 @@ function M.unapplyGesturePriorityHandleEvent(target)
     if not target or not target._simpleui_gesture_priority_applied then return end
     target.handleEvent = nil
     target._simpleui_gesture_priority_applied = nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Deferred work with an input read before it
+-- ---------------------------------------------------------------------------
+
+-- Runs fn(...) `delay` seconds after the current round of tasks and repaints
+-- ends. UIManager runs tasks scheduled during that round before it reads
+-- input, so scheduling only once the round's repaint is done leaves an input
+-- read before fn. `delay` must be above zero: a task due at once still runs
+-- within the round.
+function M.scheduleAfterRound(delay, fn, ...)
+    local UIManager = require("ui/uimanager")
+    local args = table.pack(...)
+    UIManager:nextTick(function()
+        UIManager:scheduleIn(delay, fn, table.unpack(args, 1, args.n))
+    end)
 end
 
 -- ---------------------------------------------------------------------------

@@ -916,20 +916,27 @@ local function _rebuildModule(screen)
     return true
 end
 
+
+-- Same-size text changes are refreshed in place; anything else rebuilds the
+-- module. Returns false when the rebuild failed. Nothing to do when the clock
+-- is not on the current page.
+local function _repaintClock(screen)
+    if screen._clock_body_idx ~= nil and not _updateInPlace(screen) then
+        return _rebuildModule(screen)
+    end
+    return true
+end
+
 local function _tick()
     _timer = nil   -- timer has fired; clear before rescheduling
 
     -- Abort if the owning screen instance has changed or gone away.
-    -- Uses ScreenEngine.getInstance(id), which is id-aware for any screen
-    -- (built-in Homescreen or Custom Screen), rather than the legacy flat
-    -- ScreenEngine._instance field, which is only ever populated for the
-    -- built-in Homescreen (id == "hs") — checking against that field alone
-    -- would make this guard always consider a Custom Screen's clock stale,
-    -- since ScreenEngine._instance never points at a Custom Screen instance.
+    -- Uses ScreenEngine.alive(id), which is id-aware for any screen
+    -- (built-in Homescreen or Custom Screen).
     local screen = _screen_widget
     if not screen then return end
     local ScreenEngine = package.loaded["engines/sui_screen_engine"]
-    if not ScreenEngine or ScreenEngine.getInstance(screen._id) ~= screen then
+    if not ScreenEngine or ScreenEngine.alive(screen._id) ~= screen then
         _screen_widget = nil
         return
     end
@@ -963,12 +970,7 @@ local function _tick()
         return
     end
 
-    -- Same-size text changes are refreshed in place; anything else rebuilds
-    -- the module. idx == nil means the clock module is not on the current
-    -- page: nothing to repaint.
-    if screen._clock_body_idx ~= nil and not _updateInPlace(screen) then
-        if not _rebuildModule(screen) then _screen_widget = nil; return end
-    end
+    if not _repaintClock(screen) then _screen_widget = nil; return end
 
     -- ---------------------------------------------------------------------------
     -- Topbar clock synchronisation.
@@ -1007,6 +1009,11 @@ function M.scheduleRefresh(screen)
     local secs = 60 - (os.time() % 60) + 1
     _timer = _tick
     UIManager:scheduleIn(secs, _timer)
+end
+
+-- Brings the clock text up to date now (a screen that was hidden, e.g. parked).
+function M.refreshNow(screen)
+    _repaintClock(screen)
 end
 
 -- Cancel any pending timer and release the screen reference.

@@ -18,6 +18,7 @@ local new_books_module = GridRenderer.makeModule{
     category    = "books",
     label       = Sources.label("new_books"),
     default_on  = false,  -- opt-in; users enable via Arrange Modules
+    is_book_mod = true,   -- slot rebuilt when the file list changes on return
     max_items   = 5,
     -- Lets the user pick 4 to 6 visible covers (see GridRenderer.makeModule's
     -- doc comment). The source provides more candidates than either choice.

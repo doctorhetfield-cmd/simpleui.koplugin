@@ -59,6 +59,7 @@ local function makeInstance(inst_id)
     S.label          = nil
     S.default_on     = false
     S.no_top_margin  = true  -- suppresses the "Top Margin" item in the settings menu
+    S.static         = true  -- never changes once built
 
     function S.isEnabled(pfx)
         return SUISettings:readSetting(pfx .. slot_suffix .. "_enabled") == true

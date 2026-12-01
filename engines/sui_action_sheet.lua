@@ -29,6 +29,7 @@
 --           { type = "segments", items = { item, ... } },
 --           { type = "swatches", items = { { color = c, selected = bool, pill = bool, label = s, callback = fn }, ... } },
 --           { type = "rows",     rows = { { item, item }, { item } } },
+--           { type = "index",    columns = 2, groups = { { title = "...", items = { item, ... } }, ... } },
 --           { type = "stepper",  value = 50, min = 0, max = 100, ... },
 --           { type = "field",    id = "name", value = "", hint = "..." },
 --           { type = "note",     text = "..." },
@@ -53,6 +54,12 @@
 --             regrouped by shape, so every group is one of:
 --               list  one item per row; rows are divided by horizontal lines.
 --               grid  several items per row, in equal-width columns; no lines.
+--   index     Groups of row items, `columns` per row (default 2), without
+--             lines. Each group's `title` (optional) is a bold caption in a
+--             column on the left, beside its first row; the column is as wide
+--             as the widest title, and left out when no group has one. Groups
+--             are spaced apart and a page break never splits one. Items take
+--             the fields of `rows` items.
 --
 --   stepper   A slider with a minus and a plus control, for picking a number.
 --             Fields:
@@ -94,7 +101,8 @@
 --             stop (on a field it is Enter). While the keyboard is up, a tap
 --             off the keyboard and the inputs only hides it, whatever is under
 --             the finger; a tap outside the sheet dismisses it once it is hidden.
---   note      A line of bold supporting text, e.g. an inline error. With
+--   note      A line of bold supporting text, e.g. an inline error; over a
+--             `rows` section it is inset to line up with their labels. With
 --             `columns` and `labels` it is a caption row for a segments
 --             section of that many items: each label starts above the item
 --             `from` and runs to the next label or the end of the row.
@@ -764,6 +772,81 @@ local function buildRows(ctx, section)
 end
 
 -- ---------------------------------------------------------------------------
+-- Index section
+-- ---------------------------------------------------------------------------
+
+-- Widest share of the content width the caption column may take.
+local INDEX_CAPTION_MAX = 0.3
+
+local function indexCaptionFace(ctx)
+    return Font:getFace(SUIStyle.FACE_BOLD, ctx.SZ(SUIStyle.FS_DETAIL))
+end
+
+-- Width of the caption column: the widest group title with the cell padding
+-- on both sides, or 0 when no group has a title.
+local function indexCaptionWidth(ctx, groups)
+    local widest = 0
+    for _i, group in ipairs(groups) do
+        if group.title and group.title ~= "" then
+            local title = TextWidget:new{ text = group.title, face = indexCaptionFace(ctx), padding = 0 }
+            widest = math.max(widest, title:getWidth())
+            title:free()
+        end
+    end
+    if widest == 0 then return 0 end
+    return math.min(widest + 2 * px(ctx, METRICS.cell_pad), math.floor(ctx.inner_w * INDEX_CAPTION_MAX))
+end
+
+-- One widget per group, so a page break never splits a group.
+local function buildIndex(ctx, section)
+    local columns   = section.columns or 2
+    local caption_w = indexCaptionWidth(ctx, section.groups)
+    local cell_w    = math.floor((ctx.inner_w - caption_w) / columns)
+    local row_h     = px(ctx, METRICS.row_h)
+    local pad       = px(ctx, METRICS.cell_pad)
+    local widgets   = {}
+    for g, group in ipairs(section.groups) do
+        if #group.items > 0 then
+            local block = VerticalGroup:new{ align = "left" }
+            for first = 1, #group.items, columns do
+                local row = HorizontalGroup:new{ align = "center" }
+                if caption_w > 0 then
+                    local caption = HorizontalSpan:new{ width = caption_w }
+                    if first == 1 and group.title and group.title ~= "" then
+                        caption = LeftContainer:new{
+                            dimen = Geom:new{ w = caption_w, h = row_h },
+                            HorizontalGroup:new{
+                                HorizontalSpan:new{ width = pad },
+                                TextWidget:new{
+                                    text                   = group.title,
+                                    face                   = indexCaptionFace(ctx),
+                                    fgcolor                = COLOR.text_primary,
+                                    padding                = 0,
+                                    max_width              = caption_w - 2 * pad,
+                                    truncate_with_ellipsis = true,
+                                },
+                            },
+                        }
+                    end
+                    row[#row + 1] = caption
+                end
+                for j = first, first + columns - 1 do
+                    local item = group.items[j]
+                    row[#row + 1] = item and buildCell(ctx, item, cell_w, row_h)
+                        or HorizontalSpan:new{ width = cell_w }
+                end
+                block[#block + 1] = row
+            end
+            if g < #section.groups then
+                block[#block + 1] = VerticalSpan:new{ width = px(ctx, METRICS.section_gap) }
+            end
+            widgets[#widgets + 1] = block
+        end
+    end
+    return widgets
+end
+
+-- ---------------------------------------------------------------------------
 -- Stepper section
 -- ---------------------------------------------------------------------------
 
@@ -882,10 +965,19 @@ local function buildColumnLabels(ctx, section)
     return { group }
 end
 
-local function buildNote(ctx, section)
+-- Over a `rows` section the text is inset by the cell padding, so it lines up
+-- with the labels of the rows.
+local function buildNote(ctx, section, _inputs, next_section)
     if section.labels then return buildColumnLabels(ctx, section) end
     if not section.text or section.text == "" then return {} end
-    return { noteText(ctx, section.text, ctx.inner_w) }
+    if not (next_section and next_section.type == "rows") then
+        return { noteText(ctx, section.text, ctx.inner_w) }
+    end
+    local pad = px(ctx, METRICS.cell_pad)
+    return { HorizontalGroup:new{
+        HorizontalSpan:new{ width = pad },
+        noteText(ctx, section.text, ctx.inner_w - pad),
+    } }
 end
 
 -- A widget built by the caller.
@@ -1117,6 +1209,7 @@ local SECTION_BUILDERS = {
     segments = buildSegments,
     swatches = buildSwatches,
     rows     = buildRows,
+    index    = buildIndex,
     stepper  = buildStepper,
     field    = buildField,
     note     = buildNote,
@@ -1158,9 +1251,10 @@ local SAME_TYPE_GAP = {
 local function buildScreen(ctx, sections, inputs)
     local widgets = {}
     local previous
-    for _i, section in ipairs(regroupRows(sections)) do
+    local regrouped = regroupRows(sections)
+    for i, section in ipairs(regrouped) do
         local build = SECTION_BUILDERS[section.type]
-        local built = build and build(ctx, section, inputs) or {}
+        local built = build and build(ctx, section, inputs, regrouped[i + 1]) or {}
         if #built > 0 then
             if previous == "rows" and section.type == "rows" then
                 widgets[#widgets] = withSeparator(ctx, widgets[#widgets])
@@ -1169,7 +1263,16 @@ local function buildScreen(ctx, sections, inputs)
                 if previous == section.type then
                     gap = SAME_TYPE_GAP[previous] or gap
                 end
-                widgets[#widgets + 1] = VerticalSpan:new{ width = px(ctx, gap) }
+                local span = VerticalSpan:new{ width = px(ctx, gap) }
+                if previous == "note" then
+                    -- A caption holds the gap under it and is flagged as a
+                    -- section, so a page break moves it with what follows.
+                    local caption = VerticalGroup:new{ align = "left", widgets[#widgets], span }
+                    caption.is_section = true
+                    widgets[#widgets] = caption
+                else
+                    widgets[#widgets + 1] = span
+                end
             end
             previous = section.type
             for _j, widget in ipairs(built) do
@@ -1184,7 +1287,12 @@ end
 -- that ask to stay open.
 local function closeBeforeCallbacks(sections, close)
     for _i, section in ipairs(sections) do
-        local rows = section.rows or { section.items or {} }
+        local rows = section.rows
+        if not rows and section.groups then
+            rows = {}
+            for _j, group in ipairs(section.groups) do rows[#rows + 1] = group.items end
+        end
+        rows = rows or { section.items or {} }
         for _j, items in ipairs(rows) do
             for _k, item in ipairs(items) do
                 local callback = item.callback

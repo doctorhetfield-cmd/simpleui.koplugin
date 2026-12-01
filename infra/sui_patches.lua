@@ -10,6 +10,7 @@ local T         = require("ffi/util").template
 local _         = require("infra/sui_i18n").translate
 
 local Config    = require("infra/sui_config")
+local WindowStack = require("infra/sui_window_stack")
 local Size      = require("ui/size")
 local UI        = require("infra/sui_core")
 local Bottombar = require("screens/sui_bottombar")
@@ -70,7 +71,6 @@ local M = {}
 -- defined further down this file, near _closeReaderToHomescreenSync (their
 -- primary caller).
 local _raiseParkedScreen
-local _dropParkedScreen
 
 -- ---------------------------------------------------------------------------
 -- Module-level state
@@ -239,14 +239,15 @@ end
 -- Cold-path HS show: activate the homescreen tab in the FM bar, then call
 -- HS.show() with the standard callbacks.  Sets _navbar_prev_action on the
 -- freshly-created instance.
--- Caller must guard against HS._instance already being set (warm path).
+-- Caller must guard against the visible screen already being set (warm path).
 local function _showHSCold(plugin_ref, HS_ref, prev_action)
     if isAppExiting() then return end
     Perf.mark("showHSCold start")
     local tabs = Config.loadTabConfig()
     Bottombar.setActiveAndRefreshFM(plugin_ref, "homescreen", tabs)
+    if _raiseParkedScreen(plugin_ref, HS_ref, prev_action) then return end
     HS_ref.show(_makeQaTap(plugin_ref), plugin_ref._goalTapCallback)
-    local inst = HS_ref._instance
+    local inst = HS_ref.visible("hs")
     if inst then inst._navbar_prev_action = prev_action end
     closeClosingNotice(plugin_ref)
 end
@@ -316,13 +317,31 @@ local function liveHS()
     return package.loaded["screens/sui_homescreen"]
 end
 
--- Lists the live file manager's folder when its listing was deferred.
+-- True when a fullscreen widget above the file manager hides it.
+local function _fileManagerCovered(fm)
+    local stack = UI.getWindowStack()
+    for i = #stack, 1, -1 do
+        local w = stack[i].widget
+        if w == fm then return false end
+        if w and w.covers_fullscreen then return true end
+    end
+    return false
+end
+
+-- Lists the live file manager's folder when its listing was deferred. A
+-- hidden list queues no repaint: the display would refresh unchanged pixels,
+-- and the list is repainted whole once exposed.
 local function _materializeLazyListing()
     local fm = liveFM()
     local fc = fm and fm.file_chooser
     if not (fc and fc._sui_lazy_listing) then return end
     fc._sui_lazy_listing = nil
-    fc:refreshPath()
+    if not _fileManagerCovered(fm) then return fc:refreshPath() end
+    local set_dirty = UIManager.setDirty
+    UIManager.setDirty = function() end
+    local ok, err = pcall(fc.refreshPath, fc)
+    UIManager.setDirty = set_dirty
+    if not ok then error(err, 0) end
 end
 
 M.materializeLazyListing = _materializeLazyListing
@@ -335,6 +354,71 @@ local function _warmFolderCovers()
     if fc and not fc._sui_lazy_listing and FolderCovers then
         FolderCovers.warmFolderListings(fc)
     end
+end
+
+-- Metadata dimension listed by each tab of the bar that has one.
+local _TAB_DIMENSIONS = { browse_authors = "author", browse_series = "series", browse_tags = "tags" }
+
+-- Fills the data caches of the metadata tabs on the bar, in two steps per tab
+-- (its values, then the files behind them) with an input read between steps,
+-- so the first switch to a tab after the plugin loads reads no data. A newer
+-- call supersedes a pending one.
+local _tab_warm_token = 0
+local function _scheduleIdleTabWarm()
+    _tab_warm_token = _tab_warm_token + 1
+    local token = _tab_warm_token
+    local steps = {}
+    for _, action_id in ipairs(Config.loadTabConfig()) do
+        local dimension = _TAB_DIMENSIONS[action_id]
+        if dimension then
+            steps[#steps + 1] = { dimension, "values" }
+            steps[#steps + 1] = { dimension, "counts" }
+        end
+    end
+    local i = 0
+    local function step()
+        if token ~= _tab_warm_token or isAppExiting() then return end
+        local fm = liveFM()
+        local BrowseMeta = package.loaded["features/library/sui_library_browse"]
+        i = i + 1
+        if not (fm and fm.file_chooser and BrowseMeta and steps[i]) then return end
+        Perf.mark("tab warm " .. steps[i][1] .. " " .. steps[i][2] .. " start")
+        BrowseMeta.warmTabData(fm.file_chooser, steps[i][1], steps[i][2])
+        Perf.mark("tab warm " .. steps[i][1] .. " " .. steps[i][2] .. " done")
+        if steps[i + 1] then UI.scheduleAfterRound(0.02, step) end
+    end
+    UI.scheduleAfterRound(0.02, step)
+end
+
+M.scheduleIdleTabWarm = _scheduleIdleTabWarm
+
+-- Lists the deferred folder, then the folders behind its covers, one second
+-- from now (with an input read between the two) so the first visit to the
+-- library does not wait for them. Waits, a second at a time and up to five
+-- times, while the visible Home Screen still has a data pass pending. A newer
+-- call supersedes a pending one.
+local _idle_warm_token = 0
+local _IDLE_WARM_MAX_WAITS = 5
+local function _scheduleIdleLibraryWarm()
+    _idle_warm_token = _idle_warm_token + 1
+    local token = _idle_warm_token
+    local waits = 0
+    local function warm()
+        if token ~= _idle_warm_token or isAppExiting() or not liveFM() then return end
+        local HS = liveHS()
+        local hs = HS and HS.visible("hs")
+        if hs and hs._refresh_scheduled and waits < _IDLE_WARM_MAX_WAITS then
+            waits = waits + 1
+            UIManager:scheduleIn(1, warm)
+            return
+        end
+        _materializeLazyListing()
+        UI.scheduleAfterRound(0.02, function()
+            _warmFolderCovers()
+            _scheduleIdleTabWarm()
+        end)
+    end
+    UIManager:scheduleIn(1, warm)
 end
 
 -- Runs `fn` with the listing of any file manager it creates deferred.
@@ -350,7 +434,10 @@ end
 -- materialized before the error propagates.
 local function _openScreenOrList(HS, open)
     local ok, err = pcall(open)
-    if not (HS and HS._instance) then _materializeLazyListing() end
+    if not (HS and HS.visible("hs")) then
+        _materializeLazyListing()
+        _scheduleIdleTabWarm()
+    end
     if not ok then error(err, 0) end
 end
 
@@ -575,7 +662,7 @@ function M.patchFileManagerClass(plugin)
                 end
 
                 local HS      = liveHS()
-                local hs_inst = HS and HS._instance
+                local hs_inst = HS and HS.visible("hs")
 
                 -- Resolve the target path the same way reinit would.
                 local ffiUtil = require("ffi/util")
@@ -733,12 +820,6 @@ function M.patchFileManagerClass(plugin)
         fm_self[1] = wrapped
         fm_self._simpleui_plugin = plugin
 
-        -- Resize pagination buttons (chevrons) on every setupLayout call so that
-        -- they use the correct Simple UI size after rotation rebuilds the FM.
-        -- onShow only fires on the first push to the UIManager stack, so without
-        -- this the buttons keep their default KOReader size after a rotation.
-        Bottombar.resizePaginationButtons(fm_self.file_chooser or fm_self, Bottombar.getPaginationIconSize())
-
         -- After a rotation, the strip below the file chooser (the bottom bar) is
         -- not part of any repaint the menu requests, and a partial refresh
         -- leaves ghosting when the whole content changes orientation. A full
@@ -771,7 +852,6 @@ function M.patchFileManagerClass(plugin)
             Perf.mark("FileManager onShow start")
             if orig_onShow then orig_onShow(this) end
             Perf.mark("FileManager orig onShow done")
-            Bottombar.resizePaginationButtons(this.file_chooser or this, Bottombar.getPaginationIconSize())
 
             -- Open the homescreen if it was flagged at setupLayout time (boot or rotation).
             if this._hs_autoopen_pending then
@@ -790,13 +870,7 @@ function M.patchFileManagerClass(plugin)
                         local goal_tap = rot_goal_tap or plugin._goalTapCallback
                         HS.show(qa_tap, goal_tap)
                     end)
-                    -- The homescreen is up: list the deferred folder, then the
-                    -- folders behind its covers, while idle (one step per tick),
-                    -- so the first visit to the library does not wait for them.
-                    UIManager:scheduleIn(1, function()
-                        _materializeLazyListing()
-                        UIManager:nextTick(_warmFolderCovers)
-                    end)
+                    _scheduleIdleLibraryWarm()
                 end)
                 return
             end
@@ -860,9 +934,8 @@ function M.patchFileManagerClass(plugin)
             -- Refresh the live homescreen's QA tap callback first so it is
             -- current before any repaint that follows.
             local HS_live = liveHS()
-            if HS_live and HS_live._instance then
-                HS_live._instance._on_qa_tap = _makeQaTap(plugin)
-            end
+            local hs_live = HS_live and HS_live.visible("hs")
+            if hs_live then hs_live._on_qa_tap = _makeQaTap(plugin) end
             if not this._navbar_container then return end
             -- Skip the bar update when navigate() set _navbar_tab_nav_in_progress:
             -- navigate() updates the bar right after this returns.
@@ -905,7 +978,7 @@ function M.patchFileManagerClass(plugin)
             -- Marks the file browser as visited since the last homescreen
             -- close (consumed by ScreenWidget:onCloseWidget).
             local HS = liveHS()
-            if HS then HS._library_was_visited = true end
+            if HS then HS.markLibraryVisited() end
         end
 
         -- Navbar keyboard focus (D-pad devices only).
@@ -1170,18 +1243,22 @@ function M.patchCollections(plugin)
         return result
     end)
 
+    -- The collections list gets SimpleUI's rows, then the view chosen for it.
     _addHook(state, Menu, "new", function(class, attrs, ...)
         attrs = attrs or {}
-        if patch_depth > 0
+        local is_list = patch_depth > 0
                 and attrs.covers_fullscreen and attrs.is_borderless
                 and attrs.is_popout == false
-                and not attrs.height and not attrs._navbar_height_reduced then
+                and not attrs.height and not attrs._navbar_height_reduced
+        if is_list then
             UI.fitToContentArea(attrs)
             attrs.name = attrs.name or "coll_list"
             local CollectionRows = require("features/library/sui_collection_rows")
             if CollectionRows.isActive() then attrs.updateItems = CollectionRows.updateItems end
         end
-        return orig_menu_new(class, attrs, ...)
+        local menu = orig_menu_new(class, attrs, ...)
+        if is_list then require("features/library/sui_collection_views").apply(menu) end
+        return menu
     end)
 
     local ok_rc, RC = pcall(require, "readcollection")
@@ -2041,10 +2118,20 @@ end
 
 -- ── show: navbar injection ──────────────────────────────────────────────────
 
+-- Whether the widget is one the navbar is injected into. Also returns the
+-- matching bar descriptor, if any.
+local function _receivesNavbar(widget)
+    local desc = UI.BarInjection.matchWidget(widget)
+    local receives = widget._navbar_height_reduced
+        or (widget.name and INJECT_NAMES[widget.name])
+        or desc ~= nil
+    return receives and true or false, desc
+end
+
 -- Gate of the navbar step. Only the outermost show call injects, so a nested
 -- show issued while a widget is being shown is never wrapped twice.
 local function _shouldInjectNavbar(widget, ctx)
-    local desc = UI.BarInjection.matchWidget(widget)
+    local receives, desc = _receivesNavbar(widget)
     ctx.bar_desc = desc
     return ctx.outermost
         and not widget._navbar_injected
@@ -2053,19 +2140,14 @@ local function _shouldInjectNavbar(widget, ctx)
         -- Titlebar.applyToInjected guards itself when there is no title_bar,
         -- so registered widgets do not need one.
         and (widget.title_bar or desc ~= nil)
-        and (widget._navbar_height_reduced
-             or (widget.name and INJECT_NAMES[widget.name])
-             or desc ~= nil)
+        and receives
 end
 
--- Sizes the widget to the area between the top bar and the navbar.
+-- Sizes the widget's content to the area between the top bar and the navbar.
 local function _fitToContentArea(widget)
+    UI.fitWindowDimen(widget)
     if widget._navbar_height_reduced then return end
     local height, top = UI.getContentHeight(), UI.getContentTop()
-    if widget.dimen then
-        widget.dimen.h = height
-        widget.dimen.y = top
-    end
     if widget[1] and widget[1].dimen then
         widget[1].dimen.h = height
         widget[1].dimen.y = top
@@ -2073,9 +2155,21 @@ local function _fitToContentArea(widget)
     widget._navbar_height_reduced = true
 end
 
+-- Whether `widget` is the collections list opened from the library title-bar
+-- tabs, or a collection opened from that list. The navbar keeps the tab that
+-- was active for both.
+local function _underLibraryTabs(widget)
+    if widget._sui_lib_tabs then return true end
+    if widget.name ~= "collections" then return false end
+    local fm   = liveFM()
+    local list = fm and fm.collections and fm.collections.coll_list
+    return list ~= nil and list._sui_lib_tabs == true
+end
+
 -- Activates the navbar tab that matches the widget and returns the action
 -- that became active, or nil when the widget has no tab.
 local function _activateWidgetTab(plugin, widget, tabs)
+    if _underLibraryTabs(widget) then return nil end
     local tabs_set = tabsToSet(tabs)
     local name = widget.name
     if name == "collections" and Config.isFavoritesWidget(widget) and tabs_set["favorites"] then
@@ -2342,9 +2436,9 @@ local function _displacesScreen(widget, ctx)
 end
 
 -- Closes the screen beneath a fullscreen widget and remembers which screen it
--- was, so closing the widget brings it back. A screen parked under the system
--- screensaver stays alive when parking survives suspend, and a screen stays
--- alive while the main menu is open above it: the menu belongs to that screen.
+-- was, so closing the widget brings it back. A screen parked for a tab switch,
+-- or under the system screensaver when parking survives suspend, stays alive,
+-- and so does a screen with the main menu open above it: the menu belongs to it.
 local function _displaceScreen(ctx)
     local widget, plugin = ctx.widget, ctx.plugin
     local engine = package.loaded["engines/sui_screen_engine"]
@@ -2352,8 +2446,8 @@ local function _displaceScreen(ctx)
     local stack = UI.getWindowStack()
     for i, entry in ipairs(stack) do
         local screen = entry.widget
-        if screen and screen.name == "homescreen" then
-            if keep_parked and screen._parked then return end
+        if screen and screen.name == "homescreen"
+                and not (screen._parked and (keep_parked or screen._parked == "tab")) then
             if _mainMenuOpenAbove(stack, i, plugin.ui) then return end
             widget._sui_displaced_screen          = screen._id
             screen._navbar_closing_intentionally = true
@@ -2410,7 +2504,7 @@ local function _restoreNavbarTab(ctx)
     local widget, plugin = ctx.widget, ctx.plugin
     widget._navbar_injected = nil
 
-    if widget.name == "coll_list" then
+    if widget.name == "coll_list" and not widget._sui_lib_tabs then
         _restoreCollectionsTab(widget, plugin)
     else
         plugin:_restoreTabInFM(nil, widget._navbar_prev_action)
@@ -2479,6 +2573,8 @@ local function _listExposedFileManager()
     end
 end
 
+M.listExposedFileManager = _listExposedFileManager
+
 -- A closing screen exposes whatever fullscreen widget lies beneath it, and
 -- UIManager:close queues no refresh of its own: only the regions dirtied by
 -- other code reach the display, leaving the screen's pixels in the gaps.
@@ -2505,8 +2601,10 @@ local function _doShowHS(fm, plugin, screen_id)
     local is_builtin = screen_id == nil or screen_id == "hs"
     local engine = package.loaded["engines/sui_screen_engine"]
     if is_builtin then
-        if HS._instance then return end
-    elseif not engine or engine.getInstance(screen_id) then
+        local parked = HS.getParked("hs")
+        -- A screen parked beneath the reader is raised by the reader's close path.
+        if HS.visible("hs") or (parked and parked._parked ~= "tab") then return end
+    elseif not engine or engine.alive(screen_id) then
         return
     end
 
@@ -2517,7 +2615,7 @@ local function _doShowHS(fm, plugin, screen_id)
     local current_fm = (fm_module and fm_module.instance) or fm
     for _, entry in ipairs(UI.getWindowStack()) do
         local w = entry.widget
-        if w and w ~= current_fm then
+        if w and w ~= current_fm and not w._parked then
             if w.covers_fullscreen then
                 w._sui_displaced_screen = w._sui_displaced_screen or screen_id or "hs"
                 return
@@ -2543,12 +2641,14 @@ end
 
 -- Gate of the reopen step: a fullscreen widget with its own identity closed
 -- while the launch screen is the homescreen, while it displaced a screen, or
--- while it was a reader. Selection checklists (title bar icon "check") and
--- shortcut folders return control to their caller instead.
+-- while it was a reader. Selection checklists (title bar icon "check"),
+-- shortcut folders and the collections opened from the library tabs return
+-- control to their caller instead.
 local function _reopensScreen(widget, ctx)
     return (_isReader(widget) or isStartWithHS() or widget._sui_displaced_screen)
         and (widget.title_bar or widget.name)
         and widget.name ~= "homescreen"
+        and not _underLibraryTabs(widget)
         -- While a book is open the hooks' plugin is the reader's own instance.
         and (_isReader(widget) or widget ~= ctx.plugin.ui)
         and not widget._navbar_closing_intentionally
@@ -2564,7 +2664,7 @@ local function _handOverDisplacedScreen(widget)
     local fm = liveFM()
     for _, entry in ipairs(UI.getWindowStack()) do
         local w = entry.widget
-        if w and w ~= fm and w ~= widget and w.covers_fullscreen then
+        if w and w ~= fm and w ~= widget and not w._parked and w.covers_fullscreen then
             w._sui_displaced_screen = w._sui_displaced_screen or widget._sui_displaced_screen
             return true
         end
@@ -2580,7 +2680,7 @@ local function _reopenAfterReaderClose(plugin, reader)
 
     if Config.getBookCloseTarget() ~= Config.BOOK_CLOSE_TARGET.HOMESCREEN then
         local HS = liveHS()
-        if HS then _dropParkedScreen(HS) end
+        if HS then HS.dropParked() end
         UIManager:scheduleIn(0, _refreshLiveFileChooser)
         return
     end
@@ -2604,12 +2704,13 @@ local function _reopenAfterReaderClose(plugin, reader)
         live.active_action = plugin.active_action
         local HS = liveHS()
         _openScreenOrList(HS, function()
-            if HS and HS._instance and HS._instance._parked then
+            if HS and HS.getParked("hs") then
                 _raiseParkedScreen(live, HS, prev_action)
-            elseif HS and not HS._instance then
+            elseif HS and not HS.visible("hs") then
                 _showHSCold(live, HS, prev_action)
             end
         end)
+        if HS and HS.visible("hs") then _scheduleIdleLibraryWarm() end
     end)
 end
 
@@ -2760,7 +2861,7 @@ function M.patchWindowHooks(plugin)
     WindowHooks.install(plugin)
 end
 
--- ---------------------------------------------------------------------------
+-- Menus with bars — side margin
 -- Library pages — side margin
 -- Every display mode lays its items out over the full menu width. The hooks
 -- below inset the item area so its first and last items sit on the side
@@ -2773,9 +2874,9 @@ local LIBRARY_PAGE_NAMES = {
 }
 
 -- Distance between the side margin and the margin a display mode already
--- applies at the item area edge. Zero outside the library pages.
+-- applies at the item area edge. Zero outside the menus on the side margin.
 local function _sideInset(menu, native_margin)
-    if not (LIBRARY_PAGE_NAMES[menu.name] and menu.covers_fullscreen) then return 0 end
+    if not menu._sui_margined then return 0 end
     return math.max(0, UI.SIDE_M() - native_margin)
 end
 
@@ -2853,6 +2954,16 @@ local function _withoutPagination(menu, fn, ...)
     if not ok then error(err, 0) end
 end
 
+-- Gives the pagination buttons of a menu that receives the navbar their
+-- Simple UI size once, before its first layout pass, so the item area is
+-- sized against the footer shown.
+local function _sizePaginationOnce(menu)
+    if menu._sui_pagination_sized or not menu.page_info then return end
+    menu._sui_pagination_sized = true
+    Bottombar.resizePaginationButtons(menu, Bottombar.getPaginationIconSize())
+    menu.page_info:resetLayout()
+end
+
 -- Classic list mode: the menu builds its own rows over the full menu width.
 -- Each row is narrowed by the inset and its content is moved in by the side
 -- margin through items_padding.
@@ -2865,13 +2976,14 @@ local function _applyClassicInset(menu)
     menu.item_dimen.w  = menu.inner_dimen.w - 2 * inset
 end
 
--- Instance-level _recalculateDimen of the library page menus. The display mode
--- of a menu can change while it is open and rebinds the class-level function,
--- so the classic inset is decided here on every layout pass. Mosaic and list
--- modes are handled by the display mode hooks below.
-local function _libraryRecalculate(menu, ...)
+-- Instance-level _recalculateDimen of the menus that receive the navbar. The
+-- display mode of a menu can change while it is open and rebinds the
+-- class-level function, so the classic inset is decided here on every layout
+-- pass. Mosaic and list modes are handled by the display mode hooks below.
+local function _barMenuRecalculate(menu, ...)
+    _sizePaginationOnce(menu)
     _callClassRecalculate(menu, ...)
-    if menu._updateItemsBuildUI == nil and menu.item_dimen then
+    if menu._sui_margined and menu._updateItemsBuildUI == nil and menu.item_dimen then
         _applyClassicInset(menu)
     end
 end
@@ -2886,16 +2998,16 @@ local SIDE_MARGIN_MODES = {
 }
 
 -- The list draws a separator line above its first row and below every row.
--- Drops the first and the last, so the lines only divide rows. On a library
--- page the lines also run between the side margins, the span of the title bar
--- tabs, whatever the width the rows are given.
+-- Drops the first and the last, so the lines only divide rows. On a menu laid
+-- on the side margin the lines also run between the side margins, the span of
+-- the title bar tabs, whatever the width the rows are given.
 local function _styleItemLines(menu)
     local group = menu.item_group
     local first = group and group[1]
     if not (first and first.dimen and first.background) then return end
     if #group > 1 and group[#group] == first then table.remove(group) end
     table.remove(group, 1)
-    if not (LIBRARY_PAGE_NAMES[menu.name] and menu.covers_fullscreen) then return end
+    if not menu._sui_margined then return end
     local line = require("ui/widget/linewidget"):new{
         dimen      = require("ui/geometry"):new{ w = first.dimen.w, h = first.dimen.h },
         background = first.background,
@@ -3011,8 +3123,14 @@ function M.patchMenuInitForPagination(plugin)
             menu_self.is_enable_shortcut = false
         end
 
-        if LIBRARY_PAGE_NAMES[menu_self.name] and menu_self.covers_fullscreen then
-            menu_self._recalculateDimen = _libraryRecalculate
+        -- Menus that receive the navbar size their pagination buttons before
+        -- the first layout pass, and the fullscreen ones lay their items on
+        -- the side margin. A bar descriptor whose match reads fields created
+        -- after init is not detected here.
+        local is_library = LIBRARY_PAGE_NAMES[menu_self.name] and menu_self.covers_fullscreen
+        if is_library or (not menu_self.no_title and _receivesNavbar(menu_self)) then
+            menu_self._sui_margined     = menu_self.covers_fullscreen and true or nil
+            menu_self._recalculateDimen = _barMenuRecalculate
         end
 
         -- The title bar is built inside init and sizes the item area, so the
@@ -3198,14 +3316,6 @@ function M.patchMenuForNavpager(plugin)
     local function updatePageInfo(menu_self, select_number)
         orig_updatePageInfo(menu_self, select_number)
 
-        -- Fix: when the plugin has shrunk a fullscreen menu to getContentHeight(),
-        -- its dimen no longer covers the native page_info bar. Force a targeted
-        -- setDirty so CoverBrowser's chevrons repaint after each page turn.
-        if menu_self.page_info and menu_self._navbar_injected then
-            UIManager:setDirty(menu_self.show_parent or menu_self, "ui",
-                menu_self.page_info.dimen)
-        end
-
         -- Only the file chooser and the widgets that carry the bar get the page
         -- subtitle and drive the bar arrows. Menus owned by anything else keep
         -- their own title bar and must not trigger a bar refresh that overlaps
@@ -3382,14 +3492,15 @@ function M.showHSAfterResume(plugin, force)
     -- work regardless of whether the user keeps the tab visible.
 
     local HS = liveHS()
-    if HS and HS._instance then
+    local hs_open = HS and HS.visible("hs")
+    if hs_open then
         -- The homescreen was already open when the device suspended (e.g. the
         -- touch menu was open on top of it).  We must NOT re-show the HS, but
         -- we DO need to refresh the QA tap callback in case it captured a now-
         -- stale FileManager reference.  main.lua:onResume does this too, but
         -- the callback here is the authoritative one passed to HS.show() — keep
         -- both in sync so whichever fires first is already correct.
-        HS._instance._on_qa_tap = _makeQaTap(plugin)
+        hs_open._on_qa_tap = _makeQaTap(plugin)
         return
     end
 
@@ -3401,10 +3512,11 @@ function M.showHSAfterResume(plugin, force)
         local RUI2 = package.loaded["apps/reader/readerui"]
         if RUI2 and RUI2.instance then return end
         local HS2 = liveHS()
-        if HS2 and HS2._instance then
+        local hs2_open = HS2 and HS2.visible("hs")
+        if hs2_open then
             -- Same staleness guard for the deferred path: the HS appeared
             -- between the outer check and the scheduleIn(0) callback.
-            HS2._instance._on_qa_tap = _makeQaTap(plugin)
+            hs2_open._on_qa_tap = _makeQaTap(plugin)
             return
         end
 
@@ -3417,14 +3529,15 @@ function M.showHSAfterResume(plugin, force)
         end
         if not HS2 then return end
 
-        local t           = Config.loadTabConfig()
         local prev_action = plugin.active_action
-        Bottombar.setActiveAndRefreshFM(plugin, "homescreen", t)
         -- Always start at page 1 after resume; restoring the last page
-        -- would be disorienting after waking from standby.
-        HS2._current_page = 1
+        -- would be disorienting after waking from standby. A parked screen
+        -- is reused.
+        if _raiseParkedScreen(plugin, HS2, prev_action, 1) then return end
+        Bottombar.setActiveAndRefreshFM(plugin, "homescreen", Config.loadTabConfig())
+        HS2.setSavedPage("hs", 1)
         HS2.show(_makeQaTap(plugin), plugin._goalTapCallback)
-        local hs_inst = HS2._instance
+        local hs_inst = HS2.visible("hs")
         if hs_inst then hs_inst._navbar_prev_action = prev_action end
     end)
 end
@@ -4305,23 +4418,6 @@ end
 -- Shared reader-exit helpers
 -- ---------------------------------------------------------------------------
 
--- Move a widget to the top of the UIManager stack. Returns false if the
--- widget is not on the stack.
-local function _promoteWidgetToTop(widget)
-    local stack = UIManager._window_stack
-    if not (stack and widget) then return false end
-    for i = 1, #stack do
-        if stack[i].widget == widget then
-            if i ~= #stack then
-                local entry = table.remove(stack, i)
-                table.insert(stack, entry)
-            end
-            return true
-        end
-    end
-    return false
-end
-
 -- Inject / refresh the Homescreen bottom bar on an existing instance.
 local function _injectHomescreenBar(plugin, inst, prev_action)
     local tabs = Config.loadTabConfig()
@@ -4339,7 +4435,9 @@ end
 -- "Closing book…" notice / cover transition when the user has them enabled.
 local function _teardownReader(readerui, file)
     readerui:onClose(false)
+    Perf.mark("reader onClose done")
     readerui:showFileManager(file)
+    Perf.mark("showFileManager done")
 end
 
 -- ---------------------------------------------------------------------------
@@ -4351,64 +4449,29 @@ end
 -- torn down. This function:
 --   1. Confirms `instance` is actually parked (bails out otherwise).
 --   2. Moves it to the top of the window stack.
---   3. Clears _parked, re-injects the navbar, refreshes data.
+--   3. Clears _parked, re-injects the navbar, repaints and refreshes data in place.
 --
+-- `page` (optional) is the page to show instead of the one it was parked on.
 -- Returns true  → warm-path taken, caller must NOT build/show a fresh instance.
 -- Returns false → nothing was parked, or it was evicted unexpectedly.
 -- ---------------------------------------------------------------------------
-_raiseParkedScreen = function(plugin, screen_module, prev_action)
+_raiseParkedScreen = function(plugin, screen_module, prev_action, page)
     if isAppExiting() then return false end
-    local inst = screen_module and screen_module._instance
-    if not (inst and inst._parked) then return false end
+    local inst = screen_module and screen_module.unpark("hs")
+    if not inst then return false end
 
-    if not _promoteWidgetToTop(inst) then
-        inst._parked = nil
-        if screen_module._instance == inst then screen_module._instance = nil end
-        return false
-    end
-
-    -- Orientation may have changed while parked under the reader
-    -- (onSetRotationMode ignores SetRotationMode while ReaderUI is open).
-    local cur_w = Screen:getWidth()
-    if inst._layout_sw ~= nil and inst._layout_sw ~= cur_w then
-        logger.dbg("simpleui[rotation]: raiseParked layout stale — cold reopen",
-            "layout_sw=", inst._layout_sw, "cur_w=", cur_w)
-        inst._parked = nil
-        UI.invalidateDimCache()
-        SUIWallpaper.freeCache()
-        inst._cfg_cache = nil
-        inst._navbar_closing_intentionally = true
-        UIManager:close(inst)
-        inst._navbar_closing_intentionally = nil
-        return false
-    end
-
-    inst._parked = nil
-    _injectHomescreenBar(plugin, inst, prev_action)
+    local live = UI.getLivePlugin(plugin)
+    _injectHomescreenBar(live, inst, prev_action)
     inst._on_qa_tap   = _makeQaTap(plugin)
-    inst._on_goal_tap = plugin._goalTapCallback
+    inst._on_goal_tap = live._goalTapCallback
 
-    pcall(function() inst:_refresh(false) end)
-
-    -- Dimen-scoped dirty: avoids full-flash promotion on colour panels once
-    -- the instance is fully raised and dimen is current.
-    UIManager:setDirty(inst, function()
-        return "ui", inst.dimen
-    end)
+    local ok, err = pcall(inst._resumeFromPark, inst, page)
+    if not ok then logger.warn("simpleui: resume failed:", err) end
     closeClosingNotice(plugin)
     return true
 end
 
--- Closes a soft-parked screen instance for real instead of leaving it
--- dangling alive-but-hidden. Used by any reader-close path that will NOT
--- show the Homescreen this time (e.g. the Library or Book Folder close targets).
-_dropParkedScreen = function(screen_module)
-    local inst = screen_module and screen_module._instance
-    if not (inst and inst._parked) then return end
-    inst._parked = nil
-    inst._navbar_closing_intentionally = true
-    UIManager:close(inst)
-end
+M.raiseParkedScreen = _raiseParkedScreen
 
 -- ---------------------------------------------------------------------------
 -- _closeReaderToHomescreenSync
@@ -4436,18 +4499,19 @@ local function _closeReaderToHomescreenSync(plugin, readerui, file, prev_action)
         return
     end
 
-    _closeOrphanedPopups(liveFM(), HS._instance)
+    local inst = HS.alive("hs")
+    _closeOrphanedPopups(liveFM(), inst)
 
-    local inst = HS._instance
     -- Cover-close transition must paint over the book first. Skip HS-first
     -- when it is enabled so onCloseDocument can show the cover on the
     -- still-visible reader, then raise HS underneath the cover.
     local cover_first = CoverTransition.isCloseEnabled()
 
-    if inst and inst._parked and not cover_first then
+    if HS.getParked("hs") and not cover_first then
+        readerui._sui_raises_parked = true
         -- Immediate paint while still parked (survives onCloseWidget).
         _injectHomescreenBar(plugin, inst, prev_action)
-        _promoteWidgetToTop(inst)
+        WindowStack.moveToTop(UIManager._window_stack, inst)
         UIManager:setDirty(inst, "ui")
 
         UIManager:nextTick(function()
@@ -4458,11 +4522,12 @@ local function _closeReaderToHomescreenSync(plugin, readerui, file, prev_action)
             _withLazyListing(_teardownReader, readerui, file)
             _openScreenOrList(HS, function()
                 if not _raiseParkedScreen(plugin, HS, prev_action) then
-                    if not HS._instance then
+                    if not HS.visible("hs") then
                         _showHSCold(plugin, HS, prev_action)
                     end
                 end
             end)
+            if HS.visible("hs") then _scheduleIdleLibraryWarm() end
         end)
         return
     end
@@ -4471,15 +4536,31 @@ local function _closeReaderToHomescreenSync(plugin, readerui, file, prev_action)
     _withLazyListing(_teardownReader, readerui, file)
     _openScreenOrList(HS, function()
         if not _raiseParkedScreen(plugin, HS, prev_action) then
-            if not HS._instance then
+            if not HS.visible("hs") then
                 _showHSCold(plugin, HS, prev_action)
             end
         end
     end)
+    if HS.visible("hs") then _scheduleIdleLibraryWarm() end
     -- HS raise in the same tick would bury the cover; keep cover on top.
     if CoverTransition.isShowing() then
         CoverTransition.ensureOnTop()
     end
+end
+
+-- True when closing `readerui` raises the Home Screen parked under it, which
+-- is then shown at once. A plain close (menu, native Home) is predicted with
+-- the conditions of _reopenAfterReaderClose; closes elsewhere mark the reader
+-- with _navbar_closing_intentionally or tearing_down.
+function M.closeRaisesParkedScreen(readerui)
+    if not readerui or isAppExiting() then return false end
+    local HS = liveHS()
+    local parked = HS and HS.getParked("hs")
+    if not (parked and parked._parked == "reader") then return false end
+    if readerui._sui_raises_parked then return true end
+    return not readerui.tearing_down
+        and not readerui._navbar_closing_intentionally
+        and Config.getBookCloseTarget() == Config.BOOK_CLOSE_TARGET.HOMESCREEN
 end
 
 -- via_gesture controls the closing-notice mode ("gesture_only" vs menu).
@@ -4645,7 +4726,7 @@ function M.wireReaderMenuFMTab(plugin, readerui)
             readerui:onClose(false)
             readerui:showFileManager(file)
             local HS = liveHS()
-            if HS then _dropParkedScreen(HS) end
+            if HS then HS.dropParked() end
             plugin.active_action = "home"
             return
         end
@@ -4713,7 +4794,7 @@ function M.closeReaderToLibrary(plugin)
     readerui:showFileManager(file)
 
     local HS = liveHS()
-    if HS then _dropParkedScreen(HS) end
+    if HS then HS.dropParked() end
 
     UIManager:scheduleIn(0, function()
         local fm_ref = liveFM()
@@ -5742,8 +5823,8 @@ do
             local stack   = UIManager._window_stack
             local hs_inst, hs_idx
             local live = {}
-            for _, id in ipairs(HS.liveScreenIds()) do
-                local inst = HS.getInstance(id)
+            for _, id in ipairs(HS.visibleScreenIds()) do
+                local inst = HS.alive(id)
                 if inst then live[inst] = true end
             end
             for i = #stack, 1, -1 do

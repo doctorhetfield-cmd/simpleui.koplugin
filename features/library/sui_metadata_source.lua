@@ -14,10 +14,12 @@
 -- thing to the facet lists, their counts and the leaf listings (see
 -- FilterState.matcher and FilterState.eachFacetValue).
 --
--- Every query covers the whole subtree under base_dir. Caches are dropped
--- automatically when the book-info database changes (see sui_bim_stamp);
--- call MetadataSource.clearCache(base_dir) when files change on disk
--- (book added/removed/moved) for that subtree.
+-- Every query covers the whole subtree under base_dir. When the book-info
+-- database changes (see sui_bim_stamp), the rows of a subtree are read again
+-- on its next query and its caches are dropped only when they differ. The
+-- Calibre index is read again when its metadata.calibre changes. Call
+-- MetadataSource.clearListings(base_dir) when files may have changed on disk,
+-- and MetadataSource.clearCache(base_dir) to drop everything for a subtree.
 --
 -- Public API
 -- ----------
@@ -40,9 +42,11 @@
 --   MetadataSource.getSeriesByPath(bim, base_dir)
 --       -> { [fullpath] = {series=, series_index=}, ... }  (books with a series, one read for the subtree)
 --   MetadataSource.sortFiles(files, active_dimension)  -- mutates in place
+--   MetadataSource.clearListings(base_dir)  -- drops what depends on the files on disk
 --   MetadataSource.clearCache(base_dir)  -- base_dir == nil clears everything
 
 local logger      = require("logger")
+local lfs         = require("libs/libkoreader-lfs")
 local ffiUtil     = require("ffi/util")
 local LRU         = require("infra/sui_lru")
 local FilterState = require("features/library/sui_filter_state")
@@ -63,7 +67,7 @@ local MAX_DERIVED_ENTRIES = 24
 
 -- Keyed by normalized base_dir:
 local _scope_rows_cache     = LRU.new{ max_entries = MAX_BASE_DIRS }  -- resolved rows for the whole subtree
-local _calibre_index_cache  = LRU.new{ max_entries = MAX_BASE_DIRS }  -- index table | false
+local _calibre_index_cache  = LRU.new{ max_entries = MAX_BASE_DIRS }  -- { index = table | false, stamp = }
 -- Scoped by normalized base_dir, keyed by the serialized trail plus a suffix:
 local _matching_files_cache = LRU.new{ max_entries = MAX_DERIVED_ENTRIES } -- [trail] = rows matching it
 local _facet_values_cache   = LRU.new{ max_entries = MAX_DERIVED_ENTRIES } -- [trail .. "\31" .. dimension] = { {value, count, key=, _first=row}, ... }
@@ -93,29 +97,42 @@ local function isWithin(base_dir, prefix)
     return base_dir == prefix or base_dir:sub(1, #prefix + 1) == prefix .. "/"
 end
 
--- Clears every cache entry whose base_dir is `base_dir` or a subdirectory
--- of it (so invalidating a parent also invalidates narrower queries below
--- it). base_dir == nil clears everything.
-function MetadataSource.clearCache(base_dir)
+-- Caches derived from the files on disk (the caller's accept predicate).
+local _listing_caches = { _valid_rows_cache, _valid_facets_cache }
+
+-- Per normalized base_dir: stamp of the book-info database its cached data
+-- was checked against.
+local _verified = {}
+
+-- Clears, in each of `caches`, every entry whose base_dir is `base_dir` or a
+-- subdirectory of it. base_dir == nil clears everything.
+local function clearScopes(caches, base_dir)
     if not base_dir then
-        for _, cache in ipairs(_all_caches) do cache:clear() end
+        for _, cache in ipairs(caches) do cache:clear() end
         return
     end
     local prefix = normalizeBaseDir(base_dir)
     local function belowPrefix(key, scope) return isWithin(scope or key, prefix) end
-    for _, cache in ipairs(_all_caches) do cache:removeWhere(belowPrefix) end
+    for _, cache in ipairs(caches) do cache:removeWhere(belowPrefix) end
 end
 
--- Stamp of the book-info database the caches were filled from.
-local _cache_stamp = nil
-
--- Drops every cache when the book-info database changed since the last query.
-local function syncWithDatabase()
-    local stamp = BimStamp.get() or ""
-    if stamp ~= _cache_stamp then
-        if _cache_stamp ~= nil then MetadataSource.clearCache() end
-        _cache_stamp = stamp
+-- Clears every cache entry whose base_dir is `base_dir` or a subdirectory
+-- of it (so invalidating a parent also invalidates narrower queries below
+-- it). base_dir == nil clears everything.
+function MetadataSource.clearCache(base_dir)
+    clearScopes(_all_caches, base_dir)
+    if not base_dir then
+        _verified = {}
+        return
     end
+    local prefix = normalizeBaseDir(base_dir)
+    for scope in pairs(_verified) do
+        if isWithin(scope, prefix) then _verified[scope] = nil end
+    end
+end
+
+function MetadataSource.clearListings(base_dir)
+    clearScopes(_listing_caches, base_dir)
 end
 
 -- ---------------------------------------------------------------------------
@@ -126,13 +143,25 @@ end
 -- keyed by the book's absolute path: { [fullpath] = {title, authors,
 -- series, series_index, keywords}, ... }. Returns false when none exists.
 -- Cached for the session (per base_dir actually queried).
-local function loadCalibreIndex(dir)
+-- Size and modification time of the metadata.calibre files `dir` may hold.
+local function calibreStamp(dir)
+    local parts = {}
+    for _, name in ipairs({ "metadata.calibre", ".metadata.calibre" }) do
+        local attr = lfs.attributes(dir .. "/" .. name)
+        parts[#parts + 1] = attr and (attr.size .. ":" .. attr.modification) or "-"
+    end
+    return table.concat(parts, "|")
+end
+
+-- `stamp` is calibreStamp(dir); a cached index read under another stamp is
+-- read again.
+local function loadCalibreIndex(dir, stamp)
     local cached = _calibre_index_cache:get(dir)
-    if cached ~= nil then return cached end
+    if cached ~= nil and cached.stamp == stamp then return cached.index end
 
     local ok_cm, CalibreMetadata = pcall(require, "metadata")
     if not ok_cm or not CalibreMetadata or type(CalibreMetadata.loadBookList) ~= "function" then
-        _calibre_index_cache:put(dir, false)
+        _calibre_index_cache:put(dir, { index = false, stamp = stamp })
         return false
     end
 
@@ -143,7 +172,7 @@ local function loadCalibreIndex(dir)
     local ok_init, result = pcall(function() return cm:init(dir, true) end)
     if not ok_init or not result then
         cm:clean()
-        _calibre_index_cache:put(dir, false)
+        _calibre_index_cache:put(dir, { index = false, stamp = stamp })
         return false
     end
 
@@ -174,7 +203,7 @@ local function loadCalibreIndex(dir)
     cm:clean()
 
     index = next(index) and index or false
-    _calibre_index_cache:put(dir, index)
+    _calibre_index_cache:put(dir, { index = index, stamp = stamp })
     return index
 end
 
@@ -266,11 +295,19 @@ end
 
 -- Resolved rows for every book under base_dir: bookinfo rows in
 -- (directory, filename) order, then Calibre-only books in path order.
-local function fetchScopeRows(bim, base_dir)
-    local rows = queryBookInfo(bim, base_dir)
-    if not rows then return {} end
+-- Calibre stamp each cached row list was resolved under, kept with the list.
+local _rows_calibre = setmetatable({}, { __mode = "k" })
 
-    local cal_index = loadCalibreIndex(base_dir)
+local function fetchScopeRows(bim, base_dir)
+    local cal_stamp = calibreStamp(base_dir)
+    local rows = queryBookInfo(bim, base_dir)
+    if not rows then
+        rows = {}
+        _rows_calibre[rows] = cal_stamp
+        return rows
+    end
+
+    local cal_index = loadCalibreIndex(base_dir, cal_stamp)
     local seen = {}
     for _, row in ipairs(rows) do
         seen[row[1]] = true
@@ -297,6 +334,7 @@ local function fetchScopeRows(bim, base_dir)
             end
         end
     end
+    _rows_calibre[rows] = cal_stamp
     return rows
 end
 
@@ -309,6 +347,41 @@ local function getScopeRows(bim, base_dir)
     return rows
 end
 
+-- Whether two resolved row lists hold the same books with the same metadata.
+local function sameRows(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        local x, y = a[i], b[i]
+        if x[1] ~= y[1] or x.title ~= y.title or x.authors ~= y.authors
+                or x.keywords ~= y.keywords or x.series ~= y.series
+                or x.series_index ~= y.series_index then
+            return false
+        end
+    end
+    return true
+end
+
+-- Brings the caches of base_dir up to date before a query: everything goes
+-- when its metadata.calibre changed since its rows were read; after a change
+-- of the book-info database its rows are read again and its caches are
+-- dropped only when they differ.
+local function syncScope(bim, base_dir)
+    local scope = normalizeBaseDir(base_dir)
+    local cached = _scope_rows_cache:peek(scope)
+    if cached and _rows_calibre[cached] ~= calibreStamp(scope) then MetadataSource.clearCache(scope) end
+
+    local stamp = BimStamp.get() or ""
+    if _verified[scope] == stamp then return end
+    local rows = _scope_rows_cache:peek(scope)
+    local fresh = rows and fetchScopeRows(bim, scope)
+    if not (rows and sameRows(rows, fresh)) then
+        clearScopes({ _scope_rows_cache, _matching_files_cache, _facet_values_cache,
+                      _valid_rows_cache, _valid_facets_cache }, scope)
+        if fresh then _scope_rows_cache:put(scope, fresh) end
+    end
+    _verified[scope] = stamp
+end
+
 -- Series name and index of every book under base_dir that has a series, by
 -- full path, from the cached rows of the whole subtree (Calibre included).
 -- The map is kept with the rows it was built from and goes with them.
@@ -316,7 +389,7 @@ local _series_by_rows = setmetatable({}, { __mode = "k" })
 
 function MetadataSource.getSeriesByPath(bim, base_dir)
     if not bim or not base_dir then return {} end
-    syncWithDatabase()
+    syncScope(bim, base_dir)
     local rows = getScopeRows(bim, base_dir)
     local map = _series_by_rows[rows]
     if not map then
@@ -362,7 +435,7 @@ end
 -- can never corrupt the result another caller expects in a different order.
 function MetadataSource.getMatchingFiles(bim, base_dir, filter_state)
     if not bim or not base_dir then return {} end
-    syncWithDatabase()
+    syncScope(bim, base_dir)
     return copyArray(matchingRows(bim, base_dir, filter_state))
 end
 
@@ -415,7 +488,8 @@ end
 
 function MetadataSource.getFacetValues(bim, base_dir, dimension, filter_state, include_empty)
     if not FilterState.isDimension(dimension) then return {} end
-    syncWithDatabase()
+    if not bim or not base_dir then return {} end
+    syncScope(bim, base_dir)
 
     local scope = normalizeBaseDir(base_dir)
     local key = serializeTrail(filter_state) .. "\31" .. dimension
@@ -447,7 +521,7 @@ end
 -- arrays are shared — callers must not mutate them.
 function MetadataSource.getValidRows(bim, base_dir, filter_state, variant, accept)
     if not bim or not base_dir then return {} end
-    syncWithDatabase()
+    syncScope(bim, base_dir)
 
     local scope = normalizeBaseDir(base_dir)
     local key = serializeTrail(filter_state) .. "\29" .. variant

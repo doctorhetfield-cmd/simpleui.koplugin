@@ -235,6 +235,10 @@ msgstr "%1 × %2"
 msgid "%1, %2 to read"
 msgstr "%1, %2 por ler"
 
+#: features/library/sui_sort_sheet.lua:291
+msgid "%1, reversed"
+msgstr "%1, ordem inversa"
+
 #: features/sui_backup.lua:697
 msgid "%d files (%s)"
 msgstr "%d ficheiros (%s)"
@@ -1202,6 +1206,10 @@ msgstr "Reorganizar Botões"
 #: engines/sui_book_sources.lua:405
 msgid "Arrange Collection"
 msgstr "Reorganizar Coleção"
+
+#: features/library/sui_sort_sheet.lua:381
+msgid "Arrange collections"
+msgstr "Reorganizar coleções"
 
 #: engines/sui_window.lua:4516 modules/module_coverdeck.lua:1628
 #: modules/module_currently.lua:1349 screens/sui_menu.lua:659
@@ -3340,9 +3348,9 @@ msgstr "Capas de pastas, modos de navegação, agrupamento de séries"
 msgid "Folders"
 msgstr "Pastas"
 
-#: features/library/sui_sort_sheet.lua:371
-msgid "Folders and files mixed"
-msgstr "Pastas e ficheiros misturados"
+#: features/library/sui_sort_sheet.lua:422
+msgid "Folders mixed"
+msgstr "Pastas misturadas"
 
 #: engines/sui_book_grid.lua:1985 modules/module_coverdeck.lua:1684
 #: modules/module_currently.lua:1407
@@ -7469,9 +7477,9 @@ msgstr ""
 msgid "Return to Home Screen on Wakeup"
 msgstr "Regressar ao Ecrã Inicial ao Acordar"
 
-#: features/library/sui_sort_sheet.lua:360
-msgid "Reverse sorting"
-msgstr "Inverter ordenação"
+#: features/library/sui_sort_sheet.lua:410
+msgid "Reverse"
+msgstr "Inverter"
 
 #: engines/sui_book_grid.lua:2108 features/sui_cover_elements.lua:82
 msgid "Ribbon"
@@ -9983,6 +9991,10 @@ msgstr "Janela"
 msgid "Witch's orders."
 msgstr "Ordens da bruxa."
 
+#: screens/sui_menu.lua:2362
+msgid "With Fast Book Closing on, the notice only shows when the Home Screen has to be rebuilt."
+msgstr "Com o Fecho rápido de livros ativo, o aviso só aparece quando o Ecrã Inicial tem de ser reconstruído."
+
 #: modules/critter/voice_phrases.lua:169
 msgid "With a book, obviously."
 msgstr "Com um livro, claro."
@@ -10600,6 +10612,10 @@ msgstr "hora de leitura preferida"
 #: modules/reading_stats/module_reading_stats.lua:466
 msgid "reading sessions (90 days)"
 msgstr "sessões de leitura (90 dias)"
+
+#: features/library/sui_sort_sheet.lua:78
+msgid "recently opened"
+msgstr "abertos recentemente"
 
 #: screens/sui_stats_windows.lua:315 screens/sui_stats_windows.lua:1317
 msgid "sep"

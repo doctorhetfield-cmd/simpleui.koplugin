@@ -9,10 +9,9 @@
 --
 -- IMPORTANT: mutates the SAME table returned by
 -- require("engines/sui_screen_engine") instead of wrapping it in a new one.
--- main.lua, sui_patches.lua and several modules/*.lua read/write
--- ScreenEngine._instance, ._cached_books_state, etc. directly on this table,
--- and those fields double as the engine's flat legacy state store for
--- id == "hs" — returning a different table here would break that identity.
+-- main.lua, sui_patches.lua and several modules/*.lua call the engine API
+-- (visible, alive, show, ...) through this table — returning a different
+-- table here would break that identity.
 local UIManager = require("ui/uimanager")
 local ScreenEngine = require("engines/sui_screen_engine")
 local SUISettings = require("infra/sui_store")
@@ -56,11 +55,15 @@ end
 -- setDirty while a menu or dialog is open is painted behind it, and its close
 -- only repaints its own region.
 function ScreenEngine.refreshNow()
-    local hs = ScreenEngine._instance
-    if not hs then return end
+    local hs = ScreenEngine.visible("hs")
+    if not hs then
+        -- A parked screen is rebuilt with the new settings when it returns.
+        if ScreenEngine.getParked("hs") then ScreenEngine.configChanged("hs") end
+        return
+    end
     hs:_refreshImmediate(false)
     UIManager:nextTick(function()
-        if ScreenEngine._instance == hs and hs._navbar_container then
+        if ScreenEngine.visible("hs") == hs and hs._navbar_container then
             UIManager:setDirty(hs, "ui")
         end
     end)

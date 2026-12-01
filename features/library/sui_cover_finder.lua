@@ -21,9 +21,11 @@
 --   CoverFinder.listCandidates(paths, lead) / .dirCandidates(menu, dir_path, max_depth, lead)
 --       -- iterators over the books a cover may be taken from, in cover order
 --   CoverFinder.countBooks(menu, dir_path, max_depth, limit) -> n
---   CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs)
---       -> { covers = {{data,w,h}...}, requests = {path...}, complete, seen }
---   CoverFinder.planDir(menu, dir_path, slots, max_depth, BookInfoManager, lead) -> plan
+--   CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs, known)
+--       -> { covers = {{path,data,w,h} | {path,known=true}...}, requests = {path...}, complete, seen }
+--       `known(path)` (optional) marks books whose cover the caller already holds;
+--       they count as ready without reading the book-info store.
+--   CoverFinder.planDir(menu, dir_path, slots, max_depth, BookInfoManager, lead, known) -> plan
 --   CoverFinder.listingSignature(fc) / CoverFinder.statusFilterSignature(fc)
 --       -- strings identifying the chooser state a listing depends on
 --   CoverFinder.clearListings()  -- drops cached folder listings and the misses derived from them
@@ -302,12 +304,18 @@ local _LOOKAHEAD = 2
 --   requests books to extract: the pending window plus the lookahead
 --   complete true when no window book is pending
 --   seen     candidates inspected (0 = nothing to take a cover from)
-function CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs)
+function CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs, known)
     local plan = { covers = {}, requests = {}, complete = true, seen = 0 }
     local window, ahead = 0, 0
     for path in nextCandidate do
         plan.seen = plan.seen + 1
-        local cover, waits = coverState(BookInfoManager, path, cover_specs)
+        local cover, waits
+        if known and known(path) then
+            cover, waits = { known = true }, false
+        else
+            cover, waits = coverState(BookInfoManager, path, cover_specs)
+        end
+        if cover then cover.path = path end
         if window < slots then
             if cover then
                 plan.covers[#plan.covers + 1] = cover
@@ -356,16 +364,16 @@ end
 
 -- Plan for a real directory. `lead` (a book path) is tried first and, being
 -- user-chosen, bypasses the remembered-empty shortcut.
-function CoverFinder.planDir(menu, dir_path, slots, max_depth, BookInfoManager, lead)
+function CoverFinder.planDir(menu, dir_path, slots, max_depth, BookInfoManager, lead, known)
     if not lead then
-        local known = knownEmpty(dir_path, max_depth)
-        if known then
-            return { covers = {}, requests = {}, complete = true, seen = known.seen }
+        local empty = knownEmpty(dir_path, max_depth)
+        if empty then
+            return { covers = {}, requests = {}, complete = true, seen = empty.seen }
         end
     end
     local plan = CoverFinder.plan(
         CoverFinder.dirCandidates(menu, dir_path, max_depth, lead),
-        slots, BookInfoManager, menu.cover_specs)
+        slots, BookInfoManager, menu.cover_specs, known)
     if not lead and plan.complete and #plan.covers == 0 then
         recordEmpty(dir_path, max_depth, plan.seen)
     end

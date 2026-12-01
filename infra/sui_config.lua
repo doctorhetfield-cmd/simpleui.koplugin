@@ -72,7 +72,7 @@ M.ICON = {
     collections    = "nerd:E257",  -- stacked layers   (SUIStyle.collections)
     history        = "nerd:E9D9",  -- clock with arrow (SUIStyle.history)
     recent         = "nerd:E385",  -- clock outline    (SUIStyle.clock)
-    random         = "nerd:EB30",  -- random
+    random         = "nerd:E8CD",  -- dice
     continue_      = "nerd:E28B",  -- open book        (SUIStyle.book_open)
     frontlight     = "nerd:ECA7",  -- sun              (SUIStyle.brightness)
     night          = "nerd:23FE",  -- crescent moon
@@ -90,7 +90,7 @@ M.ICON = {
     nav_prev       = "nerd:E840",  -- chevron left
     nav_next       = "nerd:E841",  -- chevron right
     ko_home        = "nerd:ED9F",  -- house outline
-    ko_star        = "nerd:E838",  -- star outline
+    ko_star        = "nerd:EBD1",  -- star outline
     ko_wifi        = "nerd:ECA8",  -- wifi             (SUIStyle.wifi)
     ko_settings    = "nerd:F462",  -- settings
     ko_search      = "nerd:F422",  -- magnifier        (SUIStyle.search)
@@ -3137,14 +3137,12 @@ function M.getNavpagerState()
                 if prev2 ~= nil then return prev2, nxt2 end
             end
             -- Generic across any screen (built-in Homescreen or a Custom
-            -- Screen) via w._id/ScreenEngine.getInstance, rather than
-            -- comparing against the flat HS._instance field, which is only
-            -- ever populated for the built-in Homescreen — a Custom Screen
-            -- on top of the stack would otherwise always fall through to
-            -- "false, false" below, permanently disabling its navpager
-            -- arrows even when it has more than one page.
+            -- Screen) via w._id/ScreenEngine.alive, so a Custom Screen
+            -- on top of the stack does not fall through to "false, false"
+            -- below, which would permanently disable its navpager arrows
+            -- even when it has more than one page.
             local HS = package.loaded["screens/sui_homescreen"]
-            if HS and w._id and HS.getInstance(w._id) == w then
+            if HS and w._id and HS.alive(w._id) == w then
                 local cur, total = w._current_page or 1, w._total_pages or 1
                 return cur > 1, cur < total
             end
@@ -3349,7 +3347,8 @@ function M.applyFirstRunDefaults()
     def("simpleui_qs_bar_slider_style",     "bar")
     def("simpleui_qs_bar_slots",            { "wifi_toggle", "bookmark_browser", "frontlight", "night_mode", "power", "sui_settings" })
 
-    SUISettings:flush()
+    -- Each write above flushes itself; this persists earlier no-flush writes.
+    SUISettings:flushPending()
 end
 
 -- Library defaults for a fresh install, applied once: mosaic with covers,
