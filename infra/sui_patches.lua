@@ -5845,8 +5845,9 @@ do
 
             local ok2, err = pcall(orig_execute, self, settings, exec_props)
 
-            -- Restore the HS to its original position regardless of outcome.
-            if hs_idx and hs_idx > 1 then
+            -- Navigation can park the screen below the FileManager. Restore
+            -- it only if the same instance is still the visible screen.
+            if hs_idx and hs_idx > 1 and HS.visible(hs_inst._id) == hs_inst then
                 for i, entry in ipairs(stack) do
                     if entry.widget == hs_inst then
                         local e = table.remove(stack, i)
