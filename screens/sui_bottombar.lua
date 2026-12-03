@@ -1386,7 +1386,10 @@ local function _executeInPlace(action_id, plugin, fm)
     -- Fully delegated to QA.execute — no action-specific knowledge here.
     _QA().execute(action_id, { plugin = plugin, fm = fm, show_unavailable = showUnavailable })
 
-    if needs_stack_sink and hs_inst and hs_idx and hs_idx > 1 then
+    -- The action may have parked the HS below the FM; restore only while it
+    -- is still the visible screen.
+    if needs_stack_sink and hs_inst and hs_idx and hs_idx > 1
+            and HS.visible("hs") == hs_inst then
         WindowStack.moveTo(stack, hs_inst, hs_idx)
     end
     UIManager:setDirty(hs_inst or fm, "ui")

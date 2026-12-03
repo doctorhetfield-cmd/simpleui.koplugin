@@ -83,7 +83,7 @@ A grid of stat cards you compose yourself (Cards, Detailed Cards with charts, or
 
 ### Library
 
-Browse by author, series or tags, search the whole library by metadata, group series into one entry, and customise folder covers and cover badges. See [docs/LIBRARY.md](docs/LIBRARY.md).
+Browse by author, series or tags, search the whole library by metadata, group series into one entry, and customise folder covers and cover badges. Each tab of the title bar keeps its own view and sort, and an optional Collections tab lists the collections as rows, a list with covers or a mosaic. See [docs/LIBRARY.md](docs/LIBRARY.md).
 
 ### Navigation Bar
 
