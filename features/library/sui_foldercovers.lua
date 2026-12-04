@@ -33,10 +33,12 @@ local BookRows       = require("features/library/sui_book_rows")
 local util           = require("util")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
 local TabViews       = require("features/library/sui_tab_views")
+local HookState      = require("infra/sui_hook_state")
 local FolderFan      = require("features/library/sui_folder_fan")
 local ListRows       = require("features/library/sui_list_rows")
 local Finished       = require("features/library/sui_finished_books")
 local CoverWidgets   = require("features/library/sui_cover_widgets")
+local CoverShadow    = require("engines/sui_cover_shadow")
 local CE             = require("features/sui_cover_elements")
 local GroupCell      = require("engines/sui_group_cell")
 local RasterCache    = require("infra/sui_raster_cache")
@@ -88,12 +90,12 @@ local _stripLookSolid = SUISettings.memoize(function()
 end)
 
 -- Filename "p(<n>)" token → page count fallback. Now lives in
--- module_books_shared.lua (SH.pageCountFromFilename) so
+-- sui_module_books_shared.lua (SH.pageCountFromFilename) so
 -- engines/sui_book_grid.lua's badges can share the exact same logic instead
 -- of a second copy. Lazy require to avoid a hard dependency at file scope
 -- (this file is loaded very early, before modules/ is guaranteed ready).
 local function _pageCountFromFilename(filepath)
-    local ok, SH = pcall(require, "modules/module_books_shared")
+    local ok, SH = pcall(require, "modules/sui_module_books_shared")
     if ok and SH and SH.pageCountFromFilename then
         return SH.pageCountFromFilename(filepath)
     end
@@ -246,8 +248,20 @@ local _ICON_EXISTS = lfs.attributes(_ICON_PATH, "mode") == "file"
 -- Disabled for access-time collate (directory mtime never reflects reads).
 local _itc = nil
 
-local _orig_setBookInfoCacheProperty = nil
-local _orig_genItemTableFromPath     = nil
+local ITEM_CACHE_STATE = "_simpleui_fc_item_cache"
+local STRIP_STATE      = "_simpleui_fc_strip"
+local MOSAIC_STATE     = "_simpleui_fc_mosaic"
+local LIST_STATE       = "_simpleui_fc_list"
+
+-- Item class functions the install replaces or adds.
+local MOSAIC_KEYS = {
+    "init", "update", "paintTo", "onFocus", "free",
+    "_setFolderCover", "_applyCoverPlan", "_setPlaceholderCover",
+}
+local LIST_KEYS = {
+    "update", "paintTo", "onFocus",
+    "_setListFolderText", "_setListBookRow", "_setListFolderCover", "_setListFolderFan",
+}
 
 local function _itc_invalidate() _itc = nil end
 
@@ -259,23 +273,23 @@ local function _itc_key(path, fc)
 end
 
 local function _installItemCache()
-    if FileChooser._simpleui_fc_cache_patched then return end
-    FileChooser._simpleui_fc_cache_patched = true
+    local state = HookState.acquire(FileChooser, ITEM_CACHE_STATE, M)
+    if not state then return end
 
     -- Invalidate when a book's status/props change so sort position stays correct.
     local ok_bl, BookList = pcall(require, "ui/widget/booklist")
     if ok_bl and BookList and BookList.setBookInfoCacheProperty then
-        _orig_setBookInfoCacheProperty = BookList.setBookInfoCacheProperty
-        BookList.setBookInfoCacheProperty = function(file, prop_name, prop_value)
+        local orig_setBookInfoCacheProperty = BookList.setBookInfoCacheProperty
+        HookState.add(state, BookList, "setBookInfoCacheProperty", function(file, prop_name, prop_value)
             _itc_invalidate()
             CoverFinder.clearListings()
-            return _orig_setBookInfoCacheProperty(file, prop_name, prop_value)
-        end
+            return orig_setBookInfoCacheProperty(file, prop_name, prop_value)
+        end)
     end
 
-    _orig_genItemTableFromPath = FileChooser.genItemTableFromPath
+    local _orig_genItemTableFromPath = FileChooser.genItemTableFromPath
 
-    FileChooser.genItemTableFromPath = function(fc, path)
+    HookState.add(state, FileChooser, "genItemTableFromPath", function(fc, path)
         -- Bypass for non-FM instances and for _dummy=true cover-collection calls.
         if fc._dummy or fc.name ~= "filemanager" then
             return _orig_genItemTableFromPath(fc, path)
@@ -296,21 +310,11 @@ local function _installItemCache()
             _itc = nil
         end
         return result, readable
-    end
+    end)
 end
 
 local function _uninstallItemCache()
-    if not FileChooser._simpleui_fc_cache_patched then return end
-    FileChooser.genItemTableFromPath       = _orig_genItemTableFromPath
-    _orig_genItemTableFromPath             = nil
-    FileChooser._simpleui_fc_cache_patched = nil
-    if _orig_setBookInfoCacheProperty then
-        local ok_bl, BookList = pcall(require, "ui/widget/booklist")
-        if ok_bl and BookList then
-            BookList.setBookInfoCacheProperty = _orig_setBookInfoCacheProperty
-        end
-        _orig_setBookInfoCacheProperty = nil
-    end
+    HookState.release(FileChooser, ITEM_CACHE_STATE, M, true)
     _itc = nil
 end
 
@@ -727,12 +731,12 @@ end
 
 
 -- ---------------------------------------------------------------------------
--- 8. Series grouping — moved to features/sui_series_grouping.lua
+-- 8. Series grouping — features/library/sui_series_grouping.lua
 -- ---------------------------------------------------------------------------
--- The FileChooser monkeypatches (switchItemTable/onMenuSelect/onMenuHold/
--- onFolderUp/changeToPath/refreshPath/updateItems) that group series books
--- inline inside a real folder now live in their own module, installed and
--- uninstalled independently by main.lua alongside this one. resolveStyle()
+-- The FileChooser hooks (switchItemTable/onMenuSelect/onMenuHold/onFolderUp/
+-- changeToPath/refreshPath) that group series books inline inside a real
+-- folder live in their own module, installed and uninstalled by sui_library_patches
+-- alongside this one. resolveStyle()
 -- and the file-dialog button above reach it via the lazy _seriesGrouping()
 -- helper — see the comment on that function for why it must stay lazy.
 
@@ -880,6 +884,8 @@ local function _installStripPatch(MosaicMenuItem, BookInfoManager, _STRIP_H,
                                    _show_title_strip, _show_author_strip)
     local ok_fm_strip, FileManager_strip = pcall(require, "apps/filemanager/filemanager")
     if not ok_fm_strip or not FileManager_strip then return end
+    local state = HookState.acquire(FileManager_strip, STRIP_STATE, M)
+    if not state then return end
 
     local _strip_orig_setupLayout = FileManager_strip.setupLayout
     local _strip_paintTo_patched  = false
@@ -888,7 +894,7 @@ local function _installStripPatch(MosaicMenuItem, BookInfoManager, _STRIP_H,
         tmp_bb:blitFrom(w._simpleui_strip_bb, tx, ty, 0, 0, w.width, _module_strip_h)
     end
 
-    FileManager_strip.setupLayout = function(fm, ...)
+    HookState.add(state, FileManager_strip, "setupLayout", function(fm, ...)
         _strip_orig_setupLayout(fm, ...)
         if _strip_paintTo_patched or not fm.coverbrowser then return end
         _strip_paintTo_patched = true
@@ -923,7 +929,7 @@ local function _installStripPatch(MosaicMenuItem, BookInfoManager, _STRIP_H,
 
         local orig_strip_paintTo = MosaicMenuItem.paintTo
 
-        function MosaicMenuItem:paintTo(bb, x, y)
+        HookState.add(state, MosaicMenuItem, "paintTo", function(self, bb, x, y)
             x = math.floor(x); y = math.floor(y)
             -- Temporarily shrink self.height so the badge paintTo chain computes
             -- the cover area as ending above the strip (keeps native progress bar
@@ -1059,8 +1065,8 @@ local function _installStripPatch(MosaicMenuItem, BookInfoManager, _STRIP_H,
                 self.refresh_dimen = (self.refresh_dimen or self[1].dimen):combine(Geom:new{
                     x = x, y = y + self._simpleui_strip_top, w = self.width, h = _STRIP_H })
             end
-        end -- MosaicMenuItem:paintTo (strip wrapper)
-    end -- FileManager_strip.setupLayout
+        end) -- MosaicMenuItem:paintTo (strip wrapper)
+    end) -- FileManager_strip.setupLayout
 end
 
 -- ── Native no-cover widget ───────────────────────────────────────────────
@@ -1091,7 +1097,7 @@ end
 -- The unwrapped native update: the upvalue lives on the original function,
 -- not on the folder-cover wrapper.
 local function _nativeUpdate(MosaicMenuItem)
-    return MosaicMenuItem._simpleui_fc_orig_update or MosaicMenuItem.update
+    return HookState.original(MosaicMenuItem, MOSAIC_STATE, "update") or MosaicMenuItem.update
 end
 
 function M.installPlaceholder()
@@ -1120,7 +1126,7 @@ end
 function M.install()
     local MosaicMenuItem, userpatch = _getMosaicMenuItemAndPatch()
     if not MosaicMenuItem then return end
-    if MosaicMenuItem._simpleui_fc_patched then return end
+    if rawget(MosaicMenuItem, MOSAIC_STATE) then return end
 
     local ok_bim, BookInfoManager = pcall(require, "bookinfomanager")
     if not ok_bim or not BookInfoManager then return end
@@ -1136,6 +1142,10 @@ function M.install()
 
     -- Captured before each render so StretchingImageWidget can enforce 2:3.
     local max_img_w, max_img_h
+
+    local state = HookState.acquire(MosaicMenuItem, MOSAIC_STATE, M)
+    local native = {}
+    for _, key in ipairs(MOSAIC_KEYS) do native[key] = rawget(MosaicMenuItem, key) end
 
     -- Replace the upvalue ImageWidget in MosaicMenuItem.update with a subclass
     -- that enforces 2:3 when cover_mode == "2_3".
@@ -1175,8 +1185,6 @@ function M.install()
 
     local orig_init    = MosaicMenuItem.init
     local orig_paintTo = MosaicMenuItem.paintTo
-    MosaicMenuItem._simpleui_fc_orig_init    = orig_init
-    MosaicMenuItem._simpleui_fc_orig_paintTo = orig_paintTo
 
     -- ── Title/Author strip height (fixed for this session; requires restart) ──
     local _show_title_strip  = M.getCaptionsShow()
@@ -1252,9 +1260,6 @@ function M.install()
             self.height = self.height + _STRIP_H
         end
     end
-
-    MosaicMenuItem._simpleui_fc_patched     = true
-    MosaicMenuItem._simpleui_fc_orig_update = MosaicMenuItem.update
 
     local original_update = MosaicMenuItem.update
 
@@ -1559,7 +1564,6 @@ function M.install()
     end
 
     -- onFocus: apply the pre-computed underline color (no settings read in the hot path).
-    MosaicMenuItem._simpleui_fc_orig_onFocus = MosaicMenuItem.onFocus
     function MosaicMenuItem:onFocus()
         self._underline_container.color = self._fc_underline_color
             or (M.getHideUnderline() and SUIStyle.COLOR.surface or SUIStyle.COLOR.text_primary)
@@ -1824,13 +1828,12 @@ function M.install()
         local cover = self._cover_frame or (self[1] and self[1][1] and self[1][1][1])
         local dimen = cover and cover.dimen
         if dimen then
-            CoverWidgets.paintShadow(bb, dimen.x, dimen.y, dimen.w, dimen.h, inset)
+            CoverShadow.paintRect(bb, dimen.x, dimen.y, dimen.w, dimen.h, inset)
             paintDescriptionHint(self, bb, dimen)
         end
     end
 
     local orig_free = MosaicMenuItem.free
-    MosaicMenuItem._simpleui_fc_orig_free = orig_free
     function MosaicMenuItem:free()
         if self._fc_progress_bb and self._fc_progress_bb.text_widget then
             self._fc_progress_bb.text_widget:free()
@@ -1846,9 +1849,11 @@ function M.install()
         if orig_free then orig_free(self) end
     end
 
+    for _, key in ipairs(MOSAIC_KEYS) do
+        HookState.track(state, { { MosaicMenuItem, key, native[key] } })
+    end
+
     _installItemCache()
-    -- Series grouping is installed independently by main.lua now
-    -- (features/sui_series_grouping.lua's own install()/uninstall()).
     _installFileDialogButton(BookInfoManager)
 
     -- Strip paintTo patch — must be outermost so it wraps the badge paintTo.
@@ -1859,11 +1864,11 @@ function M.install()
 
     -- ── ListMenuItem patch — folder covers in list_image_meta view ────────────
     local ListMenuItem = _getListMenuItem()
-    if ListMenuItem and not ListMenuItem._simpleui_lm_patched then
-        ListMenuItem._simpleui_lm_patched     = true
-        ListMenuItem._simpleui_lm_orig_update = ListMenuItem.update
-        ListMenuItem._simpleui_lm_orig_paintTo = ListMenuItem.paintTo
-        ListMenuItem._simpleui_lm_orig_onFocus = ListMenuItem.onFocus
+    local lm_state = ListMenuItem and HookState.acquire(ListMenuItem, LIST_STATE, M)
+    if lm_state then
+        local lm_native = {}
+        for _, key in ipairs(LIST_KEYS) do lm_native[key] = rawget(ListMenuItem, key) end
+        local orig_lm_paintTo = ListMenuItem.paintTo
 
         -- Focus underline follows the library's "hide selection underline" option.
         function ListMenuItem:onFocus()
@@ -1875,7 +1880,7 @@ function M.install()
         -- Finished books of the "fade" mode are lightened over their whole
         -- row content, below the separator lines.
         function ListMenuItem:paintTo(bb, x, y)
-            ListMenuItem._simpleui_lm_orig_paintTo(self, bb, x, y)
+            orig_lm_paintTo(self, bb, x, y)
             if self._fc_fade then
                 local line_h = self.underline_h or 1
                 bb:lightenRect(x, y + line_h, self.width, self.height - 2 * line_h, self._fc_fade)
@@ -2177,6 +2182,10 @@ function M.install()
             row[3] = _trailingChevron(wchev, dimen)
             ListRows.setContent(self, row)
         end -- ListMenuItem:_setListFolderFan
+
+        for _, key in ipairs(LIST_KEYS) do
+            HookState.track(lm_state, { { ListMenuItem, key, lm_native[key] } })
+        end
     end -- ListMenuItem patch
 end -- M.install
 
@@ -2186,29 +2195,12 @@ end -- M.install
 
 function M.uninstall()
     local MosaicMenuItem = _getMosaicMenuItemAndPatch()
-    if not MosaicMenuItem then return end
-    if not MosaicMenuItem._simpleui_fc_patched then return end
+    if not (MosaicMenuItem and rawget(MosaicMenuItem, MOSAIC_STATE)) then return end
 
-    if MosaicMenuItem._simpleui_fc_orig_update    then
-        MosaicMenuItem.update    = MosaicMenuItem._simpleui_fc_orig_update
-        MosaicMenuItem._simpleui_fc_orig_update    = nil
-    end
-    if MosaicMenuItem._simpleui_fc_orig_paintTo   then
-        MosaicMenuItem.paintTo   = MosaicMenuItem._simpleui_fc_orig_paintTo
-        MosaicMenuItem._simpleui_fc_orig_paintTo   = nil
-    end
-    if MosaicMenuItem._simpleui_fc_orig_free      then
-        MosaicMenuItem.free      = MosaicMenuItem._simpleui_fc_orig_free
-        MosaicMenuItem._simpleui_fc_orig_free      = nil
-    end
-    if MosaicMenuItem._simpleui_fc_orig_onFocus   then
-        MosaicMenuItem.onFocus   = MosaicMenuItem._simpleui_fc_orig_onFocus
-        MosaicMenuItem._simpleui_fc_orig_onFocus   = nil
-    end
-    if MosaicMenuItem._simpleui_fc_orig_init ~= nil then
-        MosaicMenuItem.init      = MosaicMenuItem._simpleui_fc_orig_init
-        MosaicMenuItem._simpleui_fc_orig_init      = nil
-    end
+    -- The strip wraps the mosaic item's paintTo, so it is released first.
+    local FileManager = package.loaded["apps/filemanager/filemanager"]
+    if FileManager then HookState.release(FileManager, STRIP_STATE, M, true) end
+    HookState.release(MosaicMenuItem, MOSAIC_STATE, M, true)
     if MosaicMenuItem._simpleui_fc_iw_n and MosaicMenuItem._simpleui_fc_orig_iw then
         debug.setupvalue(MosaicMenuItem.update, MosaicMenuItem._simpleui_fc_iw_n,
             MosaicMenuItem._simpleui_fc_orig_iw)
@@ -2216,13 +2208,10 @@ function M.uninstall()
         MosaicMenuItem._simpleui_fc_orig_iw      = nil
         MosaicMenuItem._simpleui_fc_stretched_iw = nil
     end
-    MosaicMenuItem._setFolderCover      = nil
-    MosaicMenuItem._simpleui_fc_patched = nil
     MosaicMenuItem._simpleui_strip_h    = nil
     _module_strip_h = 0
 
     _uninstallItemCache()
-    -- Series grouping is uninstalled independently by main.lua now.
     _uninstallFileDialogButton()
 
     CoverFinder.clearCache()
@@ -2231,25 +2220,7 @@ function M.uninstall()
     FanCards.clear()
 
     local ListMenuItem = _getListMenuItem()
-    if ListMenuItem and ListMenuItem._simpleui_lm_patched then
-        if ListMenuItem._simpleui_lm_orig_update then
-            ListMenuItem.update = ListMenuItem._simpleui_lm_orig_update
-            ListMenuItem._simpleui_lm_orig_update = nil
-        end
-        if ListMenuItem._simpleui_lm_orig_paintTo then
-            ListMenuItem.paintTo = ListMenuItem._simpleui_lm_orig_paintTo
-            ListMenuItem._simpleui_lm_orig_paintTo = nil
-        end
-        if ListMenuItem._simpleui_lm_orig_onFocus then
-            ListMenuItem.onFocus = ListMenuItem._simpleui_lm_orig_onFocus
-            ListMenuItem._simpleui_lm_orig_onFocus = nil
-        end
-        ListMenuItem._setListFolderCover  = nil
-        ListMenuItem._setListFolderFan    = nil
-        ListMenuItem._setListFolderText   = nil
-        ListMenuItem._setListBookRow      = nil
-        ListMenuItem._simpleui_lm_patched = nil
-    end
+    if ListMenuItem then HookState.release(ListMenuItem, LIST_STATE, M, true) end
 end
 
 return M

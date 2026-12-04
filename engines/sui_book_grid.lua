@@ -9,19 +9,19 @@
 --   2. GridRenderer.makeModule(spec) — high-level factory: takes a
 --      declarative table and returns a complete `M` module (build, getHeight,
 --      updateCovers, updateStats, getMenuItems), ready to be exported by a
---      module_*.lua file and registered in moduleregistry.lua.
+--      sui_module_*.lua file and registered in sui_moduleregistry.lua.
 --
 -- Consumers (via GridRenderer.makeModule):
---   • module_recent.lua      (Recent Books)
---   • module_new_books.lua   (New Books)
---   • module_tbr.lua         (TBR — data/API layer + row module in the same
+--   • sui_module_recent.lua      (Recent Books)
+--   • sui_module_new_books.lua   (New Books)
+--   • sui_module_tbr.lua         (TBR — data/API layer + row module in the same
 --     file; spec.grid = true)
---   • module_feat_coll.lua   (Featured Collection, instantiable; spec.grid = true)
---   • module_library.lua     (Flat Library — recursive scan of the whole
+--   • sui_module_feat_coll.lua   (Featured Collection, instantiable; spec.grid = true)
+--   • sui_module_library.lua     (Flat Library — recursive scan of the whole
 --     library, not a curated subset; spec.grid = true)
---   • module_collections.lua (Collections — one cell per collection, via
+--   • sui_module_collections.lua (Collections — one cell per collection, via
 --     spec.renderCell, instead of one cell per book; spec.grid = true)
---   • module_tab_grid.lua    (Tabbed Grid, instantiable — the source changes
+--   • sui_module_tab_grid.lua    (Tabbed Grid, instantiable — the source changes
 --     with the active tab, via spec.getSource; no section label)
 --
 -- Not a registry module (no top-level M.id / M.build) — a pure library.
@@ -90,7 +90,7 @@ end
 local _SH = nil
 local function getSH()
     if not _SH then
-        local ok, m = pcall(require, "modules/module_books_shared")
+        local ok, m = pcall(require, "modules/sui_module_books_shared")
         if ok and m then _SH = m end
     end
     return _SH
@@ -125,7 +125,7 @@ local CoverElements = require("features/sui_cover_elements")
 function GridRenderer.reset()
     _SH = nil
     _CoverWidgets = nil
-    local ok, SH = pcall(require, "modules/module_books_shared")
+    local ok, SH = pcall(require, "modules/sui_module_books_shared")
     if ok and SH and SH.invalidateSeriesCache then SH.invalidateSeriesCache() end
 end
 
@@ -538,7 +538,7 @@ end
 --
 -- Shared with any consumer of the engine that needs the same "100% = fills
 -- the row, cs≠1.0 scales from what was already visible" behaviour (e.g.
--- module_collections.lua), instead of reimplementing the calculation.
+-- sui_module_collections.lua), instead of reimplementing the calculation.
 --
 -- Returns: cw (column width), gap (horizontal space between columns).
 -- ---------------------------------------------------------------------------
@@ -595,7 +595,7 @@ end
 --                         indicator — the row always shows up to `max_items`
 --                         covers, left-aligned. Requires the consuming
 --                         module to have `is_book_mod = true` (see
---                         moduleregistry.lua) for the surgical repaint to
+--                         sui_moduleregistry.lua) for the surgical repaint to
 --                         work — without it the swipe is ignored. Page
 --                         state is scoped to the session (ctx), it doesn't
 --                         persist across restarts.
@@ -754,7 +754,7 @@ function GridRenderer.build(w, ctx, opts)
     -- cellExtraHeight above and the mirrored logic in getHeight().
     --
     -- opts.getCellHeight(cw, pfx): hook for consumers whose cell doesn't
-    -- follow the "cover + bar + text" format (e.g. module_collections.lua,
+    -- follow the "cover + bar + text" format (e.g. sui_module_collections.lua,
     -- whose cell is cover+accent-bar+badge+collection-name). Must return
     -- exactly the same value as the equivalent opts.getCellHeight passed
     -- to GridRenderer.getHeight(), or the reserved height diverges from
@@ -955,7 +955,7 @@ function GridRenderer.build(w, ctx, opts)
         -- above). When it isn't, no Hold/HoldRelease events are registered
         -- here at all, so the gesture is never consumed at this level and
         -- propagates naturally to the module wrapper's HoldMod/
-        -- HoldModRelease in sui_homescreen.lua, which opens the module's
+        -- HoldModRelease in engines/sui_screen_engine.lua, which opens the module's
         -- settings exactly as before — i.e. this is purely additive.
         if tappable._hold_fn then
             tappable.ges_events.HoldBook = {
@@ -1149,7 +1149,7 @@ function GridRenderer.updateStats(widget, ctx, opts)
     -- violated by a future caller.
     if not opts.getFileList then return false end
 
-    -- Custom cells (module_collections.lua's renderCell) have arbitrary
+    -- Custom cells (sui_module_collections.lua's renderCell) have arbitrary
     -- internal structure this generic mechanism knows nothing about —
     -- row_update_funcs is always empty for them, so patching would
     -- silently do nothing while still reporting success. Fall back to a
@@ -1623,7 +1623,7 @@ end
 --                  reserves no label height; M.getGridHeight(ctx) exposes the
 --                  height of the grid alone.
 --   default_on    bool?    (default false)
---   is_book_mod   bool?    (default false) — see moduleregistry.lua
+--   is_book_mod   bool?    (default false) — see sui_moduleregistry.lua
 --   max_items     number?  (default 5)
 --   paged         bool?    (default false) — see GridRenderer.build
 --   getFileList   function (ctx) -> { fp, ... }  (required unless getSource)
@@ -1639,7 +1639,7 @@ end
 --   getSources    function? (ctx) -> { source, ... } — every source getSource
 --       may return; the grid is as tall as the tallest of their cells.
 --   needs         table?   — M.needs, read by the screen engine (see
---       moduleregistry.lua); e.g. { recent = n } asks for n prefetched
+--       sui_moduleregistry.lua); e.g. { recent = n } asks for n prefetched
 --       recent books in ctx.recent_fps.
 --   progress_style  table?  { default=style, locked=style, allowed={style,...} }
 --       — see GridRenderer.getProgressStyle's doc comment for the full
@@ -1741,7 +1741,7 @@ function GridRenderer.makeModule(spec)
         progress_style = progress_style,
         -- renderCell/getCellHeight: see the notes in GridRenderer.build/
         -- getHeight. Allow a spec to fully replace the "book cover" cell
-        -- with its own (e.g. module_collections.lua).
+        -- with its own (e.g. sui_module_collections.lua).
         renderCell    = spec.renderCell,
         getCellHeight = spec.getCellHeight,
         -- Library-style corner badges — opt-in per module, see

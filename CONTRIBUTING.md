@@ -162,25 +162,34 @@ does not control. Patches must be safe against repeated installs and
 out-of-order teardowns, otherwise wrappers stack up and their effect grows
 with every book opened (for example, layout insets applied once per wrapper).
 
-Use the shared hook helpers in `infra/sui_patches.lua`:
+Each patch lives in its own file that exports `install(plugin)` and
+`uninstall(plugin)`: next to its feature when it serves only one, or in
+`infra/patches/` when it is part of the navigation core. Core patches are
+listed in `PATCHES` in `infra/sui_patches.lua`, which installs them in that
+order and uninstalls them in reverse; the library features, the file chooser
+hooks of the first layout and the wallpaper are layered on top. A patch file
+never requires `infra/sui_patches`.
+
+Use the shared hook helpers in `infra/sui_hook_state.lua`:
 
 | Helper | Purpose |
 |---|---|
-| `_acquireHooks(target, key, owner)` | Registers the plugin as a user. Returns a state to fill when hooks must be installed, `nil` when they already exist. |
-| `_addHook(state, target, key, wrapped)` | Replaces `target[key]` and records the original. Returns the original. |
-| `_trackHooks(state, entries)` | Records functions already assigned in place, as `{ target, key, orig }`. |
-| `_releaseHooks(target, key, owner)` | Unregisters the plugin and restores the originals once no user is left. |
+| `acquire(target, key, owner)` | Registers the plugin as a user. Returns a state to fill when hooks must be installed, `nil` when they already exist. |
+| `add(state, target, key, wrapped)` | Replaces `target[key]` and records the original. Returns the original. |
+| `track(state, entries)` | Records functions already assigned in place, as `{ target, key, orig }`. |
+| `release(target, key, owner, force)` | Unregisters the plugin and restores the originals once no user is left, or at once with `force` (used by `uninstall`). |
 
 Rules:
 
-1. Never assign to a class function without `_acquireHooks`. A plain
+1. Never assign to a class function without `acquire`. A plain
    `Class.fn = function ... end` runs once per instance.
 2. Store hook state on the patched class, not on the plugin instance or in a
    module local; instances and modules are recreated, classes are not.
-3. Release in `teardownAll` in the reverse order of installation. A wrapper is
+3. Release in `uninstall` in the reverse order of installation. A wrapper is
    restored only while it is still the outermost one.
-4. Inside wrappers, resolve the plugin through `_live_plugin`; the instance
-   captured at install time may be stale.
+4. Inside wrappers, resolve the plugin through `NavState.live_plugin`
+   (`infra/patches/sui_nav_state.lua`); the instance captured at install time may
+   be stale.
 5. Wrappers that change a temporary field must restore it, including on error
    (`pcall`, then restore, then re-raise).
 6. Do not clear a shared guard flag from an instance that did not set it.
@@ -198,74 +207,62 @@ SimpleUI stores user-customisable files **outside the plugin folder** so they su
 
 | Purpose | Path on device |
 |---|---|
-| Custom quick-action icons | `<KOReader settings dir>/simpleui/custom_icons/` |
-| Custom quote files | `<KOReader settings dir>/simpleui/custom_quotes/` |
+| Custom icons and icon packs | `<KOReader settings dir>/simpleui/sui_icons/` |
+| Custom quote files | `<KOReader settings dir>/simpleui/sui_quotes/` |
+| Wallpapers | `<KOReader settings dir>/simpleui/sui_wallpapers/` |
+| Presets (export/import) | `<KOReader settings dir>/simpleui/sui_presets/` |
+| Tiny Critter images and phrases | `<KOReader settings dir>/simpleui/sui_critters/` |
+| Backups | `<KOReader settings dir>/simpleui/backups/` |
 
 `<KOReader settings dir>` is the KOReader settings directory returned by `DataStorage:getSettingsDir()` — typically `/mnt/onboard/.adds/koreader/settings` on Kobo or `/mnt/us/koreader/settings` on Kindle.
 
-On first run (and after each update) the plugin automatically creates these directories and migrates any files that were previously stored inside the plugin folder.
+On first run (and after each update) the plugin automatically creates these directories (except `sui_critters/`, which the user creates) and migrates any files that were previously stored inside the plugin folder.
 
-If you are adding a new feature that requires user-supplied files, always resolve the path via `DataStorage:getSettingsDir() .. "/simpleui/<your_subfolder>"` and create the directory in the `simpleui_userdata_migrated_v*` block in `main.lua`.
+If you are adding a new feature that requires user-supplied files, always resolve the path via `DataStorage:getSettingsDir() .. "/simpleui/<your_subfolder>"` and add the directory to the list of user-data folders created at startup in `main.lua`.
 
 ### Building a release ZIP
 
-Run `make build` from inside the plugin folder. This produces `simpleui.koplugin.zip` in the parent directory.
+Run `make build` from the `scripts/` folder (`cd scripts && make build`). This produces `simpleui.koplugin.zip` inside the plugin folder, which must be named `simpleui.koplugin`.
 
-The Makefile automatically excludes development-only files (README, Makefile itself, `.git`, etc.) and the contents of the user data directories (`icons/custom/` and `desktop_modules/custom_quotes/`) so that user files on a device are never overwritten by an update.
+The Makefile automatically excludes development-only files (`scripts/`, `docs/`, README, CONTRIBUTING, `.git`, etc.). User files live outside the plugin folder (see above), so an update never overwrites them.
 
 ### File structure
 
 ```
 simpleui.koplugin/
-├── main.lua                  — plugin entry point, lifecycle, and user-data migration
-├── sui_config.lua            — constants, action catalogue, settings helpers
-├── sui_core.lua              — shared layout infrastructure
-├── sui_bottombar.lua         — bottom navigation bar
-├── sui_topbar.lua            — top status bar
-├── sui_homescreen.lua        — Home Screen widget
-├── sui_patches.lua           — KOReader monkey-patches
-├── sui_menu.lua              — settings menu (lazy-loaded)
-├── sui_i18n.lua              — translation loader
-├── sui_quickactions.lua      — custom quick-action CRUD and icon picker
-├── sui_titlebar.lua          — custom title bar
-├── features/library/
-│   ├── sui_foldercovers.lua    — folder cover settings + MosaicMenuItem/ListMenuItem paint patch
-│   ├── sui_library_browse.lua  — virtual author/series/tags browser
-│   ├── sui_series_grouping.lua — inline series grouping inside real folders
-│   ├── sui_cover_widgets.lua   — pure cover/badge rendering (no settings, no patches)
-│   ├── sui_filter_state.lua    — composable filter trail (author/series/tags)
-│   ├── sui_virtual_path.lua    — virtual browse-path encode/decode
-│   ├── sui_metadata_source.lua — SQL + Calibre metadata query layer (cached)
-│   ├── sui_cover_overrides.lua — user-picked cover storage (shared)
-│   ├── sui_group_actions.lua   — shared cover-picker / create-collection dialogs
-│   └── sui_cover_finder.lua    — on-disk folder cover discovery
-├── sui_updater.lua           — OTA update checker and installer
-├── desktop_modules/
-│   ├── moduleregistry.lua    — module registry and ordering
-│   ├── module_currently.lua  — Currently Reading module
-│   ├── module_recent.lua     — Recent Books module
-│   ├── module_new_books.lua  — New Books module
-│   ├── module_collections.lua — Collections module
-│   ├── module_tbr.lua        — To Be Read module
-│   ├── module_reading_goals.lua — Reading Goals module
-│   ├── reading_stats/ — Reading Stats module: module_reading_stats.lua, catalog.lua, width_sheet.lua
-│   ├── module_quick_actions.lua — Quick Actions module
-│   ├── module_quote.lua      — Quote of the Day module
-│   ├── module_clock.lua      — Clock module
-│   ├── module_coverdeck.lua  — Cover Deck module
-│   ├── module_books_shared.lua  — shared helpers for book modules
-│   ├── module_stats_provider.lua — reading stats data provider
-│   ├── module_action_list.lua — action list helpers
-│   ├── quotes.lua            — built-in quote database
-│   └── custom_quotes/        — placeholder only; user files live in DataStorage
-├── icons/
-│   ├── *.svg                 — built-in icons
-│   └── custom/               — placeholder only; user files live in DataStorage
-└── locale/
-    ├── simpleui.pot          — translation template
-    ├── pt_PT.po              — Portuguese (Portugal)
-    ├── pt_BR.po              — Portuguese (Brazil)
-    └── …                     — other language files
+├── main.lua                  — plugin entry point, lifecycle and user-data migration
+├── _meta.lua                 — plugin metadata
+├── infra/                    — shared foundation
+│   ├── sui_core.lua          — shared layout infrastructure and on-screen notices
+│   ├── sui_config.lua        — constants, action catalogue, settings helpers
+│   ├── sui_store.lua         — settings store for all SimpleUI preferences
+│   ├── sui_i18n.lua          — translation loader
+│   ├── sui_patches.lua       — installs and tears down the KOReader patches in order
+│   ├── sui_updater.lua       — OTA update checker and installer
+│   ├── …                     — caches, layout grids, fonts, stats ledger, migrations
+│   └── patches/              — core navigation patches (file manager, menus, reader return, window steps)
+├── engines/                  — reusable widgets and renderers, no business logic
+├── features/                 — features and their menus (style, presets, backup, quick actions, wallpaper, …)
+│   ├── dialogs/              — SimpleUI dialogs (sui_dialogs.lua) and the replacements of native dialogs
+│   └── library/              — file browser features (folder covers, browsing, series grouping, collections, …)
+│       └── cover_editor/     — book cover window and online cover search
+├── modules/                  — Home Screen modules
+│   ├── sui_moduleregistry.lua — module registry and ordering (module contract at the top)
+│   ├── moduleregistry.lua    — public path shim for third-party plugins
+│   ├── sui_module_*.lua      — one file per module (clock, quote, currently reading, recent, …)
+│   ├── sui_module_books_shared.lua — shared helpers for book modules
+│   ├── sui_module_stats_provider.lua — reading stats data provider
+│   ├── sui_quotes.lua        — built-in quote database
+│   ├── critter/              — Tiny Critter module
+│   └── reading_stats/        — Reading Stats module
+├── screens/                  — screens and windows (home screen, bars, quick settings, settings menu, stats)
+│   └── insights/             — sections of the Reading Insights window
+├── icons/                    — built-in SVG icons
+├── fonts/                    — bundled fonts and their licences
+├── locale/
+│   ├── simpleui.pot          — translation template
+│   └── *.po                  — one file per language
+└── scripts/                  — Makefile (release ZIP), extract_strings.py, check_globals.lua, tests/
 ```
 
 ---

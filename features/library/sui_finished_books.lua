@@ -23,6 +23,7 @@
 local BookList    = require("ui/widget/booklist")
 local Config      = require("infra/sui_config")
 local FileChooser = require("ui/widget/filechooser")
+local HookState   = require("infra/sui_hook_state")
 local SUISettings = require("infra/sui_store")
 local _           = require("infra/sui_i18n").translate
 
@@ -90,28 +91,27 @@ end
 -- File browser gate
 -- ---------------------------------------------------------------------------
 
-local _orig_show_file = nil
+local STATE = "_simpleui_finished_books"
 
 -- Leaves finished books out of the file manager's listings while the mode is
 -- "hide". Like the built-in status filter, it only applies when the full
 -- path of the file is known.
 function Finished.install()
-    if _orig_show_file then return end
-    _orig_show_file = FileChooser.show_file
+    local state = HookState.acquire(FileChooser, STATE, Finished)
+    if not state then return end
+    local orig_show_file = FileChooser.show_file
 
-    FileChooser.show_file = function(fc, filename, fullpath)
-        if not _orig_show_file(fc, filename, fullpath) then return false end
+    HookState.add(state, FileChooser, "show_file", function(fc, filename, fullpath)
+        if not orig_show_file(fc, filename, fullpath) then return false end
         if fullpath == nil or fc.name ~= "filemanager" or not Finished.isHidden() then
             return true
         end
         return BookList.getBookStatus(fullpath) ~= "complete"
-    end
+    end)
 end
 
 function Finished.uninstall()
-    if not _orig_show_file then return end
-    FileChooser.show_file = _orig_show_file
-    _orig_show_file = nil
+    HookState.release(FileChooser, STATE, Finished, true)
 end
 
 return Finished

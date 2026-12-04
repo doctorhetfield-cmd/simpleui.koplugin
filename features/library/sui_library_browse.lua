@@ -55,6 +55,7 @@ local lfs     = require("libs/libkoreader-lfs")
 local ffiUtil = require("ffi/util")
 local logger  = require("logger")
 local Memory  = require("infra/sui_memory")
+local HookState = require("infra/sui_hook_state")
 local Text    = require("infra/sui_text")
 local _ = require("infra/sui_i18n").translate
 local SUISettings = require("infra/sui_store")
@@ -107,8 +108,8 @@ local _last_base_dir = nil -- bounds cache memory: see _ensureCacheBaseDir()
 
 -- Lazy module references — cached on first use, cleared on uninstall.
 local _FM_cache  = nil
-local _SP_cache  = nil
-local _SP_tried  = false
+local _Menus_cache = nil
+local _Menus_tried = false
 local _is_windows = nil
 
 -- ---------------------------------------------------------------------------
@@ -140,12 +141,12 @@ local function _getFileManager()
     return _FM_cache
 end
 
-local function _getSuiPatches()
-    if _SP_tried then return _SP_cache end
-    _SP_tried = true
-    local ok, SP = pcall(require, "infra/sui_patches")
-    if ok and SP then _SP_cache = SP end
-    return _SP_cache
+local function _getMenus()
+    if _Menus_tried then return _Menus_cache end
+    _Menus_tried = true
+    local ok, Menus = pcall(require, "infra/patches/sui_menus_patches")
+    if ok and Menus then _Menus_cache = Menus end
+    return _Menus_cache
 end
 
 -- ---------------------------------------------------------------------------
@@ -819,23 +820,9 @@ end
 -- FileChooser patches
 -- ---------------------------------------------------------------------------
 
-local _patched_genitp     = false
-local _patched_genit      = false
-local _patched_refresh    = false
-local _patched_menusel    = false
-local _patched_menuhold   = false
-local _patched_mandatory  = false
-local _patched_realpath   = false
-local _patched_showdialog = false
-
-local _orig_genItemTableFromPath = nil
-local _orig_genItemTable         = nil
-local _orig_refreshPath          = nil
-local _orig_onMenuSelect         = nil
-local _orig_onMenuHold           = nil
-local _orig_getMenuItemMandatory = nil
-local _orig_realpath             = nil
-local _orig_showFileDialog       = nil
+local PATCHES_STATE   = "_simpleui_browse"
+local FM_SAFETY_STATE = "_simpleui_browse_fm_safety"
+local TITLEBAR_STATE  = "_simpleui_browse_titlebar"
 
 local function _installPatches()
     local FileChooser = require("ui/widget/filechooser")
@@ -844,11 +831,12 @@ local function _installPatches()
     -- Resolve once; avoids require("ffi") on every folder navigation.
     _is_windows = (require("ffi").os == "Windows")
 
-    if not _patched_genitp then
-        _patched_genitp = true
-        _orig_genItemTableFromPath = FileChooser.genItemTableFromPath
-        local orig = _orig_genItemTableFromPath
-        FileChooser.genItemTableFromPath = function(fc, path)
+    local state = HookState.acquire(FileChooser, PATCHES_STATE, M)
+    if not state then return end
+
+    do
+        local orig = FileChooser.genItemTableFromPath
+        HookState.add(state, FileChooser, "genItemTableFromPath", function(fc, path)
             if VirtualPath.isVirtual(path) then
                 local collate = fc:getCollate()
                 local dirs, fls = _getVirtualList(fc, path, collate)
@@ -856,14 +844,12 @@ local function _installPatches()
                 return fc:genItemTable(dirs, fls, path), true
             end
             return orig(fc, path)
-        end
+        end)
     end
 
-    if not _patched_genit then
-        _patched_genit = true
-        _orig_genItemTable = FileChooser.genItemTable
-        local orig = _orig_genItemTable
-        FileChooser.genItemTable = function(fc, dirs, fls, path)
+    do
+        local orig = FileChooser.genItemTable
+        HookState.add(state, FileChooser, "genItemTable", function(fc, dirs, fls, path)
             if path == nil then
                 return orig(fc, dirs, fls, path)
             end
@@ -922,28 +908,24 @@ local function _installPatches()
             end
 
             return item_table
-        end
+        end)
     end
 
-    if not _patched_refresh then
-        _patched_refresh = true
-        _orig_refreshPath = FileChooser.refreshPath
-        local orig = _orig_refreshPath
-        FileChooser.refreshPath = function(fc)
+    do
+        local orig = FileChooser.refreshPath
+        HookState.add(state, FileChooser, "refreshPath", function(fc)
             -- Listing the path already shown picks up files changed on disk,
             -- so what depends on them is checked again; moving to another
             -- path keeps it. Metadata changes are caught by MetadataSource.
             if fc._sui_listed_path == fc.path then MetadataSource.clearListings() end
             fc._sui_listed_path = fc.path
             return orig(fc)
-        end
+        end)
     end
 
-    if not _patched_menusel then
-        _patched_menusel = true
-        _orig_onMenuSelect = FileChooser.onMenuSelect
-        local orig = _orig_onMenuSelect
-        FileChooser.onMenuSelect = function(fc, item)
+    do
+        local orig = FileChooser.onMenuSelect
+        HookState.add(state, FileChooser, "onMenuSelect", function(fc, item)
             if item and item.path and VirtualPath.isVirtual(item.path) then
                 if item.is_go_up and M.getPathLevel(fc.path) == "dim_list" then
                     local FM = _getFileManager()
@@ -956,27 +938,23 @@ local function _installPatches()
                 return true
             end
             return orig(fc, item)
-        end
+        end)
     end
 
-    if not _patched_mandatory then
-        _patched_mandatory = true
-        _orig_getMenuItemMandatory = FileChooser.getMenuItemMandatory
-        local orig = _orig_getMenuItemMandatory
+    do
+        local orig = FileChooser.getMenuItemMandatory
         local T    = ffiUtil.template
-        FileChooser.getMenuItemMandatory = function(fc, item, collate)
+        HookState.add(state, FileChooser, "getMenuItemMandatory", function(fc, item, collate)
             if item.nb_sub_files then
                 return T("%1 \u{F016}", item.nb_sub_files)
             end
             return orig(fc, item, collate)
-        end
+        end)
     end
 
-    if not _patched_realpath then
-        _patched_realpath = true
-        _orig_realpath = ffiUtil.realpath
-        local orig = _orig_realpath
-        ffiUtil.realpath = function(path)
+    do
+        local orig = ffiUtil.realpath
+        HookState.add(state, ffiUtil, "realpath", function(path)
             if path and path ~= "/" and path:sub(-1) == "/" then
                 path = path:sub(1, -2)
             end
@@ -987,14 +965,12 @@ local function _installPatches()
                 return path
             end
             return orig(path)
-        end
+        end)
     end
 
-    if not _patched_showdialog then
-        _patched_showdialog = true
-        _orig_showFileDialog = FileChooser.showFileDialog
-        local orig = _orig_showFileDialog
-        FileChooser.showFileDialog = function(fc, item)
+    do
+        local orig = FileChooser.showFileDialog
+        HookState.add(state, FileChooser, "showFileDialog", function(fc, item)
             if item and item.path and VirtualPath.isVirtual(item.path) then
                 fc.book_props = nil
                 -- In mosaic/grid mode (display_mode_type == "mosaic") the
@@ -1015,14 +991,12 @@ local function _installPatches()
                 return true
             end
             return orig(fc, item)
-        end
+        end)
     end
 
-    if not _patched_menuhold then
-        _patched_menuhold = true
-        _orig_onMenuHold = FileChooser.onMenuHold
-        local orig = _orig_onMenuHold
-        FileChooser.onMenuHold = function(fc, item)
+    do
+        local orig = FileChooser.onMenuHold
+        HookState.add(state, FileChooser, "onMenuHold", function(fc, item)
             -- Intercept long-press on any virtual meta leaf in list/list-image
             -- modes. In mosaic/grid mode this handler is not reached for
             -- folder items — CoverBrowser routes those through showFileDialog
@@ -1070,56 +1044,18 @@ local function _installPatches()
                 return true
             end
             return orig(fc, item)
-        end
+        end)
     end
 end
 
 local function _removePatches()
     local ok_fc, FileChooser = pcall(require, "ui/widget/filechooser")
-    if not ok_fc or not FileChooser then return end
-
-    if _patched_genitp and _orig_genItemTableFromPath then
-        FileChooser.genItemTableFromPath = _orig_genItemTableFromPath
-        _orig_genItemTableFromPath = nil ; _patched_genitp = false
-    end
-    if _patched_genit and _orig_genItemTable then
-        FileChooser.genItemTable = _orig_genItemTable
-        _orig_genItemTable = nil ; _patched_genit = false
-    end
-    if _patched_refresh and _orig_refreshPath then
-        FileChooser.refreshPath = _orig_refreshPath
-        _orig_refreshPath = nil ; _patched_refresh = false
-    end
-    if _patched_menusel and _orig_onMenuSelect then
-        FileChooser.onMenuSelect = _orig_onMenuSelect
-        _orig_onMenuSelect = nil ; _patched_menusel = false
-    end
-    if _patched_menuhold and _orig_onMenuHold then
-        FileChooser.onMenuHold = _orig_onMenuHold
-        _orig_onMenuHold = nil ; _patched_menuhold = false
-    end
-    if _patched_mandatory and _orig_getMenuItemMandatory then
-        FileChooser.getMenuItemMandatory = _orig_getMenuItemMandatory
-        _orig_getMenuItemMandatory = nil ; _patched_mandatory = false
-    end
-    if _patched_realpath and _orig_realpath then
-        ffiUtil.realpath = _orig_realpath
-        _orig_realpath = nil ; _patched_realpath = false
-    end
-    if _patched_showdialog and _orig_showFileDialog then
-        FileChooser.showFileDialog = _orig_showFileDialog
-        _orig_showFileDialog = nil ; _patched_showdialog = false
-    end
+    if ok_fc and FileChooser then HookState.release(FileChooser, PATCHES_STATE, M, true) end
 end
 
 -- ---------------------------------------------------------------------------
 -- FileManager safety patches
 -- ---------------------------------------------------------------------------
-
-local _orig_createFolder          = nil
-local _orig_setHome               = nil
-local _orig_getPlusDialogButtons  = nil
-local _patched_fm_safety          = false
 
 -- Fields of the file manager that read the current folder when called without
 -- one; in the flat view they are given the folder it lists.
@@ -1142,12 +1078,12 @@ end
 
 -- Buttons of the file manager menu in the flat view: built for the folder the
 -- view lists, without "New folder", whose folder the view would not show.
-local function _flatPlusDialogButtons(fm)
+local function _flatPlusDialogButtons(fm, orig_getPlusDialogButtons)
     local fc      = fm.file_chooser
     local virtual = fc.path
     local folder  = VirtualPath.getBaseDir(virtual)
     fc.path = folder
-    local ok, title, buttons = pcall(_orig_getPlusDialogButtons, fm)
+    local ok, title, buttons = pcall(orig_getPlusDialogButtons, fm)
     fc.path = virtual
     if not ok then error(title, 0) end
 
@@ -1170,53 +1106,42 @@ local function _flatPlusDialogButtons(fm)
 end
 
 local function _installFMSafetyPatches()
-    if _patched_fm_safety then return end
     local FM = _getFileManager()
     if not FM then return end
-    _patched_fm_safety = true
+    local state = HookState.acquire(FM, FM_SAFETY_STATE, M)
+    if not state then return end
 
-    _orig_createFolder = FM.createFolder
-    FM.createFolder = function(fm)
+    local orig_createFolder = FM.createFolder
+    HookState.add(state, FM, "createFolder", function(fm)
         if fm.file_chooser and VirtualPath.isVirtual(fm.file_chooser.path) then return end
-        _orig_createFolder(fm)
-    end
+        orig_createFolder(fm)
+    end)
 
-    _orig_setHome = FM.setHome
-    FM.setHome = function(fm, path)
+    local orig_setHome = FM.setHome
+    HookState.add(state, FM, "setHome", function(fm, path)
         local target = path or (fm.file_chooser and fm.file_chooser.path)
         if target and VirtualPath.isVirtual(target) then return end
-        _orig_setHome(fm, path)
-    end
+        orig_setHome(fm, path)
+    end)
 
-    _orig_getPlusDialogButtons = FM.getPlusDialogButtons
-    FM.getPlusDialogButtons = function(fm)
+    local orig_getPlusDialogButtons = FM.getPlusDialogButtons
+    HookState.add(state, FM, "getPlusDialogButtons", function(fm)
         if fm.file_chooser and VirtualPath.isFlat(fm.file_chooser.path) then
-            return _flatPlusDialogButtons(fm)
+            return _flatPlusDialogButtons(fm, orig_getPlusDialogButtons)
         end
-        return _orig_getPlusDialogButtons(fm)
-    end
+        return orig_getPlusDialogButtons(fm)
+    end)
 end
 
 local function _removeFMSafetyPatches()
-    if not _patched_fm_safety then return end
     local FM = _getFileManager()
-    if FM then
-        if _orig_createFolder then FM.createFolder = _orig_createFolder end
-        if _orig_setHome      then FM.setHome      = _orig_setHome      end
-        if _orig_getPlusDialogButtons then FM.getPlusDialogButtons = _orig_getPlusDialogButtons end
-    end
-    _orig_createFolder         = nil
-    _orig_setHome              = nil
-    _orig_getPlusDialogButtons = nil
-    _patched_fm_safety = false
+    if FM then HookState.release(FM, FM_SAFETY_STATE, M, true) end
 end
 
 -- ---------------------------------------------------------------------------
 -- FileManager.updateTitleBarPath patch
 -- ---------------------------------------------------------------------------
 
-local _orig_updateTitleBarPath = nil
-local _patched_tb_path = false
 
 local function _getVirtualSubtitle(path)
     if not VirtualPath.isVirtual(path) then return nil end
@@ -1240,39 +1165,32 @@ function M.getPathLabel(path)
 end
 
 local function _installTitleBarPathPatch()
-    if _patched_tb_path then return end
     local FM = _getFileManager()
     if not FM then return end
-    _patched_tb_path = true
+    local state = HookState.acquire(FM, TITLEBAR_STATE, M)
+    if not state then return end
 
-    _orig_updateTitleBarPath = FM.updateTitleBarPath
-    local orig = _orig_updateTitleBarPath
-    FM.updateTitleBarPath = function(fm, path)
+    local orig = FM.updateTitleBarPath
+    HookState.add(state, FM, "updateTitleBarPath", function(fm, path)
         local sub = _getVirtualSubtitle(path)
         if sub then
             orig(fm, VirtualPath.getBaseDir(path))
-            local SP = _getSuiPatches()
-            if SP and SP.setFMPathBase then
-                SP.setFMPathBase(sub, fm)
+            local Menus = _getMenus()
+            if Menus and Menus.setFMPathBase then
+                Menus.setFMPathBase(sub, fm)
             elseif fm.title_bar and fm.title_bar.setSubTitle then
                 fm.title_bar:setSubTitle(sub)
             end
             return
         end
         return orig(fm, path)
-    end
-    FM.onPathChanged = FM.updateTitleBarPath
+    end)
+    HookState.add(state, FM, "onPathChanged", FM.updateTitleBarPath)
 end
 
 local function _removeTitleBarPathPatch()
-    if not _patched_tb_path then return end
     local FM = _getFileManager()
-    if FM and _orig_updateTitleBarPath then
-        FM.updateTitleBarPath = _orig_updateTitleBarPath
-        FM.onPathChanged      = _orig_updateTitleBarPath
-    end
-    _orig_updateTitleBarPath = nil
-    _patched_tb_path = false
+    if FM then HookState.release(FM, TITLEBAR_STATE, M, true) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1302,8 +1220,8 @@ function M.uninstall()
     MetadataSource.clearCache()
     _last_base_dir = nil
     _FM_cache   = nil
-    _SP_cache   = nil
-    _SP_tried   = false
+    _Menus_cache = nil
+    _Menus_tried = false
     _is_windows = nil
 end
 

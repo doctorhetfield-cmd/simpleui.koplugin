@@ -61,7 +61,7 @@ local function _save(list)
     SUISettings:saveSetting(LIST_KEY, list)
 end
 
--- Same convention as Registry.createInstance (modules/moduleregistry.lua):
+-- Same convention as Registry.createInstance (modules/sui_moduleregistry.lua):
 -- a 6-hex-char suffix derived from the current time in milliseconds.
 local function _newId()
     return "cs_" .. string.format("%06x", math.floor(os.time() * 1000) % 0xFFFFFF)

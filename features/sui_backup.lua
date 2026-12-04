@@ -234,7 +234,7 @@ local CLASSIFY_RULES = {
 -- Whether `key` persists a module instance list (owned by the registry, so
 -- new instanciable modules are covered without touching the rules above).
 local function _isInstanceListKey(key)
-    for _i, instance_key in ipairs(require("modules/moduleregistry").getInstanceKeys()) do
+    for _i, instance_key in ipairs(require("modules/sui_moduleregistry").getInstanceKeys()) do
         if key == instance_key then return true end
     end
     return false
@@ -732,7 +732,7 @@ local function _invalidateCaches()
     if WP and WP.freeCache then pcall(WP.freeCache) end
     local CC_ok, CC = pcall(require, "infra/sui_cover_cache")
     if CC_ok and CC and CC.clear then pcall(function() CC:clear() end) end
-    local MA = package.loaded["modules/critter/assets"]
+    local MA = package.loaded["modules/critter/sui_assets"]
     if MA and MA.rescan then pcall(MA.rescan) end
 end
 

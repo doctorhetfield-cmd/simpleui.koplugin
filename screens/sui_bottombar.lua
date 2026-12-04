@@ -1,4 +1,4 @@
--- bottombar.lua — Simple UI
+-- sui_bottombar.lua — Simple UI
 -- Bottom tab bar: dimensions, widget construction, touch zones, navigation, rebuild helpers.
 
 -- Widget classes — required lazily on first use so that require("screens/sui_bottombar")
@@ -66,8 +66,7 @@ local function _QA()
 end
 
 -- Lazy reference to the shared quickactions render engine — builds tab-cell
--- icons/frames so this file no longer duplicates that construction. Loaded
--- on first use to avoid a circular require at startup.
+-- icons/frames. Loaded on first use to avoid a circular require at startup.
 local function _QARenderer()
     return package.loaded["engines/sui_quickactions_render"] or require("engines/sui_quickactions_render")
 end
@@ -88,17 +87,9 @@ end
 -- Action-only tabs: these fire a dialog/toggle without becoming the active tab.
 -- Used by onTabTap (early-return guard), setActiveAndRefreshFM (write guard),
 -- and navigate() (active_action write guard).
---
--- This used to be a hand-maintained static table here, separate from
--- QA.isInPlace() ("single authority replacing _isInPlaceAction in bottombar").
--- That duplication had already drifted: night_mode and stats_calendar are
--- valid tab-bar entries (see Config.ALL_ACTIONS) with is_in_place = true in
--- their QA descriptors, but were missing from the static table — so placing
--- either on the bottom bar let it "stick" as the active tab on tap, even
--- though tapping it never navigates anywhere. Custom QAs with a
--- dispatcher_action or plugin_key (not just qa_folder groups) had the same
--- problem. Delegating to QA.isInPlace() closes both gaps for free and
--- removes the second list to keep in sync.
+-- QA.isInPlace() is the single authority, so built-ins (e.g. night_mode,
+-- stats_calendar) and custom QAs with a dispatcher_action, plugin_key or
+-- qa_folder never stick as the active tab.
 local function _isActionOnly(action_id)
     return _QA().isInPlace(action_id)
 end
@@ -1297,8 +1288,8 @@ function M.onTabTap(plugin, action_id, fm_self)
     -- navigate() closes it and then updates the real FM, so painting the bar
     -- on the about-to-close widget is wasted work.
     local hs_open = (function()
-        local HS = package.loaded["screens/sui_homescreen"]
-        return HS and HS.visible("hs") ~= nil
+        local SE = package.loaded["engines/sui_screen_engine"]
+        return SE and SE.visible("hs") ~= nil
     end)()
     local injected_open = fm_self ~= plugin.ui and fm_self._navbar_injected
     if fm_self._navbar_container and action_id ~= "homescreen" and not hs_open
@@ -1311,8 +1302,8 @@ function M.onTabTap(plugin, action_id, fm_self)
     -- FM replaceBar in navigate()), which means it never visually updates on
     -- the HS bar — noticeable when navpager is disabled.
     if hs_open and action_id ~= "homescreen" and not already_active then
-        local HS = package.loaded["screens/sui_homescreen"]
-        local hs_inst = HS and HS.visible("hs")
+        local SE = package.loaded["engines/sui_screen_engine"]
+        local hs_inst = SE and SE.visible("hs")
         if hs_inst and hs_inst._navbar_container then
             M.showActiveTab(hs_inst, indicator_tab, tabs)
         end
@@ -1359,8 +1350,8 @@ end
 -- After execution the HS is restored to the top and repainted.
 -- ---------------------------------------------------------------------------
 local function _executeInPlace(action_id, plugin, fm)
-    local HS      = package.loaded["screens/sui_homescreen"]
-    local hs_inst = HS and HS.visible("hs")
+    local SE      = package.loaded["engines/sui_screen_engine"]
+    local hs_inst = SE and SE.visible("hs")
     local UI_mod  = require("infra/sui_core")
     local stack   = UI_mod.getWindowStack()
     local hs_idx  = nil
@@ -1378,7 +1369,7 @@ local function _executeInPlace(action_id, plugin, fm)
         hs_idx = WindowStack.indexOf(stack, hs_inst)
         if hs_idx and hs_idx > 1 then
             -- The action may act on the file list.
-            require("infra/sui_patches").materializeLazyListing()
+            require("infra/patches/sui_nav_state").materializeLazyListing()
             WindowStack.moveTo(stack, hs_inst, 1)
         end
     end
@@ -1389,7 +1380,7 @@ local function _executeInPlace(action_id, plugin, fm)
     -- The action may have parked the HS below the FM; restore only while it
     -- is still the visible screen.
     if needs_stack_sink and hs_inst and hs_idx and hs_idx > 1
-            and HS.visible("hs") == hs_inst then
+            and SE.visible("hs") == hs_inst then
         WindowStack.moveTo(stack, hs_inst, hs_idx)
     end
     UIManager:setDirty(hs_inst or fm, "ui")
@@ -1408,9 +1399,9 @@ function M.navigate(plugin, action_id, fm_self, tabs, force)
     if action_id == "homescreen" then
         local RUI = package.loaded["apps/reader/readerui"]
         if RUI and RUI.instance then
-            local ok_p, Patches = pcall(require, "infra/sui_patches")
-            if ok_p and Patches then
-                Patches.closeReaderToHomescreen(plugin, false)
+            local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
+            if ok_rr and ReaderReturn then
+                ReaderReturn.closeReaderToHomescreen(plugin, false)
                 return
             end
         end
@@ -1466,8 +1457,8 @@ function M.navigate(plugin, action_id, fm_self, tabs, force)
         if park_tab then
             parked = require("engines/sui_screen_engine").park(hs_inst, "tab", fm)
             if parked then
-                local ok_p, Patches = pcall(require, "infra/sui_patches")
-                if ok_p and Patches then Patches.listExposedFileManager() end
+                local ok_ws, WindowSteps = pcall(require, "infra/patches/sui_window_steps_patches")
+                if ok_ws and WindowSteps then WindowSteps.listExposedFileManager() end
                 UIManager:setDirty(fm)
                 Perf.mark("fm exposed")
             end
@@ -1488,9 +1479,9 @@ function M.navigate(plugin, action_id, fm_self, tabs, force)
         -- so closing the screen does not simply reveal the open book.
         local RUI = package.loaded["apps/reader/readerui"]
         if RUI and RUI.instance and action_id ~= "homescreen" then
-            local ok_p, Patches = pcall(require, "infra/sui_patches")
-            if ok_p and Patches and Patches.closeReaderToLibrary then
-                Patches.closeReaderToLibrary(plugin)
+            local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
+            if ok_rr and ReaderReturn then
+                ReaderReturn.closeReaderToLibrary(plugin)
                 if action_id == "home" then return end
                 UIManager:scheduleIn(0.05, function()
                     local FM2 = package.loaded["apps/filemanager/filemanager"]
@@ -1689,9 +1680,9 @@ function M.rewrapAllWidgets(plugin)
             UI.fitWindowDimen(w)
         end
 
-            local ok_p, Patches = pcall(require, "infra/sui_patches")
-            if ok_p and Patches and Patches.injectWallpaperIntoFullscreenWidget then
-                pcall(Patches.injectWallpaperIntoFullscreenWidget, w)
+            local ok_wp, WallpaperPatch = pcall(require, "features/sui_wallpaper_patch")
+            if ok_wp and WallpaperPatch then
+                pcall(WallpaperPatch.injectWallpaperIntoFullscreenWidget, w)
             end
 
         plugin:_registerTouchZones(w)
@@ -1734,8 +1725,8 @@ function M.restoreTabInFM(plugin, tabs, prev_action)
     -- Always load tabs fresh: the `tabs` argument was captured at widget-open time
     -- and may be stale if the user changed tab config while the widget was open.
     local t = Config.loadTabConfig()
-    local Patches = require("infra/sui_patches")
-    local restored = (fm.file_chooser and Patches._resolveTabForPath(fm.file_chooser.path, t))
+    local FMPatches = require("infra/patches/sui_filemanager_patches")
+    local restored = (fm.file_chooser and FMPatches._resolveTabForPath(fm.file_chooser.path, t))
                   or prev_action or (t[1])
     plugin.active_action = restored
     M.showActiveTab(fm, restored, t)
@@ -1764,13 +1755,13 @@ end
 -- Returns the topmost fullscreen widget that already has the bar injected on
 -- it (FileManager, Homescreen, or any injected screen — Collections, History,
 -- Custom Screens, …), or nil when none does. Delegates entirely to
--- Patches._getNavbarTarget (single source of truth for "which widget owns the
+-- Menus._getNavbarTarget (single source of truth for "which widget owns the
 -- navbar right now", also relied on by the navpager page-info patches) so
 -- this stays in sync with however that resolution logic evolves.
 function M.getInjectedBarWidget()
-    local ok_p, Patches = pcall(require, "infra/sui_patches")
-    if not (ok_p and Patches and Patches._getNavbarTarget) then return nil end
-    local target = Patches._getNavbarTarget(_liveFM())
+    local ok_m, Menus = pcall(require, "infra/patches/sui_menus_patches")
+    if not (ok_m and Menus) then return nil end
+    local target = Menus._getNavbarTarget(_liveFM())
     -- _navbar_bar_idx is only set when wrapWithNavbar actually built a bar
     -- (i.e. "simpleui_bar_enabled" is on) — a widget can carry a
     -- _navbar_container with no bar in it (bar disabled), which must NOT
@@ -1791,13 +1782,13 @@ end
 -- inside the Reader, where there is no FileManager instance at all (fm_self
 -- would be nil, which onTabTap/navigate are not written to tolerate — they
 -- index into it unconditionally). "homescreen" already resolves this itself
--- (Bottombar.navigate special-cases it via Patches.closeReaderToHomescreen
+-- (Bottombar.navigate special-cases it via ReaderReturn.closeReaderToHomescreen
 -- before touching fm_self), and in-place tabs (frontlight, wifi, power,
 -- night mode, stats, settings, bookmark browser, recent, random document, an
 -- in-place custom QA…) are fine to fire directly without leaving the book —
 -- same as the Quick Settings Bar already does inside the Reader. Every other
 -- (navigation) tab only makes sense in the FileManager, so for those we first
--- leave the Reader via the same Patches.closeReaderToLibrary the dedicated
+-- leave the Reader via the same ReaderReturn.closeReaderToLibrary the dedicated
 -- "Simple UI: Go to Library" gesture uses, then replay the tap on the
 -- freshly-opened FM.
 local function _dispatchFloatingBarTap(action_id, plugin, resolved_fm)
@@ -1805,9 +1796,9 @@ local function _dispatchFloatingBarTap(action_id, plugin, resolved_fm)
     local in_reader = RUI and RUI.instance ~= nil
 
     if in_reader and action_id ~= "homescreen" and not _QA().isInPlace(action_id) then
-        local ok_p, Patches = pcall(require, "infra/sui_patches")
-        if ok_p and Patches and Patches.closeReaderToLibrary then
-            Patches.closeReaderToLibrary(plugin)
+        local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
+        if ok_rr and ReaderReturn then
+            ReaderReturn.closeReaderToLibrary(plugin)
         end
         if action_id == "home" then
             -- closeReaderToLibrary() already lands on the library/home dir —

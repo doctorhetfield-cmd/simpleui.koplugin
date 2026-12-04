@@ -310,7 +310,7 @@ local function _seriesViewOf(fc)
     return it and it._sg_is_series_view and it or nil
 end
 
--- M.isAtRoot: exported so sui_patches can use the same criterion without
+-- M.isAtRoot: exported so infra/patches/sui_menus_patches.lua can use the same criterion without
 -- duplicating the logic or depending on the _simpleui_has_go_up flag.
 local function _isAtRoot(fc)
     if not fc then return true end

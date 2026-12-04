@@ -1,6 +1,6 @@
 -- sui_library_scan.lua — Simple UI
 -- Shared, cached recursive filesystem scanner for "all books in the
--- library" style consumers (module_library.lua — the "Flat Library" module,
+-- library" style consumers (sui_module_library.lua — the "Flat Library" module,
 -- the "new_books" source in sui_book_sources.lua, library search).
 --
 -- Instead of a blind TTL, this tracks the mtime of every directory visited
@@ -32,8 +32,8 @@ local LibraryScan = {}
 
 --- Resolves the current library home directory: the user-configured
 --- "home_dir" setting, falling back to the device default when unset or
---- empty. Single source of truth — module_stats_provider.lua,
---- module_library.lua and sui_book_sources.lua all need this.
+--- empty. Single source of truth — sui_module_stats_provider.lua,
+--- sui_module_library.lua and sui_book_sources.lua all need this.
 function LibraryScan.resolveHomeDir()
     local home = G_reader_settings:readSetting("home_dir")
     if not home or home == "" then home = Device.home_dir end
@@ -249,7 +249,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Batch text-metadata read (title/authors) — avoids opening a DocSettings
 -- sidecar per book when sorting the whole library by Title/Author (see
--- module_library.lua's cachedTitle/cachedAuthor).
+-- sui_module_library.lua's cachedTitle/cachedAuthor).
 --
 -- Reads BookInfoManager's `bookinfo` SQLite table directly in one query
 -- instead of N per-file lookups. Even a text-only SELECT there isn't free —

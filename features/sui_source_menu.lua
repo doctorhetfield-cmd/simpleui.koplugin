@@ -29,7 +29,7 @@
 
 local GridRenderer      = require("engines/sui_book_grid")
 local CollectionArrange = require("features/sui_collection_arrange")
-local SH                = require("modules/module_books_shared")
+local SH                = require("modules/sui_module_books_shared")
 local Sources           = require("engines/sui_book_sources")
 local SUISettings       = require("infra/sui_store")
 local VirtualPaths      = require("infra/sui_virtual_paths")
@@ -106,7 +106,7 @@ end
 
 function SourceMenu.excludeCurrentItems(ctx_menu)
     local pfx      = ctx_menu.pfx or ""
-    local Registry = require("modules/moduleregistry")
+    local Registry = require("modules/sui_moduleregistry")
     local currently = Registry.get("currently")
     if not (currently and Registry.isEnabled(currently, pfx)) then return {} end
     return {

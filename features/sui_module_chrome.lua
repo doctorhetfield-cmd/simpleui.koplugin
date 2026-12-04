@@ -265,7 +265,7 @@ function M.wrap(content, chrome, col_w, scale, body, min_h)
 end
 
 -- Insets `content` to the label column without drawing any chrome, for
--- modules that draw their own boxes (see `owns_chrome` in moduleregistry.lua).
+-- modules that draw their own boxes (see `owns_chrome` in sui_moduleregistry.lua).
 function M.inset(content, col_w, scale)
     return M.wrap(content, M.NO_CHROME, col_w, scale)
 end

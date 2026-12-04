@@ -2,7 +2,7 @@
 -- Full-screen reading heatmap: the calendar grid and the day-part grid,
 -- together, for a fixed-size block of weeks that can be paged back through
 -- history. Opened by tapping the homescreen heatmap card
--- (modules/module_heatmap.lua) — this file has no homescreen ties of its
+-- (modules/sui_module_heatmap.lua) — this file has no homescreen ties of its
 -- own, so it can be opened from anywhere (e.g. a future menu entry) too.
 
 local Blitbuffer      = require("ffi/blitbuffer")

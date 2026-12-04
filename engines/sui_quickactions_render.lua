@@ -10,12 +10,12 @@
 --   2. Declarative per-layout builders — QARenderer.buildCell /
 --      .buildListRow / .buildTabCell — one per "shape" a quick action can be
 --      rendered as. Each resolves QA.getEntry(action_id) internally, so
---      consumers no longer need to call it just to build a widget.
+--      consumers never call it just to build a widget.
 --
 -- Consumers:
---   modules/module_quick_actions.lua   — QARenderer.buildCell (icon grid row)
+--   modules/sui_module_quick_actions.lua   — QARenderer.buildCell (icon grid row)
 --   screens/sui_quicksettings_bar.lua  — QARenderer.buildCell (icon grid row)
---   modules/module_action_list.lua     — QARenderer.buildListRow (icon + label row)
+--   modules/sui_module_action_list.lua     — QARenderer.buildListRow (icon + label row)
 --   screens/sui_bottombar.lua          — QARenderer.buildTabCell (tab bar cell)
 --
 -- Not a registry module (no top-level id/build) — a pure library.
@@ -150,28 +150,16 @@ end
 -- always returning it already dimmed when `entry.dim` is set — the caller
 -- never has to dim it itself.
 --
--- This behavior is now the single, unified path for all four consumers.
--- Before this extraction the four call sites disagreed on several points;
--- rather than carry those disagreements forward as opt-in variations, this
--- primitive picks the safest/most consistent behavior at each point and
--- applies it everywhere:
+-- All four consumers share this behavior:
 --   * Icon file paths are always run through SUIStyle.safeIconPath before
---     being handed to ImageWidget (previously only the Quick Settings bar
---     and bottom bar did this; the other two relied solely on ImageWidget's
---     own pcall'd render failing on a bad path).
---   * A missing or unrenderable image always falls back to a single-letter
---     TextWidget rather than silently disappearing (previously the bottom
---     bar omitted the icon entirely on failure, leaving a blank gap).
+--     being handed to ImageWidget.
+--   * A missing or unrenderable image falls back to a single-letter
+--     TextWidget, never to a blank gap.
 --   * Both the nerd-font glyph and the fallback letter are painted via
 --     UI.makeColoredText rather than a raw TextWidget, for consistent
---     behavior under night mode / color themes (previously only
---     module_action_list's nerd-glyph path did this; everything else, and
---     module_action_list's own fallback-letter path, used a plain
---     TextWidget — an inconsistency even within that one file).
---   * The nerd-glyph size is a single scale factor (0.65) instead of the
---     three different values (0.6 / 0.75 / 0.85) previously used across the
---     four consumers, chosen as a middle ground close to the majority that
---     avoids the clipping risk of the largest of the three.
+--     behavior under night mode / color themes.
+--   * The nerd-glyph size is a single scale factor (0.65), small enough to
+--     avoid clipping.
 --
 -- `size` is the icon's own pixel size (nerd glyph font size and fallback
 -- letter font size are derived from it). `opts` still covers the remaining,

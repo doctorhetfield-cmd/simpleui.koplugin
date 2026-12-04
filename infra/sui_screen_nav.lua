@@ -35,15 +35,15 @@ function ScreenNav.close()
     return ScreenNav.handOff(function() pcall(UIManager.close, UIManager, screen) end)
 end
 
--- The built-in Homescreen and the Custom Screens share one engine table,
--- which exposes both ways of showing a screen.
+-- Shows the built-in Homescreen through its own module and a Custom Screen
+-- through the screen engine.
 function ScreenNav.reopen(id)
-    local ok, ScreenEngine = pcall(require, "screens/sui_homescreen")
-    if not (ok and ScreenEngine) then return end
     if id == "hs" then
-        ScreenEngine.show()
-    elseif ScreenEngine.showCustomScreen then
-        ScreenEngine.showCustomScreen(id)
+        local ok, HS = pcall(require, "screens/sui_homescreen")
+        if ok and HS then HS.show() end
+    else
+        local ok, ScreenEngine = pcall(require, "engines/sui_screen_engine")
+        if ok and ScreenEngine then ScreenEngine.showCustomScreen(id) end
     end
 end
 

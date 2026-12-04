@@ -16,13 +16,13 @@
 -- rotation handling (ScreenWidget:onSetRotationMode) is generic and needs
 -- no hook from instance_cfg. screens/sui_homescreen.lua owns the
 -- built-in Homescreen's identity (id "hs" and its settings prefix/layout
--- key) and overrides ScreenEngine.show() to pass it in. The engine still
+-- key) and passes it in from its own show(). The engine still
 -- names it through _BUILTIN_ID (below): the default id of _sget/_sset, the
 -- only screen that can be parked, and the first id in the screen listings.
 --
--- screens/sui_homescreen.lua re-exports this file's module table (mutating
--- it, not wrapping it — see that file's header) for every existing
--- require("screens/sui_homescreen") elsewhere in the codebase.
+-- screens/sui_homescreen.lua has its own module table holding the built-in
+-- screen's show(), close() and refreshNow(); the generic screen API is
+-- defined here.
 
 local BD               = require("ui/bidi")
 local BottomContainer  = require("ui/widget/container/bottomcontainer")
@@ -50,7 +50,7 @@ local Config           = require("infra/sui_config")
 local Bento            = require("infra/sui_bento")
 local Memory           = require("infra/sui_memory")
 local Perf             = require("infra/sui_perf")
-local Registry         = require("modules/moduleregistry")
+local Registry         = require("modules/sui_moduleregistry")
 local SUISettings = require("infra/sui_store")
 local Event            = require("ui/event")
 local Screen           = Device.screen
@@ -86,14 +86,14 @@ local _SH = nil
 local _SP = nil
 local function _getBookShared()
     if not _SH then
-        local ok, m = pcall(require, "modules/module_books_shared")
+        local ok, m = pcall(require, "modules/sui_module_books_shared")
         if ok then _SH = m end
     end
     return _SH
 end
 local function _getStatsProvider()
     if not _SP then
-        local ok, m = pcall(require, "modules/module_stats_provider")
+        local ok, m = pcall(require, "modules/sui_module_stats_provider")
         if ok then _SP = m end
     end
     return _SP
@@ -178,7 +178,7 @@ function DotWidget:paintTo(bb, x, y)
     end
 end
 
--- ScreenEngine is the module's public API (ScreenEngine.show, style
+-- ScreenEngine is the module's public API (ScreenEngine._open, style
 -- getters/setters, wallpaper, etc.). Per-screen state (_instance,
 -- _cached_books_state, _current_page, _cfg_cache, ...) lives in a table keyed
 -- by screen id, reachable only through the accessors below.
@@ -186,9 +186,11 @@ local ScreenEngine = {}
 
 -- Per-screen state by id, "hs" included.
 local _state = {}
--- The parked screen (at most one) and the file-browser-visited mark.
+-- The parked screen (at most one), the file-browser-visited mark and whether
+-- any screen was opened this session.
 local _parked_inst
 local _library_visited
+local _screen_opened
 
 -- ---------------------------------------------------------------------------
 -- Soft-park (reader round-trip optimisation)
@@ -198,7 +200,7 @@ local _library_visited
 -- cached state alive, hidden underneath the reader, instead of tearing it all
 -- down and rebuilding cold on every reader round-trip (see
 -- ScreenWidget:onShowingReader below and _raiseParkedScreen in
--- infra/sui_patches.lua). Off by default (cold close).
+-- infra/patches/sui_reader_return_patches.lua). Off by default (cold close).
 local KEY_SOFT_PARK = "simpleui_hs_fast_book_close"
 
 function ScreenEngine.isSoftParkEnabled()
@@ -860,7 +862,7 @@ function ScreenWidget:init()
     --
     -- self.instance = { id, pfx, layout_key, title?, left_icon?, ... } is
     -- always supplied by the caller of ScreenEngine._open() —
-    -- screens/sui_homescreen.lua's own ScreenEngine.show() for the built-in
+    -- screens/sui_homescreen.lua's show() for the built-in
     -- Homescreen, or ScreenEngine.showCustomScreen(screen_id) (instance comes
     -- from infra/sui_custom_screens) for a Custom Screen. This engine has no
     -- default of its own for id/pfx/layout_key. Every settings read/write
@@ -1322,7 +1324,7 @@ end
 -- stop focus re-applied when focus returns from the navbar.
 function ScreenWidget:_focusNavbar(restore_stop)
     self:_kbClearStop()
-    require("infra/sui_patches").enterNavbarKbFocus(function()
+    require("infra/patches/sui_filemanager_patches").enterNavbarKbFocus(function()
         local row = restore_stop and self._kb_row_by_key[restore_stop.key]
         if row and row.stops[restore_stop.col] then self:_kbSetStop(row, restore_stop.col) end
     end)
@@ -1571,8 +1573,8 @@ function ScreenWidget:_buildCtx()
     -- Pre-read all per-module settings once so module build() functions never
     -- call Config.get* or G_reader_settings during widget construction.
     -- The bundle is cached cross-instance and only cleared on settings change.
-    -- scale/thumb_scale/lbl_scale below are RAW; module_currently.lua and
-    -- module_coverdeck.lua apply ctx.landscape_factor at the point of use.
+    -- scale/thumb_scale/lbl_scale below are RAW; sui_module_currently.lua and
+    -- sui_module_coverdeck.lua apply ctx.landscape_factor at the point of use.
     local cfg = self._cfg_cache
     if not cfg then
         cfg = {
@@ -1773,7 +1775,7 @@ function ScreenWidget:_buildCtx()
         local pe = center_fp and bs.prefetched_data and bs.prefetched_data[center_fp]
         local center_md5 = type(pe) == "table" and pe.partial_md5_checksum
         if center_md5 then
-            local cd_mod = package.loaded["modules/module_coverdeck"]
+            local cd_mod = package.loaded["modules/sui_module_coverdeck"]
             if cd_mod and cd_mod.fetchBookStatsForCtx then
                 coverdeck_center_stats = {
                     fp    = center_fp,
@@ -1795,7 +1797,7 @@ function ScreenWidget:_buildCtx()
                 -- before build() has had a chance to load it. require() is
                 -- idempotent — subsequent calls return the cached module at zero
                 -- extra cost.
-                local mc_ok, mc_mod = pcall(require, "modules/module_currently")
+                local mc_ok, mc_mod = pcall(require, "modules/sui_module_currently")
                 if mc_ok and mc_mod and mc_mod.fetchBookStatsForCtx then
                     currently_book_stats = {
                         fp    = bs.current_fp,
@@ -1926,8 +1928,8 @@ end
 -- Config.getCoverHoldMode). Reached via ctx.hold_fn(fp, mod_id).
 --
 -- mod_id (optional) is whichever module the hold originated in — sui_book_
--- grid.lua's cells, module_coverdeck.lua and module_currently.lua's single
--- widgets, and module_collections.lua's cells all pass their own id. It's
+-- grid.lua's cells, sui_module_coverdeck.lua and sui_module_currently.lua's single
+-- widgets, and sui_module_collections.lua's cells all pass their own id. It's
 -- used only to look up the module (via Registry) for the dialog's "Open
 -- Module Settings" button; the dialog itself works fine without it (that
 -- button is simply omitted).
@@ -1942,7 +1944,7 @@ function ScreenWidget:_showBookHoldDialog(fp, mod_id)
         -- Most actions here (status, reset, collections, ...) can change
         -- what a module shows or how a cover looks (e.g. status badges),
         -- so re-render on close rather than trying to track exactly which
-        -- action fired. This mirrors _navigateRefresh in module_coverdeck.lua.
+        -- action fired. This mirrors _navigateRefresh in sui_module_coverdeck.lua.
         refresh_fn = function()
             -- Status change already invalidates the sidecar cache via
             -- patchStatusButtons → _onStatusChanged. Drop the books prefetch
@@ -3045,7 +3047,7 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
                 self._ctx_cache.stat_charts = SP.getChartData(self._db_conn)
             end
             Perf.mark("data refresh: chart data done")
-            local MC = package.loaded["modules/module_currently"]
+            local MC = package.loaded["modules/sui_module_currently"]
             if MC and MC.fetchBookStatsForCtx and self._ctx_cache.current_fp then
                 local pe = self._ctx_cache.prefetched and self._ctx_cache.prefetched[self._ctx_cache.current_fp]
                 local md5 = pe and pe.partial_md5_checksum
@@ -3057,7 +3059,7 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
                 end
             end
 
-            local MCD = package.loaded["modules/module_coverdeck"]
+            local MCD = package.loaded["modules/sui_module_coverdeck"]
             if MCD and MCD.fetchBookStatsForCtx
                     and (self._ctx_cache.current_fp or self._ctx_cache.recent_fps) then
                 local center_fp = _coverdeckDefaultCenterFp(
@@ -3584,7 +3586,7 @@ function ScreenWidget:onShow()
             -- reading_stats (_defer_stats -> SP.getStale()): SH.getStaleBooks()
             -- returns an instant reference to the last successful
             -- SH.prefetchBooks() result, persisted across process restarts
-            -- too (see module_books_shared.lua), with no ReadHistory walk
+            -- too (see sui_module_books_shared.lua), with no ReadHistory walk
             -- and no sidecar lookups. is_book_mod modules (currently,
             -- coverdeck, recent) render with the exact same data they last
             -- had.
@@ -3868,7 +3870,7 @@ function ScreenWidget:onResume()
     -- same optimisation applied in onCloseDocument. The cache is kept as is
     -- when the statistics database did not change since it was built.
     -- stats_only=true keeps _cached_books_state intact (no sidecar I/O needed).
-    local SP = package.loaded["modules/module_stats_provider"]
+    local SP = package.loaded["modules/sui_module_stats_provider"]
     if SP and SP.invalidateTimeSeriesIfDbChanged then
         SP.invalidateTimeSeriesIfDbChanged()
     elseif SP and SP.invalidate then
@@ -3927,7 +3929,7 @@ function ScreenWidget:onSetRotationMode(mode)
     end
 
     -- Records that a genuine rotation happened, for the setupLayout guard in
-    -- sui_patches.lua (see UI.bumpRotationGeneration / UI.getRotationGeneration
+    -- infra/patches/sui_filemanager_patches.lua (see UI.bumpRotationGeneration / UI.getRotationGeneration
     -- in sui_core.lua).
     UI.bumpRotationGeneration()
 
@@ -3978,7 +3980,7 @@ function ScreenWidget:onSetRotationMode(mode)
         -- _initLayout()), so it must never be followed by a repaint of that
         -- same tree without rebuilding it first -- every other call-site of
         -- SUIWallpaper.freeCache() in this file follows it with
-        -- _rebuildScreenLayout() (see ScreenEngine.rebuildLayout() further
+        -- _rebuildScreenLayout() (see ScreenEngine.rebuildAllLayouts() further
         -- down), which rebuilds the tree with a new background widget before
         -- any repaint. We reproduce the same essential behaviour here via
         -- self:_initLayout() instead of calling the local function directly:
@@ -4019,7 +4021,7 @@ function ScreenWidget:onSetRotationMode(mode)
     -- the only place that actually rebuilds the FileChooser/content at the
     -- new dimensions. So instead we close this screen, register it for
     -- reopening, and let the event carry on down to FileManager, whose
-    -- patched setupLayout (infra/sui_patches.lua) does the real relayout
+    -- patched setupLayout (infra/patches/sui_filemanager_patches.lua) does the real relayout
     -- and then reopens us once it's done.
     --
     -- _navbar_closing_intentionally makes onCloseWidget() treat this like a
@@ -4162,7 +4164,7 @@ end
 -- screen could still receive (onResume, onSyncBookStats) are guarded to
 -- skip their refresh work while self._parked is set — onSetRotationMode
 -- already ignores everything while the reader is open, unrelated to this.
--- _raiseParkedScreen (infra/sui_patches.lua) promotes the parked instance
+-- _raiseParkedScreen (infra/patches/sui_reader_return_patches.lua) promotes the parked instance
 -- back to the foreground with a scoped partial refresh instead of a full
 -- rebuild; any reader-close path that will not show the Homescreen this
 -- time (e.g. the Library or Book Folder close targets) closes the parked instance for real
@@ -4198,8 +4200,9 @@ ScreenWidget.onSetupShowReader = ScreenWidget.onShowingReader
 -- ---------------------------------------------------------------------------
 -- ScreenEngine._open(instance_cfg, on_qa_tap, on_goal_tap)
 --
--- Shared factory behind both ScreenEngine.show() (instance_cfg == nil → the
--- built-in Homescreen, id "hs") and ScreenEngine.showCustomScreen(screen_id).
+-- Shared factory behind both show() in screens/sui_homescreen.lua (which
+-- passes the built-in Homescreen's instance_cfg, id "hs") and
+-- ScreenEngine.showCustomScreen(screen_id).
 -- Closes any live widget already tracked for this id, builds a fresh one
 -- seeded from that id's cached state (_sget), and shows it.
 --
@@ -4216,6 +4219,7 @@ function ScreenEngine._open(instance_cfg, on_qa_tap, on_goal_tap)
         "screens/sui_homescreen.lua builds the built-in Homescreen's own; " ..
         "there is no implicit default here anymore")
     local id = instance_cfg.id
+    _screen_opened = true
 
     if ScreenEngine.getParked(id) then ScreenEngine.dropParked() end
     local existing = _sget(id, "_instance")
@@ -4263,7 +4267,7 @@ function ScreenEngine.showCustomScreen(screen_id)
     end
     -- on_qa_tap/on_goal_tap: shared, generic implementation (infra/sui_core.lua)
     -- — the exact same callbacks the built-in Homescreen gets via
-    -- _showHSCold/_makeQaTap in sui_patches.lua, so any Quick Actions/Action
+    -- _showHSCold/_makeQaTap in infra/patches/, so any Quick Actions/Action
     -- List module placed on a Custom Screen behaves identically to the same
     -- module placed on the Homescreen.
     return ScreenEngine._open({
@@ -4296,9 +4300,10 @@ function ScreenEngine.setSavedPage(id, n)
     _sset(id, "_current_page", n)
 end
 
--- Marks that the file browser was visited since the Homescreen last closed.
+-- Marks that the file browser was visited since a screen last closed. Ignored
+-- until a screen has been opened: no close would ever consume the mark.
 function ScreenEngine.markLibraryVisited()
-    _library_visited = true
+    if _screen_opened then _library_visited = true end
 end
 function ScreenEngine.libraryVisited()
     return _library_visited == true
@@ -4445,7 +4450,7 @@ end
 
 -- Closes whichever screen `id` is currently open, if any — no-op if that
 -- screen isn't live, callers don't need to check first. See
--- screens/sui_homescreen.lua for the ScreenEngine.close() wrapper that calls
+-- screens/sui_homescreen.lua for the close() wrapper that calls
 -- this with id = "hs".
 function ScreenEngine.closeScreen(id)
     if ScreenEngine.getParked(id) then ScreenEngine.dropParked() end
@@ -4522,10 +4527,10 @@ end
 --- then rebuilds each live screen in turn. `opts.keep_wallpaper` skips the
 --- free for changes that leave the wallpaper image untouched.
 ---
---- Called by screens/sui_homescreen.lua's ScreenEngine.rebuildLayout(), so
---- every existing caller (sui_wallpaper, sui_style, sui_onboarding,
---- sui_menu, sui_settings_window) reaches every live screen without
---- needing to know about screen ids.
+--- Its callers (sui_wallpaper, sui_style, sui_onboarding, sui_menu,
+--- sui_settings_window) apply something visually global to the app, such as
+--- the wallpaper, bar transparency or style, so they reach every live screen
+--- without needing to know about screen ids.
 function ScreenEngine.rebuildAllLayouts(opts)
     -- A parked screen keeps its old layout: close it so it is rebuilt on return.
     ScreenEngine.configChanged(nil)

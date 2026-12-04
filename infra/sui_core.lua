@@ -1,4 +1,4 @@
--- ui.lua — Simple UI
+-- sui_core.lua — Simple UI
 -- Shared layout infrastructure: side margin, content dimensions,
 -- OverlapGroup composition (wrapWithNavbar), topbar replacement
 -- and access to the UIManager window stack.
@@ -37,7 +37,7 @@ local _dim = {}
 -- This is the ONE authoritative implementation of "find the current
 -- SimpleUIPlugin instance and build its standard on_qa_tap/on_goal_tap
 -- callbacks" — used by both the built-in Homescreen (via
--- infra/sui_patches.lua's _showHSCold/_makeQaTap, which now delegate here)
+-- infra/patches/'s _showHSCold/_makeQaTap, which now delegate here)
 -- and any Custom Screen (via engines/sui_screen_engine.lua's
 -- ScreenEngine.showCustomScreen). Before this, showCustomScreen passed
 -- `nil, nil` for these callbacks — Quick Actions/Action List modules placed
@@ -45,7 +45,7 @@ local _dim = {}
 -- then` guard was never true), while the exact same module on the
 -- Homescreen worked, because only the Homescreen's _showHSCold ever
 -- supplied real callbacks. Living in sui_core.lua (a base module with no
--- reverse dependency on either sui_patches.lua or sui_screen_engine.lua)
+-- reverse dependency on either infra/patches/ or sui_screen_engine.lua)
 -- lets both require it without a circular-require risk.
 --
 -- Deliberately resolves the plugin instance and Config LAZILY, inside the
@@ -55,13 +55,13 @@ local _dim = {}
 -- fresh FileManager+plugin instance is created while the Custom Screen is
 -- still on screen), and unlike the Homescreen, Custom Screen instances have
 -- no equivalent "refresh _on_qa_tap after FM recreation" call sites
--- scattered through sui_patches.lua. Resolving fresh on every tap sidesteps
+-- scattered through infra/patches/. Resolving fresh on every tap sidesteps
 -- that staleness class entirely instead of requiring parity plumbing at
 -- every lifecycle event HS currently hooks.
 -- ---------------------------------------------------------------------------
 
 --- Resolve the currently-live SimpleUIPlugin instance, from either the
---- active FileManager (fm._simpleui_plugin, set in sui_patches.lua's
+--- active FileManager (fm._simpleui_plugin, set in infra/patches/sui_filemanager_patches.lua's
 --- patchFileManagerClass) or the active ReaderUI (readerui.simpleui, set at
 --- plugin registration) — whichever is currently on screen. Returns
 --- `fallback` when neither has one.
@@ -124,9 +124,9 @@ end
 -- UNCONFIRMED HYPOTHESIS (bug #2 — duplicate navbar after rapid-fire rotations):
 -- Counter incremented on every genuine SetRotationMode event (mode ~=
 -- current_mode) received by ScreenWidget:onSetRotationMode. Serves as a
--- shared source of truth between sui_homescreen.lua and sui_patches.lua
+-- shared source of truth between engines/sui_screen_engine.lua and infra/patches/sui_filemanager_patches.lua
 -- (both require this module, so they share the same M table) so that the
--- setupLayout guard in sui_patches.lua knows a rotation happened
+-- setupLayout guard in infra/patches/sui_filemanager_patches.lua knows a rotation happened
 -- since the navbar was last wrapped, even when the W x H comparison
 -- isn't enough (rapid-fire rotations / repeated dimensions).
 -- Reversible: removing this block and the calls to bumpRotationGeneration /
@@ -136,7 +136,7 @@ local _rotation_generation = 0
 -- ---------------------------------------------------------------------------
 -- Shared layout constants — single source of truth for all desktop modules.
 --
--- Every module_*.lua and sui_homescreen.lua reads these instead of declaring
+-- Every sui_module_*.lua and the screen engine read these instead of declaring
 -- their own identical local copies. Values are computed once at load time
 -- via scaleBySize and stored as plain numbers — zero overhead at render time.
 --
@@ -333,10 +333,10 @@ function M.invalidateDimCache()
     -- live screen (built-in Homescreen or a Custom Screen) has its own
     -- instance-level pool, so clear whichever screen(s) are actually open
     -- rather than assuming the Homescreen.
-    local hs = package.loaded["screens/sui_homescreen"]
-    if hs then
-        for _, id in ipairs(hs.visibleScreenIds()) do
-            local inst = hs.alive(id)
+    local SE = package.loaded["engines/sui_screen_engine"]
+    if SE then
+        for _, id in ipairs(SE.visibleScreenIds()) do
+            local inst = SE.alive(id)
             if inst and inst._vspan_pool then
                 inst._vspan_pool = {}
             end
@@ -366,7 +366,7 @@ end
 -- immediately, so that FileManager gets a chance to run its own rotation
 -- handling first (see ScreenWidget:onSetRotationMode in
 -- engines/sui_screen_engine.lua). FileManager's patched setupLayout
--- (infra/sui_patches.lua) drains this list once it has rebuilt itself at the
+-- (infra/patches/sui_filemanager_patches.lua) drains this list once it has rebuilt itself at the
 -- new screen dimensions, and reopens each screen in turn.
 -- ---------------------------------------------------------------------------
 local _pending_rotation_reopen = {}
@@ -1007,11 +1007,8 @@ end
 -- ---------------------------------------------------------------------------
 -- updateColoredText(wgt, txt, fg) — mutates a widget previously returned by
 -- makeColoredText() (or any plain TextWidget with a setText method) in place,
--- without rebuilding it. Same technique module_currently.lua's own local
--- _updateColoredText helper already used privately; promoted here so other
--- in-place "updateStats"-style refreshes (e.g. GridRenderer's row/grid
--- modules) can reuse it instead of duplicating the branching logic.
--- Purely additive: module_currently.lua's own private copy is untouched.
+-- without rebuilding it, for in-place "updateStats"-style refreshes (e.g.
+-- GridRenderer's row/grid modules).
 -- ---------------------------------------------------------------------------
 function M.updateColoredText(wgt, txt, fg)
     -- Note: fg is a Blitbuffer color (ffi cdata) when present. Its __eq

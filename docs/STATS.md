@@ -37,4 +37,17 @@ A highlighted card is drawn with a solid background in the module's **Highlight 
 
 Annual, monthly and daily goals are set from the Reading Goals module settings. Books read on paper can be added by hand, either one at a time or as a count for a given year.
 
+## Technical note
+
+Simple UI keeps a small change-tracking table and three triggers in KOReader's statistics database, so the home screen can update after a reading session without rescanning your whole history.
+
+To remove them, drop the triggers before (or together with) the table:
+
+```sql
+DROP TRIGGER IF EXISTS simpleui_stats_ins;
+DROP TRIGGER IF EXISTS simpleui_stats_del;
+DROP TRIGGER IF EXISTS simpleui_stats_upd;
+DROP TABLE IF EXISTS simpleui_stats_meta;
+```
+
 Back to the [README](../README.md).

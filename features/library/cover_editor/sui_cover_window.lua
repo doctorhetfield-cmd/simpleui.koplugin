@@ -153,7 +153,7 @@ end
 
 function CoverWindow.show(file, opts)
     opts = opts or {}
-    local SH   = require("modules/module_books_shared")
+    local SH   = require("modules/sui_module_books_shared")
     local book = SH.getBookData(file)
     local state = {}
 

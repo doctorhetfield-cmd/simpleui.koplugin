@@ -1,4 +1,4 @@
--- topbar.lua — Simple UI
+-- sui_topbar.lua — Simple UI
 -- Status bar rendered at the top of the screen: clock, Wi-Fi, battery,
 -- brightness, disk usage and RAM. Supports left/right item placement.
 
@@ -726,7 +726,7 @@ function M.refresh(plugin)
         UI.replaceTopbar(w, new_topbar)
         if not visible then return end
         -- Scope the e-ink refresh to the topbar's own region instead of the
-        -- whole screen (same convention as module_clock.lua's surgical clock
+        -- whole screen (same convention as sui_module_clock.lua's surgical clock
         -- tick and ScreenWidget:_refreshBookModSlot). The dimen is read
         -- lazily via the callback, after the paint pass has positioned
         -- new_topbar, so it reflects its real on-screen coordinates.

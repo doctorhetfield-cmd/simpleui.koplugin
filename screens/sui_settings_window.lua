@@ -57,7 +57,7 @@ local UI         = require("infra/sui_core")
 local _           = require("infra/sui_i18n").translate
 
 local SUI         = require("engines/sui_window")
-local Registry    = require("modules/moduleregistry")
+local Registry    = require("modules/sui_moduleregistry")
 local Config      = require("infra/sui_config")
 local BentoSheet  = require("features/dialogs/sui_bento_sheet")
 local Bento       = require("infra/sui_bento")
@@ -732,7 +732,6 @@ local function buildScreens(st)
             on_change     = function()
                 -- Invalidate the live screen's module-list cache (gap/bento fingerprint).
                 local SE = package.loaded["engines/sui_screen_engine"]
-                    or package.loaded["screens/sui_homescreen"]
                 local live = SE and SE.alive(st.screen_id or "hs")
                 if live then live._enabled_mods_cache = nil end
             end,
@@ -756,14 +755,14 @@ local function buildScreens(st)
         local function _applyFullLayoutRefresh()
             local plugin = getPlugin()
             if plugin then plugin:_rewrapAllWidgets() end
-            local Patches = package.loaded["infra/sui_patches"]
-            if Patches and Patches.injectWallpaperIntoFullscreenWidget then
+            local WallpaperPatch = package.loaded["features/sui_wallpaper_patch"]
+            if WallpaperPatch then
                 local core_ok, core = pcall(require, "infra/sui_core")
                 local stack = core_ok and core.getWindowStack and core.getWindowStack()
                 if stack then
                     for _, entry in ipairs(stack) do
                         if entry.widget and entry.widget._navbar_injected then
-                            pcall(Patches.injectWallpaperIntoFullscreenWidget, entry.widget)
+                            pcall(WallpaperPatch.injectWallpaperIntoFullscreenWidget, entry.widget)
                         end
                     end
                 end
@@ -778,8 +777,8 @@ local function buildScreens(st)
 
         local items = SUIPresets.makeMenuItems{
             on_apply       = function()
-                local HS = package.loaded["screens/sui_homescreen"]
-                if HS and HS.rebuildLayout then HS.rebuildLayout() end
+                local SE = package.loaded["engines/sui_screen_engine"]
+                if SE then SE.rebuildAllLayouts() end
                 _applyFullLayoutRefresh()
                 ctx.repaint()
             end,

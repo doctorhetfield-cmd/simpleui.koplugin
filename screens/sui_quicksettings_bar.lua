@@ -72,6 +72,7 @@ local SUISettings = require("infra/sui_store")
 local Backdrop    = require("infra/sui_backdrop")
 local SUIStyle    = require("features/sui_style")
 local MenuHooks   = require("infra/sui_menu_hooks")
+local HookState   = require("infra/sui_hook_state")
 local _           = require("infra/sui_i18n").translate
 local N_          = require("infra/sui_i18n").ngettext
 
@@ -89,10 +90,10 @@ local function _SUISlider()
     return package.loaded["engines/sui_slider"] or require("engines/sui_slider")
 end
 local function _SH()
-    return package.loaded["modules/module_books_shared"] or require("modules/module_books_shared")
+    return package.loaded["modules/sui_module_books_shared"] or require("modules/sui_module_books_shared")
 end
 local function _CritterRow()
-    return package.loaded["modules/critter/panel_row"] or require("modules/critter/panel_row")
+    return package.loaded["modules/critter/sui_panel_row"] or require("modules/critter/sui_panel_row")
 end
 
 local QSBar = {}
@@ -269,13 +270,13 @@ end
 -- Closes the open reader and replays `action_id` on the file browser it
 -- leaves behind.
 local function runFromReader(plugin, action_id)
-    local Patches = require("infra/sui_patches")
+    local ReaderReturn = require("infra/patches/sui_reader_return_patches")
     if action_id == "homescreen" then
-        Patches.closeReaderToHomescreen(plugin, false)
+        ReaderReturn.closeReaderToHomescreen(plugin, false)
     elseif action_id == "home" then
-        Patches.closeReaderToLibrary(plugin)
+        ReaderReturn.closeReaderToLibrary(plugin)
     else
-        Patches.closeReaderToLibrary(plugin)
+        ReaderReturn.closeReaderToLibrary(plugin)
         UIManager:scheduleIn(0.05, function()
             local fm_new = liveInstances()
             if not fm_new then return end
@@ -1208,14 +1209,13 @@ end
 -- ---------------------------------------------------------------------------
 -- TouchMenu monkey-patch (install / uninstall)
 -- ---------------------------------------------------------------------------
--- We keep the originals on the class itself under _sui_qs_orig_* so we can
--- restore them cleanly on uninstall without needing a module-level upvalue.
+local TOUCHMENU_STATE = "_simpleui_quicksettings"
 
 local function patchTouchMenu()
     local ok, TouchMenu = pcall(require, "ui/widget/touchmenu")
     if not ok or not TouchMenu then return end
-    if TouchMenu._sui_qs_patched then return end
-    TouchMenu._sui_qs_patched = true
+    local state = HookState.acquire(TouchMenu, TOUCHMENU_STATE, QSBar)
+    if not state then return end
 
     local FocusManager = require("ui/widget/focusmanager")
     local datetime     = require("datetime")
@@ -1223,9 +1223,7 @@ local function patchTouchMenu()
 
     -- ── updateItems ─────────────────────────────────────────────────────────
     local orig_updateItems = TouchMenu.updateItems
-    TouchMenu._sui_qs_orig_updateItems = orig_updateItems
-
-    function TouchMenu:updateItems(target_page, target_item_id)
+    HookState.add(state, TouchMenu, "updateItems", function(self, target_page, target_item_id)
         -- Not our panel tab — delegate normally.
         if not (self.item_table and self.item_table._sui_qs_panel) then
             self._sui_qs_refs = nil
@@ -1295,13 +1293,11 @@ local function patchTouchMenu()
                 end
                 return refresh_type, refresh_dimen
             end)
-    end
+    end)
 
     -- ── onTapCloseAllMenus ───────────────────────────────────────────────────
     local orig_onTap = TouchMenu.onTapCloseAllMenus
-    TouchMenu._sui_qs_orig_onTap = orig_onTap
-
-    function TouchMenu:onTapCloseAllMenus(arg, ges_ev)
+    HookState.add(state, TouchMenu, "onTapCloseAllMenus", function(self, arg, ges_ev)
         if self._sui_qs_refs
                 and self.item_table
                 and self.item_table._sui_qs_panel then
@@ -1313,13 +1309,11 @@ local function patchTouchMenu()
             end
         end
         return orig_onTap(self, arg, ges_ev)
-    end
+    end)
 
     -- ── onSwipe ──────────────────────────────────────────────────────────────
     local orig_onSwipe = TouchMenu.onSwipe
-    TouchMenu._sui_qs_orig_onSwipe = orig_onSwipe
-
-    function TouchMenu:onSwipe(arg, ges_ev)
+    HookState.add(state, TouchMenu, "onSwipe", function(self, arg, ges_ev)
         if self._sui_qs_refs
                 and self.item_table
                 and self.item_table._sui_qs_panel then
@@ -1333,25 +1327,12 @@ local function patchTouchMenu()
         if orig_onSwipe then
             return orig_onSwipe(self, arg, ges_ev)
         end
-    end
+    end)
 end
 
 local function unpatchTouchMenu()
     local TM = package.loaded["ui/widget/touchmenu"]
-    if not TM or not TM._sui_qs_patched then return end
-    if TM._sui_qs_orig_updateItems then
-        TM.updateItems           = TM._sui_qs_orig_updateItems
-        TM._sui_qs_orig_updateItems = nil
-    end
-    if TM._sui_qs_orig_onTap then
-        TM.onTapCloseAllMenus    = TM._sui_qs_orig_onTap
-        TM._sui_qs_orig_onTap    = nil
-    end
-    if TM._sui_qs_orig_onSwipe then
-        TM.onSwipe               = TM._sui_qs_orig_onSwipe
-        TM._sui_qs_orig_onSwipe  = nil
-    end
-    TM._sui_qs_patched = nil
+    if TM then HookState.release(TM, TOUCHMENU_STATE, QSBar, true) end
 end
 
 -- ---------------------------------------------------------------------------

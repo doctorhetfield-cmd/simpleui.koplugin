@@ -35,7 +35,7 @@ local BD               = require("ui/bidi")
 local BookList         = require("ui/widget/booklist")
 local DocumentRegistry = require("document/documentregistry")
 local filemanagerutil  = require("apps/filemanager/filemanagerutil")
-local SH               = require("modules/module_books_shared")
+local SH               = require("modules/sui_module_books_shared")
 local _                = require("infra/sui_i18n").translate
 
 local Rows = require("features/library/sui_hold_rows")

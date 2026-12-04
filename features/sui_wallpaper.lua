@@ -22,11 +22,11 @@
 --   * engines/sui_screen_engine.lua — paints the wallpaper behind the
 --     Homescreen / Custom Screens body, and derives ctx.has_wallpaper for
 --     content modules from styleGetBgWidget().
---   * infra/sui_patches.lua — paints the same wallpaper behind FM,
+--   * features/sui_wallpaper_patch.lua — paints the same wallpaper behind FM,
 --     Collections, History and other fullscreen overlays unless the
 --     library scrim is fully solid.
---   * modules/module_collections.lua, modules/module_currently.lua,
---     modules/module_quote.lua, engines/sui_book_grid.lua — these never
+--   * modules/sui_module_collections.lua, modules/sui_module_currently.lua,
+--     modules/sui_module_quote.lua, engines/sui_book_grid.lua — these never
 --     talk to this module directly; they just read ctx.has_wallpaper,
 --     which the homescreen engine computes from this module.
 --   * features/library/sui_foldercovers.lua — checks styleGetWallpaperShowInFM
@@ -42,7 +42,7 @@
 -- cached raster; the caller then refreshes the layout once (the menu's
 -- _applyFullLayoutRefresh). Backdrop strength setters only store their value:
 -- the image is unaffected, so the caller refreshes with the wallpaper cache
--- kept (ScreenEngine.rebuildLayout({ keep_wallpaper = true })).
+-- kept (ScreenEngine.rebuildAllLayouts({ keep_wallpaper = true })).
 -- The night-mode hook has no such caller, so it asks the homescreen engine to
 -- rebuild itself through a lazy require() inside the function body (never at
 -- file scope): engines/sui_screen_engine.lua requires this module directly, and
@@ -186,14 +186,14 @@ local function _styleFreeBgCache()
 end
 
 -- Lazily asks the homescreen engine to free the cache (redundant but
--- harmless — see ScreenEngine.rebuildLayout()) and rebuild its layout so a
+-- harmless — see ScreenEngine.rebuildAllLayouts()) and rebuild its layout so a
 -- wallpaper setting change is visible immediately. Lazy-required so this
 -- module never creates a load-order cycle with the engine, which requires
 -- this module directly — same pattern as features/sui_style.lua.
 local function _notifyLayoutChanged()
-    local ok, HS = pcall(require, "screens/sui_homescreen")
-    if ok and HS and HS.rebuildLayout then
-        HS.rebuildLayout()
+    local ok, ScreenEngine = pcall(require, "engines/sui_screen_engine")
+    if ok and ScreenEngine then
+        ScreenEngine.rebuildAllLayouts()
     end
 end
 
@@ -250,7 +250,7 @@ function M.styleScanWallpapers()
 end
 
 --- Returns a truthy handle while the wallpaper raster is available (or nil).
---- Consumed by sui_patches.lua and the screen engine to decide whether to paint the wallpaper.
+--- Consumed by sui_wallpaper_patch.lua and the screen engine to decide whether to paint the wallpaper.
 function M.styleGetBgWidget()
     return _styleGetBgWidget()
 end
@@ -269,7 +269,7 @@ function M.setLibraryStrength(n)
     Backdrop.saveBackdropStrength(KEY_LIBRARY, n)
 end
 
---- Consumed by sui_patches.lua to decide whether to paint the wallpaper into
+--- Consumed by sui_wallpaper_patch.lua to decide whether to paint the wallpaper into
 --- fullscreen overlays (Collections, History, etc.) and the FM. A fully solid
 --- scrim hides it, so nothing is painted then.
 M.styleGetWallpaperShowInFM = SUISettings.memoize(function()
@@ -338,7 +338,7 @@ end
 --- in SUISettings (e.g. after applying a preset), so that the next paint
 --- rebuilds it with the new wallpaper.
 --- Consumed by engines/sui_screen_engine.lua (rotation handling,
---- ScreenEngine.rebuildLayout()).
+--- ScreenEngine.rebuildAllLayouts()).
 function M.freeCache()
     _styleFreeBgCache()
 end
@@ -630,7 +630,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Night-mode change — free the wallpaper cache and rebuild the layout so the
 -- next _styleGetBgWidget() call rebuilds the raster with the new inversion
--- state. Called by the night-mode hook in infra/sui_patches.lua.
+-- state. Called by the night-mode hook in features/sui_style_patches.lua.
 -- ---------------------------------------------------------------------------
 function M.onNightModeChanged()
     _styleFreeBgCache()

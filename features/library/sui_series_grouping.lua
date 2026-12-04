@@ -42,6 +42,7 @@
 
 local _             = require("infra/sui_i18n").translate
 local FileChooser    = require("ui/widget/filechooser")
+local HookState      = require("infra/sui_hook_state")
 local CoverOverrides = require("features/library/sui_cover_overrides")
 local GroupActions   = require("features/library/sui_group_actions")
 local FolderCovers   = require("features/library/sui_foldercovers")
@@ -85,7 +86,7 @@ function SeriesGrouping.getGroupItems(vpath)
 end
 
 -- ---------------------------------------------------------------------------
--- Shared actions (previously duplicated with sui_library_browse.lua)
+-- Shared actions
 -- ---------------------------------------------------------------------------
 
 -- `sheet` (optional): flow sheet to show the picker on, as a page.
@@ -330,10 +331,10 @@ local function sgOpenGroup(file_chooser, group_item)
     items._sg_series_name    = group_item.text
     items._sg_parent_path    = file_chooser.path
     file_chooser:switchItemTable(nil, items, nil, nil, group_item.text)
-    local ok_p, Patches = pcall(require, "infra/sui_patches")
-    if ok_p and Patches and Patches.setFMPathBase then
+    local ok_m, Menus = pcall(require, "infra/patches/sui_menus_patches")
+    if ok_m and Menus and Menus.setFMPathBase then
         local fm = require("apps/filemanager/filemanager").instance
-        Patches.setFMPathBase(group_item.text, fm)
+        Menus.setFMPathBase(group_item.text, fm)
     end
     if file_chooser.onGotoPage then
         pcall(function() file_chooser:onGotoPage(1) end)
@@ -344,30 +345,23 @@ end
 -- Install / uninstall — FileChooser monkeypatches
 -- ---------------------------------------------------------------------------
 
-local _sg_orig_switchItemTable = nil
-local _sg_orig_onMenuSelect    = nil
-local _sg_orig_onMenuHold      = nil
-local _sg_orig_onFolderUp      = nil
-local _sg_orig_changeToPath    = nil
-local _sg_orig_refreshPath     = nil
-local _sg_orig_updateItems     = nil
+local STATE = "_simpleui_series_grouping"
 
 function SeriesGrouping.install()
-    if FileChooser._simpleui_sg_patched then return end
-    FileChooser._simpleui_sg_patched = true
+    local state = HookState.acquire(FileChooser, STATE, SeriesGrouping)
+    if not state then return end
 
-    _sg_orig_switchItemTable = FileChooser.switchItemTable
-    _sg_orig_onMenuSelect    = FileChooser.onMenuSelect
-    _sg_orig_onMenuHold      = FileChooser.onMenuHold
-    _sg_orig_onFolderUp      = FileChooser.onFolderUp
-    _sg_orig_changeToPath    = FileChooser.changeToPath
-    _sg_orig_refreshPath     = FileChooser.refreshPath
-    _sg_orig_updateItems     = FileChooser.updateItems
+    local _sg_orig_switchItemTable = FileChooser.switchItemTable
+    local _sg_orig_onMenuSelect    = FileChooser.onMenuSelect
+    local _sg_orig_onMenuHold      = FileChooser.onMenuHold
+    local _sg_orig_onFolderUp      = FileChooser.onFolderUp
+    local _sg_orig_changeToPath    = FileChooser.changeToPath
+    local _sg_orig_refreshPath     = FileChooser.refreshPath
 
     -- Process the incoming item_table before KOReader calculates itemmatch.
     -- Also clears _sg_is_series_view on the outgoing table at the last safe
     -- moment — avoids a timing window where the titlebar reads a stale flag.
-    FileChooser.switchItemTable = function(fc, new_title, new_item_table,
+    HookState.add(state, FileChooser, "switchItemTable", function(fc, new_title, new_item_table,
                                            itemnumber, itemmatch, new_subtitle)
         if new_item_table and not new_item_table._sg_is_series_view then
             if fc.item_table then fc.item_table._sg_is_series_view = false end
@@ -375,19 +369,19 @@ function SeriesGrouping.install()
         end
         return _sg_orig_switchItemTable(fc, new_title, new_item_table,
                                         itemnumber, itemmatch, new_subtitle)
-    end
+    end)
 
-    FileChooser.onMenuSelect = function(fc, item)
+    HookState.add(state, FileChooser, "onMenuSelect", function(fc, item)
         if item and item.is_series_group and SeriesGrouping.isEnabled() then
             sgOpenGroup(fc, item)
             return true
         end
         return _sg_orig_onMenuSelect(fc, item)
-    end
+    end)
 
     -- Long-press on a series group opens a sheet with the cover picker and
     -- "Create collection". The cover picker is hidden in quad mode.
-    FileChooser.onMenuHold = function(fc, item)
+    HookState.add(state, FileChooser, "onMenuHold", function(fc, item)
         if item and item.is_series_group and SeriesGrouping.isEnabled() then
             if not FolderCovers.isEnabled() then return true end
 
@@ -437,18 +431,18 @@ function SeriesGrouping.install()
             return true
         end
         return _sg_orig_onMenuHold(fc, item)
-    end
+    end)
 
-    FileChooser.onFolderUp = function(fc)
+    HookState.add(state, FileChooser, "onFolderUp", function(fc)
         if fc.item_table and fc.item_table._sg_is_series_view then
             local parent = fc.item_table._sg_parent_path
             if parent then fc:changeToPath(parent) end
             return true
         end
         return _sg_orig_onFolderUp(fc)
-    end
+    end)
 
-    FileChooser.changeToPath = function(fc, path, ...)
+    HookState.add(state, FileChooser, "changeToPath", function(fc, path, ...)
         if fc.item_table and fc.item_table._sg_is_series_view then
             local parent = fc.item_table._sg_parent_path
             -- Redirect ".." paths to the real parent.
@@ -470,14 +464,14 @@ function SeriesGrouping.install()
             _sg_current = nil
         end
         return _sg_orig_changeToPath(fc, path, ...)
-    end
+    end)
 
     -- After closing a book (refreshPath), re-enter the virtual folder if one
     -- was active. The depth counter guards against infinite recursion:
     -- sgOpenGroup → switchItemTable can trigger another refreshPath on some
     -- KOReader versions; a boolean flag would stick on error.
     local _sg_refreshPath_depth = 0
-    FileChooser.refreshPath = function(fc)
+    HookState.add(state, FileChooser, "refreshPath", function(fc)
         if _sg_refreshPath_depth > 0 then return _sg_orig_refreshPath(fc) end
         _sg_refreshPath_depth = _sg_refreshPath_depth + 1
 
@@ -485,16 +479,17 @@ function SeriesGrouping.install()
 
         -- Flush disk-level cover caches only when the library was actually
         -- visited (files may have been added/removed).
-        local HS = package.loaded["screens/sui_homescreen"]
-        if HS and HS.libraryVisited() then
+        local SE = package.loaded["engines/sui_screen_engine"]
+        if SE and SE.libraryVisited() then
             FolderCovers.clearCoverFinderCache()
         end
 
         _sg_orig_refreshPath(fc)
-        if _sg_current and _sg_current.should_restore then
-            -- Leaving the group for its parent: it must stay closed.
+        if _sg_current and (_sg_current.should_restore or not SeriesGrouping.isEnabled()) then
+            -- Leaving the group for its parent, or grouping turned off: it
+            -- must stay closed.
             _sg_current = nil
-        elseif SeriesGrouping.isEnabled() and _sg_current then
+        elseif _sg_current then
             local sname      = _sg_current.series_name
             local saved_page = _sg_current.parent_page
             for _, item in ipairs(fc.item_table or {}) do
@@ -507,28 +502,11 @@ function SeriesGrouping.install()
         end
 
         _sg_refreshPath_depth = _sg_refreshPath_depth - 1
-    end
-
-    -- Drops the group state when series grouping is turned off.
-    FileChooser.updateItems = function(fc, ...)
-        if not SeriesGrouping.isEnabled() then
-            _sg_current = nil
-            return _sg_orig_updateItems(fc, ...)
-        end
-        return _sg_orig_updateItems(fc, ...)
-    end
+    end)
 end
 
 function SeriesGrouping.uninstall()
-    if not FileChooser._simpleui_sg_patched then return end
-    if _sg_orig_switchItemTable then FileChooser.switchItemTable = _sg_orig_switchItemTable; _sg_orig_switchItemTable = nil end
-    if _sg_orig_onMenuSelect    then FileChooser.onMenuSelect    = _sg_orig_onMenuSelect;    _sg_orig_onMenuSelect    = nil end
-    if _sg_orig_onMenuHold      then FileChooser.onMenuHold      = _sg_orig_onMenuHold;      _sg_orig_onMenuHold      = nil end
-    if _sg_orig_onFolderUp      then FileChooser.onFolderUp      = _sg_orig_onFolderUp;      _sg_orig_onFolderUp      = nil end
-    if _sg_orig_changeToPath    then FileChooser.changeToPath    = _sg_orig_changeToPath;    _sg_orig_changeToPath    = nil end
-    if _sg_orig_refreshPath     then FileChooser.refreshPath     = _sg_orig_refreshPath;     _sg_orig_refreshPath     = nil end
-    if _sg_orig_updateItems     then FileChooser.updateItems     = _sg_orig_updateItems;     _sg_orig_updateItems     = nil end
-    FileChooser._simpleui_sg_patched = nil
+    if not HookState.release(FileChooser, STATE, SeriesGrouping, true) then return end
     _sg_current           = nil
     _sg_items_cache       = {}
     _sg_last_evicted_path = nil

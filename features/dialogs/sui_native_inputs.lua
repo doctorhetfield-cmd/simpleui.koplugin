@@ -6,7 +6,7 @@
 --
 -- The native dialog is an InputDialog, a class many other actions use. Only
 -- the one shown while an entry point wrapped with NativeInputs.scoped runs is
--- converted (see INPUT_DIALOGS in infra/sui_patches.lua), so inputs opened by
+-- converted (see INPUT_DIALOGS in sui_native_dialog_patches.lua), so inputs opened by
 -- anything else are never touched. The conversion itself is a kind of
 -- features/dialogs/sui_native_widgets.lua, which also decides when the file
 -- manager is the active environment.

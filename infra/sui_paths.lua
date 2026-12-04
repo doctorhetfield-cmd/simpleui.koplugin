@@ -2,21 +2,9 @@
 --
 -- Depth-independent resolution of the plugin's install directory.
 --
--- Every call site used to do this inline:
---   local _plugin_dir = debug.getinfo(1, "S").source:match("^@(.+/)[^/]+/[^/]+$")
---
--- That regex just chops the last TWO path components off the source path,
--- which only gives the real plugin root when the calling file happens to
--- live exactly one folder below it (root/<file>.lua). It silently breaks
--- for any file that lives deeper, e.g. after the library refactor moved
--- sui_foldercovers.lua from root/ to features/library/: the regex resolved
--- to ".../simpleui.koplugin/features/" instead of ".../simpleui.koplugin/",
--- so every icon lookup under "<wrong-root>/icons/..." failed and the
--- fallback (blank/invisible icon) kicked in.
---
--- Fix: anchor on the literal "<name>.koplugin/" folder that KOReader
--- requires every plugin directory to be named, so resolution is correct
--- no matter how many levels deep the calling file lives.
+-- Anchors on the literal "<name>.koplugin/" folder that KOReader requires
+-- every plugin directory to be named, so resolution is correct no matter how
+-- many levels deep the calling file lives.
 
 local M = {}
 

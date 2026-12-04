@@ -772,9 +772,63 @@ function M.run()
     -- become global settings, taken from the default screen's.
     if not SUISettings:isTrue("simpleui_settings_migrated_v14") then
         pcall(function()
-            require("modules/critter/settings").migrateLegacy()
+            require("modules/critter/sui_settings").migrateLegacy()
         end)
         SUISettings:set("simpleui_settings_migrated_v14", true)
+        SUISettings:flush()
+    end
+    -- -------------------------------------------------------------------
+
+    -- Plugin files migration v15:
+    -- Removes the plugin files renamed with the sui_ prefix. An update unzips
+    -- over the old install, so the files under their old names stay on disk.
+    -- modules/moduleregistry.lua is not listed: it is the public shim.
+    if not SUISettings:isTrue("simpleui_settings_migrated_v15") then
+        pcall(function()
+            local lfs = require("libs/libkoreader-lfs")
+            local root = require("infra/sui_paths").getPluginDir()
+            -- Only inside a resolved plugin folder that holds the renamed files.
+            if not root:match("%.koplugin/$")
+                    or lfs.attributes(root .. "modules/sui_moduleregistry.lua", "mode") ~= "file" then
+                return
+            end
+            local OLD_FILES = {
+        { "infra/patches", {
+            "bounds_debug", "filemanager", "menus", "nav_state", "reader_return",
+            "window_steps",
+        } },
+        { "modules/critter", {
+            "assets", "book", "bubble", "challenge", "dialog", "game_lines",
+            "games", "menu", "module_critter", "mood", "panel_row", "phrases",
+            "pixel_shapes", "reaction_lines", "reactions", "recommend", "settings",
+            "sprite", "state", "talk", "talk_window", "voice_lines",
+            "voice_phrases",
+        } },
+        { "modules", {
+            "module_action_list", "module_books_shared", "module_clock",
+            "module_collections", "module_coverdeck", "module_currently",
+            "module_feat_coll", "module_heatmap", "module_library",
+            "module_new_books", "module_quick_actions", "module_quote",
+            "module_reading_goals", "module_recent", "module_spacer",
+            "module_stats_provider", "module_tab_grid", "module_tbr", "quotes",
+        } },
+        { "modules/reading_stats", {
+            "catalog", "module_reading_stats", "width_sheet",
+        } },
+            }
+            for _, group in ipairs(OLD_FILES) do
+                for _, name in ipairs(group[2]) do
+                    local path = root .. group[1] .. "/" .. name .. ".lua"
+                    if lfs.attributes(path, "mode") == "file" then
+                        local ok, err = os.remove(path)
+                        if not ok then
+                            logger.warn("simpleui: could not remove old plugin file", path, err)
+                        end
+                    end
+                end
+            end
+        end)
+        SUISettings:set("simpleui_settings_migrated_v15", true)
         SUISettings:flush()
     end
     -- -------------------------------------------------------------------

@@ -2,7 +2,7 @@
 -- Reading-heatmap widget builders: pure functions from data tables to
 -- KOReader widgets. No DB access and no settings reads here — everything
 -- comes in through arguments, so the exact same builders serve both the
--- homescreen card (modules/module_heatmap.lua) and the full-screen popup
+-- homescreen card (modules/sui_module_heatmap.lua) and the full-screen popup
 -- (screens/sui_heatmap_popup.lua).
 --
 -- Two grids:
@@ -188,7 +188,7 @@ end
 -- deriving one from max_width/num_cols — the weekday-label column still
 -- sizes itself off `fonts`, but the grid squares themselves stay pinned to
 -- the caller's chosen size regardless of what font is used for the
--- labels (see module_heatmap.lua, which renders its labels in a larger
+-- labels (see sui_module_heatmap.lua, which renders its labels in a larger
 -- font than before but wants its grid cells unchanged).
 function HW.buildRangeHeatmap(daily_map, start_t, end_t, fonts, max_width, opts)
     local label_fg = opts and opts.label_fg or SUIStyle.COLOR.text_primary
@@ -292,7 +292,7 @@ end
 -- Day-part grid (HW.buildDayPartHeatmap)
 -- ---------------------------------------------------------------------------
 -- Formats hour `h` (0-23) as a compact column label. is_12h mirrors
--- module_clock.lua's own G_reader_settings:isTrue("twelve_hour_clock")
+-- sui_module_clock.lua's own G_reader_settings:isTrue("twelve_hour_clock")
 -- read — passed in rather than read here, keeping this file free of
 -- settings access.
 local function formatHourLabel(h, is_12h)

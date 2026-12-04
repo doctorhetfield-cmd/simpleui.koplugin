@@ -27,7 +27,7 @@ local MAX_COUNT = 999
 local ManualBooks = {}
 
 local function _provider()
-    return require("modules/module_stats_provider")
+    return require("modules/sui_module_stats_provider")
 end
 
 local function _dialogs()

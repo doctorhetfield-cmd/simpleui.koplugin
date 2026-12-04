@@ -1,4 +1,4 @@
--- menu.lua — Simple UI
+-- sui_menu.lua — Simple UI
 -- Builds the settings menus (Top Bar, Navigation Bar, Quick Actions,
 -- Pagination Bar, ...) that the SUI Settings Window and the bars show.
 -- Returns an installer: require("screens/sui_menu")(SimpleUIPlugin) defines
@@ -138,22 +138,20 @@ SimpleUIPlugin._buildMenus = function(self)
     -- Pass `{ keep_wallpaper = true }` when the wallpaper image is unchanged.
     local function _applyFullLayoutRefresh(opts)
         plugin:_rewrapAllWidgets()
-        local Patches = package.loaded["infra/sui_patches"]
-        if Patches and Patches.injectWallpaperIntoFullscreenWidget then
+        local WallpaperPatch = package.loaded["features/sui_wallpaper_patch"]
+        if WallpaperPatch then
             local core_ok, core = pcall(require, "infra/sui_core")
             local stack = core_ok and core.getWindowStack and core.getWindowStack()
             if stack then
                 for _, entry in ipairs(stack) do
                     if entry.widget and entry.widget._navbar_injected then
-                        pcall(Patches.injectWallpaperIntoFullscreenWidget, entry.widget)
+                        pcall(WallpaperPatch.injectWallpaperIntoFullscreenWidget, entry.widget)
                     end
                 end
             end
         end
-        local HS = package.loaded["screens/sui_homescreen"]
-        if HS and HS.rebuildLayout then
-            HS.rebuildLayout(opts)
-        end
+        local SE = package.loaded["engines/sui_screen_engine"]
+        if SE then SE.rebuildAllLayouts(opts) end
         local FM = package.loaded["apps/filemanager/filemanager"]
         if FM and FM.instance then
             FM.instance._navbar_inner = nil
@@ -269,8 +267,7 @@ SimpleUIPlugin._buildMenus = function(self)
                     cached_labels[id] = _homeLabel()
                 else
                     -- QA.getMenuLabel resolves built-ins AND externally registered
-                    -- actions (e.g. a Custom Screen's QA), unlike the raw
-                    -- ACTION_BY_ID lookup this used to fall back to.
+                    -- actions (e.g. a Custom Screen's QA).
                     cached_labels[id] = QA.getMenuLabel(id)
                 end
             end
@@ -330,8 +327,7 @@ SimpleUIPlugin._buildMenus = function(self)
         if id:match("^custom_qa_%d+$") then return getCustomQAConfig(id).label end
         if id == "home" then return _homeLabel() end
         -- QA.getMenuLabel resolves built-ins AND externally registered actions
-        -- (e.g. a Custom Screen's QA); the old ACTION_BY_ID-only lookup
-        -- silently fell back to the raw id for anything not in that table.
+        -- (e.g. a Custom Screen's QA).
         return QA.getMenuLabel(id)
     end
 
@@ -491,8 +487,8 @@ SimpleUIPlugin._buildMenus = function(self)
                                 SUISettings:saveSetting("simpleui_bar_dotpager_always", true)
                             end
                             plugin:_scheduleRebuild()
-                            local ok_hs, HS = pcall(require, "screens/sui_homescreen")
-                            if ok_hs and HS then HS.refresh(true) end
+                            local ok_se, ScreenEngine = pcall(require, "engines/sui_screen_engine")
+                            if ok_se and ScreenEngine then ScreenEngine.refresh(true) end
                         end,
                         keep_menu_open = true,
                     },
@@ -513,8 +509,8 @@ SimpleUIPlugin._buildMenus = function(self)
                                 SUISettings:saveSetting("simpleui_bar_dotpager_always", false)
                             end
                             plugin:_scheduleRebuild()
-                            local ok_hs, HS = pcall(require, "screens/sui_homescreen")
-                            if ok_hs and HS then HS.refresh(true) end
+                            local ok_se, ScreenEngine = pcall(require, "engines/sui_screen_engine")
+                            if ok_se and ScreenEngine then ScreenEngine.refresh(true) end
                         end,
                         keep_menu_open = true,
                     },
@@ -531,8 +527,8 @@ SimpleUIPlugin._buildMenus = function(self)
                         callback     = function()
                             if SUISettings:isTrue("simpleui_hs_pagination_hidden") then return end
                             SUISettings:saveSetting("simpleui_hs_pagination_hidden", true)
-                            local ok_hs, HS = pcall(require, "screens/sui_homescreen")
-                            if ok_hs and HS then HS.refresh(true) end
+                            local ok_se, ScreenEngine = pcall(require, "engines/sui_screen_engine")
+                            if ok_se and ScreenEngine then ScreenEngine.refresh(true) end
                         end,
                         keep_menu_open = true,
                     },
@@ -1232,12 +1228,7 @@ SimpleUIPlugin._buildMenus = function(self)
 
     -- Forward-declare _reapplyAllTitlebars here so it is in scope for every
     -- closure below that calls it (visibility toggles, arrange on_save, etc).
-    -- It used to be declared local further down, after those closures had
-    -- already been written — since Lua resolves a free variable against
-    -- whatever local is in scope at the point the closure is defined, those
-    -- earlier call sites captured no local at all and hit the global
-    -- namespace instead, crashing with "attempt to call global
-    -- '_reapplyAllTitlebars' (a nil value)" on any Titlebar Buttons change.
+    -- A closure captures only the locals in scope where it is defined.
     local _reapplyAllTitlebars
     _reapplyAllTitlebars = function()
         local Titlebar = require("screens/sui_titlebar")
@@ -1346,9 +1337,7 @@ SimpleUIPlugin._buildMenus = function(self)
                 -- Preserve hidden items at the end of each order list. seen_left and
                 -- seen_right guard against re-adding an id already placed above. With
                 -- the sort_items visibility filter above, that should not happen, but
-                -- this also defends against order_left/order_right that already have a
-                -- duplicate saved from before this fix (repeated use of this menu could
-                -- accumulate duplicates without it).
+                -- this also drops duplicates already saved in order_left/order_right.
                 local seen_left, seen_right = {}, {}
                 for _i, id in ipairs(new_left)  do seen_left[id]  = true end
                 for _i, id in ipairs(new_right) do seen_right[id] = true end
@@ -1831,7 +1820,7 @@ SimpleUIPlugin._buildMenus = function(self)
         refresh = refreshHomescreen,
     }
 
-    local Registry = require("modules/moduleregistry")
+    local Registry = require("modules/sui_moduleregistry")
 
     -- Returns number of active modules for a given ctx.
     local function countModules(ctx)
@@ -1859,7 +1848,7 @@ SimpleUIPlugin._buildMenus = function(self)
         local items_key  = ctx.pfx_qa .. slot_n .. "_items"
         local labels_key = ctx.pfx_qa .. slot_n .. "_labels"
         local slot_label = _("Quick Actions Row")
-        local MAX_QA_ITEMS = require("modules/module_quick_actions").maxItems(slot_n, ctx.pfx)
+        local MAX_QA_ITEMS = require("modules/sui_module_quick_actions").maxItems(slot_n, ctx.pfx)
         local function getItems() return SUISettings:readSetting(items_key) or {} end
         local function isSelected(id)
             for _i, v in ipairs(getItems()) do if v == id then return true end end
@@ -2670,8 +2659,8 @@ SimpleUIPlugin._buildMenus = function(self)
                 text = _("Modules"),
                 sub_item_table_func = function() return makeModulesMenu(HOMESCREEN_CTX) end,
             },
-            -- Moved here from the "Style" section: see screens/sui_settings_window.lua's
-            -- buildHomeScreenSettings for the equivalent move in the SUIWindow tree.
+            -- Same place as in screens/sui_settings_window.lua's
+            -- buildHomeScreenSettings (SUIWindow tree).
             {
                 text = _("Wallpaper"),
                 sub_item_table_func = function(tm)
@@ -2684,8 +2673,8 @@ SimpleUIPlugin._buildMenus = function(self)
                     local P = require("features/sui_presets")
                     return P.makeMenuItems{
                         on_apply       = function()
-                            local HS = package.loaded["screens/sui_homescreen"]
-                            if HS and HS.rebuildLayout then HS.rebuildLayout() end
+                            local SE = package.loaded["engines/sui_screen_engine"]
+                            if SE then SE.rebuildAllLayouts() end
                             refreshHomescreen()
                             _applyFullLayoutRefresh()
                         end,
@@ -3235,12 +3224,9 @@ SimpleUIPlugin._buildMenus = function(self)
                 keep_menu_open = true,
                 callback       = function()
                     local enabling = not FC.isEnabled()
-                    FC.setEnabled(enabling)
-                    if enabling then
-                        pcall(FC.install)
-                    else
-                        pcall(FC.uninstall)
-                    end
+                    pcall(require("infra/sui_patches").relayerLibrary, function()
+                        FC.setEnabled(enabling)
+                    end)
                     _refreshFC()
                 end,
             },
@@ -3263,9 +3249,7 @@ SimpleUIPlugin._buildMenus = function(self)
                         local ok_tb, TB = pcall(require, "screens/sui_titlebar")
                         if ok_tb and TB then pcall(TB.restore, fm2) end
                     end
-                    if enabling then
-                        pcall(BM.install)
-                    else
+                    if not enabling then
                         local fc2 = fm2 and fm2.file_chooser
                         if fc2 and fc2.path then
                             if require("features/library/sui_virtual_path").isVirtual(fc2.path) then
@@ -3273,8 +3257,9 @@ SimpleUIPlugin._buildMenus = function(self)
                             end
                         end
                         BM.setSavedMode("normal")
-                        pcall(BM.uninstall)
                     end
+                    -- The setting decides whether the library reinstalls the browser.
+                    pcall(require("infra/sui_patches").relayerLibrary, function() end)
                     if fm2 then
                         local ok_tb, TB = pcall(require, "screens/sui_titlebar")
                         if ok_tb and TB then pcall(TB.apply, fm2) end
@@ -3568,7 +3553,7 @@ SimpleUIPlugin._buildMenus = function(self)
 
     -- Settings > Tiny Critter: the critter and its behaviour, the same on every screen.
     plugin.makeCritterMenuItems = function(ctx_menu)
-        return require("modules/critter/menu").getItems(ctx_menu, refreshHomescreen)
+        return require("modules/critter/sui_menu").getItems(ctx_menu, refreshHomescreen)
     end
 
     plugin.makeStyleMenuItems = function(ctx_menu)
@@ -3674,7 +3659,7 @@ SimpleUIPlugin._buildMenus = function(self)
             },
             -- ── Global Text Size ──────────────────────────────────────────
             -- Global scale applied to every KOReader UI text size, via a
-            -- patch on ui/font.lua's Font:getFace() (sui_patches.lua
+            -- patch on ui/font.lua's Font:getFace() (sui_style_patches.lua
             -- patchFontGetFace) — covers native menus/dialogs AND
             -- SimpleUI's own widgets alike, not just Simple UI. Does not
             -- affect the book's reading font size (crengine, separate
@@ -3926,8 +3911,6 @@ SimpleUIPlugin._buildMenus = function(self)
                         separator = true,
                     },
                     -- ── Icon Presets ──────────────────────────────────────────
-                    -- Consolidated here (previously nested under Style > Icons >
-                    -- Icon Presets, 4 levels deep).
                     {
                         text = _("Icon Presets"),
                         sub_item_table_func = function()
@@ -4384,8 +4367,8 @@ SimpleUIPlugin._buildMenus = function(self)
             {
                 text                = _("Backup & Restore"),
                 -- Built lazily so the scope chooser closures are only allocated
-                -- when the user actually opens this submenu (same OPT-H pattern
-                -- as every other sub_item_table_func above).
+                -- when the user actually opens this submenu, like every other
+                -- sub_item_table_func above.
                 sub_item_table_func = function()
                     return require("features/sui_backup").makeMenuItems(ctx_menu)
                 end,
@@ -4423,14 +4406,10 @@ SimpleUIPlugin._buildMenus = function(self)
     -- Main menu entry
     -- -----------------------------------------------------------------------
 
-    -- OPT-H: All sub-menus are now built lazily via sub_item_table_func.
-    -- Previously makeNavbarMenu(), makePaginationBarMenu() and makeTopbarMenu()
-    -- were called eagerly at registration time, creating hundreds of closures
-    -- (checked_func, callback, enabled_func, etc.) even if the user never opens
-    -- the menu. With sub_item_table_func the closures are only allocated when
-    -- the user actually taps the menu entry.
+    -- All sub-menus are built lazily via sub_item_table_func, so their
+    -- closures are only allocated when the user taps the menu entry.
     --
-    -- Menu structure (reorganised):
+    -- Menu structure:
     --   Simple UI
     --   ├── [On/Off toggle]
     --   ├── Bars          ← all peripheral UI bars

@@ -571,12 +571,9 @@ function SUIWindow:show()
             PrevPage = { { "Left" } },
         }
         -- Mirrors the title bar's left-chevron/close-X split (see
-        -- _buildTitleBar's left_cb): the physical Back key used to always
-        -- fully close the window, even mid-navigation, which meant keyboard
-        -- users had no way to step back one level the way the chevron lets
-        -- touch users do — Back either goes to the previous dot-bar page,
-        -- or pops one nav level, and only fully closes at the root, same
-        -- priority order as the chevron.
+        -- _buildTitleBar's left_cb): the physical Back key goes to the
+        -- previous dot-bar page, or pops one nav level, and only fully
+        -- closes at the root, same priority order as the chevron.
         function self._wrapper:onClose()
             if win._current_page > 1 then
                 win._current_page = win._current_page - 1
@@ -899,12 +896,12 @@ function SUIWindow:close()
             if ok_cfg and Config2 and Config2.getNavpagerState then
                 has_prev, has_next = Config2.getNavpagerState()
             end
-            local patches = package.loaded["infra/sui_patches"]
+            local Menus = package.loaded["infra/patches/sui_menus_patches"]
             local target
-            if patches and patches._getNavbarTarget then
+            if Menus then
                 local fm_mod  = package.loaded["apps/filemanager/filemanager"]
                 local fm_inst = fm_mod and fm_mod.instance
-                target = patches._getNavbarTarget(fm_inst)
+                target = Menus._getNavbarTarget(fm_inst)
             else
                 local UI = package.loaded["infra/sui_core"]
                 local stack = UI and UI.getWindowStack and UI.getWindowStack()
@@ -1522,14 +1519,14 @@ function SUIWindow:_updateNavbarArrows()
     local has_next = self._current_page < self._total_pages
 
     -- Find the fullscreen widget that owns the navbar bar.
-    -- Use _getNavbarTarget from sui_patches if available (matches existing logic),
+    -- Use Menus._getNavbarTarget if available (matches existing logic),
     -- otherwise fall back to walking the stack for _navbar_container.
     local target
-    local patches = package.loaded["infra/sui_patches"]
-    if patches and patches._getNavbarTarget then
+    local Menus = package.loaded["infra/patches/sui_menus_patches"]
+    if Menus then
         local fm_mod  = package.loaded["apps/filemanager/filemanager"]
         local fm_inst = fm_mod and fm_mod.instance
-        target = patches._getNavbarTarget(fm_inst)
+        target = Menus._getNavbarTarget(fm_inst)
     else
         local UI = package.loaded["infra/sui_core"]
         local stack = UI and UI.getWindowStack and UI.getWindowStack()
@@ -3449,12 +3446,8 @@ function SUIWindow.MenuTable(opts)
             -- row also has a sub_item_table(_func) and regardless of what
             -- that sub-menu looks like (radio or plain callback items) — a
             -- developer who wrote value_func always meant for it to be
-            -- shown. (Previously gated behind `sub == nil or
-            -- _hasDirectRadios()`, which silently dropped value_func for
-            -- any row whose sub-menu wasn't made of direct `radio = true`
-            -- children — e.g. Config.makeCoverHoldModeItem's "Long Press"
-            -- row, whose two-option sub-menu uses plain checked_func
-            -- without radio=true.)
+            -- shown (e.g. Config.makeCoverHoldModeItem's "Long Press" row,
+            -- whose sub-menu uses plain checked_func without radio = true).
             local ok, v = pcall(item.value_func)
             if ok and v then right_value = tostring(v) end
         elseif item.sub_item_table_func ~= nil or item.sub_item_table ~= nil then

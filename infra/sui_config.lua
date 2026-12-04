@@ -1,4 +1,3 @@
--- config.lua — Simple UI
 -- sui_config.lua — Simple UI
 -- Central configuration, state caching, and core helpers.
 
@@ -1283,7 +1282,7 @@ function M.resetAllScales(pfx, pfx_qa)
     SUISettings:del(NAVBAR_LABEL_SCALE_KEY)
     SUISettings:del(ICON_SCALE_KEY)
     SUISettings:del("simpleui_bar_rs_text_scale_pct")
-    local Registry = require("modules/moduleregistry")
+    local Registry = require("modules/sui_moduleregistry")
     for _, mod in ipairs(Registry.list()) do
         if mod.id then
             SUISettings:del((pfx or "simpleui_hs_") .. mod.id .. "_scale")
@@ -1925,7 +1924,7 @@ end
 -- "book_dialog" (default) opens a per-book action dialog
 -- (features/library/sui_book_hold_dialog.lua) when the hold lands on an
 -- actual book cover; holding on empty module space still falls back to the
--- settings screen (see sui_homescreen.lua's HoldMod/HoldModRelease, which
+-- settings screen (see engines/sui_screen_engine.lua's HoldMod/HoldModRelease, which
 -- only fires when the inner per-cell hold did not consume the gesture).
 -- "settings" keeps the older behaviour: hold anywhere on the module opens
 -- its settings screen instead.
@@ -2453,14 +2452,8 @@ end
 
 -- "No cover" probe set — remembers which filepaths are known to have no
 -- extractable cover, so a repeated request for the same book doesn't hit
--- BookInfoManager again every time. This used to double up inside the old
--- exact-size cover cache (_bim_cover_cache, removed below alongside
--- M.getCoverBB — see the "Cover API" section further down for what
--- replaced it); now that table is gone this is genuinely all this table
--- ever holds, so it's bounded by ENTRY COUNT rather than the byte-budget
--- machinery that made sense when the table also held real cover bbs of
--- very different sizes. Entries here are just filepath strings — tiny and
--- roughly uniform — so a simple count cap is the right unit.
+-- BookInfoManager again every time. Entries are just filepath strings, tiny
+-- and roughly uniform, so the table is bounded by entry count.
 local _NO_COVER_MAX_ENTRIES = 2000
 local _no_cover = LRU.new{ max_entries = _NO_COVER_MAX_ENTRIES }   -- filepath -> true
 local _RenderImage = nil
@@ -2497,7 +2490,7 @@ end
 -- quadrant must fill its box with no letterbox gaps) and CoverDeck's
 -- near/far "peek" slots (deliberately narrower-than-3:2 slivers meant to
 -- look like the visible edge of a book partly hidden behind the centre
--- cover — see module_coverdeck.lua's side_w/h and far_w/h, which are NOT
+-- cover — see sui_module_coverdeck.lua's side_w/h and far_w/h, which are NOT
 -- 3:2). Both need an actual crop, not a resize, or the illusion each is
 -- built on breaks: a collage with letterboxed gaps, or a "peeking" cover
 -- that's visibly squashed into the sliver instead of just showing a
@@ -2613,7 +2606,7 @@ local function _scaleBBToSlot(bb, target_w, target_h, align)
     -- target_w×target_h pixels starting before the start of scaled_bb's
     -- memory — i.e. out-of-bounds reads of adjacent heap memory, which is
     -- exactly the "TV static" corruption this guards against. Only ever
-    -- shows up for small/odd target sizes (e.g. module_collections.lua's
+    -- shows up for small/odd target sizes (e.g. sui_module_collections.lua's
     -- Quad cover quadrants, ~55×80px) — round-number sizes used elsewhere
     -- never happened to hit this rounding edge case.
     local scaled_w = math_max(target_w, math_floor(src_w * scale_factor + 0.5))
@@ -2664,7 +2657,7 @@ end
 --       fill its box with no gaps) and CoverDeck's near/far "peek" slots
 --       (deliberately narrow, non-3:2 slivers meant to look like a book
 --       partly hidden behind the centre cover — see
---       module_coverdeck.lua's side_w/h and far_w/h). Reuses
+--       sui_module_coverdeck.lua's side_w/h and far_w/h). Reuses
 --       _getRefCoverBB/_scaleBBToSlot above unchanged: crops fresh from
 --       the shared, bounded, uncropped per-book reference on every call.
 --       Always returns exactly (w, h).
@@ -3141,8 +3134,8 @@ function M.getNavpagerState()
             -- on top of the stack does not fall through to "false, false"
             -- below, which would permanently disable its navpager arrows
             -- even when it has more than one page.
-            local HS = package.loaded["screens/sui_homescreen"]
-            if HS and w._id and HS.alive(w._id) == w then
+            local SE = package.loaded["engines/sui_screen_engine"]
+            if SE and w._id and SE.alive(w._id) == w then
                 local cur, total = w._current_page or 1, w._total_pages or 1
                 return cur > 1, cur < total
             end

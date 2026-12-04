@@ -334,7 +334,7 @@ end
 -- ---------------------------------------------------------------------------
 -- When enabled, coloured icons keep their original colours in night mode
 -- instead of being inverted with the rest of the frame (see
--- sui_patches.patchIconNightColors). Monochrome icons are unaffected.
+-- sui_style_patches.patchIconNightColors). Monochrome icons are unaffected.
 
 local _ICON_NIGHT_COLORS_KEY = "simpleui_style_icons_night_colors"
 
@@ -880,9 +880,8 @@ end
 --- Iterates the live tab_item_table of a FileManager or ReaderMenu instance
 --- and resyncs every recognized tab's icon: the user's registered override
 --- when one exists, or the slot's native default otherwise. Also accepts a
---- raw tab_item_table. Always resyncing (rather than only touching tabs
---- with an override) also fixes resets: a tab that previously had a custom
---- icon correctly reverts to its native icon once the override is cleared.
+--- raw tab_item_table. Every tab is resynced, not only those with an
+--- override, so a tab whose override was cleared reverts to its native icon.
 function M.applyTabIcons(fm_or_table)
     local tab_table
     if type(fm_or_table) == "table" then
@@ -1305,7 +1304,7 @@ end
 --
 --  The Style ▸ Global Text Size setting (Config.getFontScalePct()) is NOT
 --  applied here. It patches ui/font.lua's Font:getFace() directly (see
---  sui_patches.lua patchFontGetFace), so it scales every KOReader UI text
+--  sui_style_patches.lua patchFontGetFace), so it scales every KOReader UI text
 --  size — native menus/dialogs AND SimpleUI's own FS_* widgets alike —
 --  from a single choke point. Baking it into FS_* here too would double
 --  the scale for every SimpleUI-drawn string.
@@ -1531,8 +1530,7 @@ M.PROGRESS_BAR_H = Screen:scaleBySize(8)
 -- GridRenderer.getBadgeScale). Baked in here, instead of into either
 -- badge-scale setting's default value, so the user-facing "100%" in both
 -- the Style "Size" and the Home Screen "Badge Size" spinners keeps
--- meaning "this control's own baseline" — the baseline itself is just 10%
--- smaller everywhere than it used to be. Not applied to module_collections.lua's
+-- meaning "this control's own baseline", 10% smaller everywhere. Not applied to sui_module_collections.lua's
 -- own count badge, which isn't part of this shared four-badge family.
 M.BADGE_SIZE_ADJUST = 0.9
 

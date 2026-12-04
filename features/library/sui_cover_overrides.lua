@@ -1,8 +1,7 @@
 -- sui_cover_overrides.lua — Simple UI
 -- Single source of truth for "the user manually picked this book as the
--- cover for this folder/group". Previously duplicated three times (plain
--- folders, in-folder series groups, virtual author/series/tag leaves) —
--- all three now share this one settings-backed table.
+-- cover for this folder/group", shared by plain folders, in-folder series
+-- groups and virtual author/series/tag leaves in one settings-backed table.
 --
 -- Keys are whatever the caller uses to identify a group: a real directory
 -- path, a virtual path (see sui_virtual_path), or a series-group synthetic

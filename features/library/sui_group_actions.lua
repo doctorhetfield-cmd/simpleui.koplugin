@@ -3,10 +3,8 @@
 -- is conceptually a group of books the user can enter: a plain folder, an
 -- in-folder series group, or a virtual author/series/tag leaf.
 --
--- Previously each of those three had its own near-identical copy of this
--- UI (sui_foldercovers._openFolderCoverPicker / _openSeriesGroupCoverPicker,
--- sui_browsemeta._openVirtualCoverPicker, etc). Callers now just supply the
--- list of books and an override key; the dialog logic lives here once.
+-- Callers supply the list of books and an override key; the dialog logic
+-- lives here once.
 --
 -- Public API
 -- ----------

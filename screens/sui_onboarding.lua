@@ -157,8 +157,8 @@ function Onboarding.show(on_finish)
                 st.selected_preset = bp.id
                 if SUIPresets.applyBuiltin then SUIPresets.applyBuiltin(st.selected_preset) end
                 SUISettings:set("simpleui_hs_active_preset", st.selected_preset)
-                local ok, HS = pcall(require, "screens/sui_homescreen")
-                if ok and HS and HS.rebuildLayout then HS.rebuildLayout() end
+                local ok, ScreenEngine = pcall(require, "engines/sui_screen_engine")
+                if ok and ScreenEngine then ScreenEngine.rebuildAllLayouts() end
                 ctx.repaint()
             end,
         }) do

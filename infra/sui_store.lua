@@ -1,4 +1,4 @@
--- sui_settings.lua — Simple UI
+-- sui_store.lua — Simple UI
 -- Dedicated settings store for all SimpleUI preferences.
 --
 -- Settings are persisted to:

@@ -23,6 +23,7 @@
 -- The CoverBrowser's "Display mode" menu also lists the view of each tab.
 
 local Config      = require("infra/sui_config")
+local HookState   = require("infra/sui_hook_state")
 local SUISettings = require("infra/sui_store")
 local _           = require("infra/sui_i18n").translate
 
@@ -205,7 +206,9 @@ end
 -- CoverBrowser ignores a choice equal to the mode it is in, which at a tab root
 -- is the tab's; so it is put back in the Library's mode first. A classic mode
 -- chosen at a tab root then redraws the list once, in the tab's view.
-local _wrapped_cb
+-- CoverBrowser instances carrying these wrappers, held weakly so a closed
+-- file manager is not kept alive.
+local _wrapped_cbs = setmetatable({}, { __mode = "k" })
 
 local function _wrapSetDisplayMode(cb)
     if rawget(cb, "setDisplayMode") then return end
@@ -227,7 +230,7 @@ local function _wrapSetDisplayMode(cb)
         if not ok then error(err, 0) end
         fc:refreshPath()
     end
-    _wrapped_cb = cb
+    _wrapped_cbs[cb] = true
 end
 
 -- Items added to the file manager's "Display mode" menu, and its relabelled
@@ -302,6 +305,7 @@ local function _wrapAddToMainMenu(cb)
         orig(self, menu_items)
         _patchMenu(self, menu_items)
     end
+    _wrapped_cbs[cb] = true
 end
 
 -- A tab root with items per page of its own lends them to the chooser only
@@ -345,33 +349,31 @@ function M.apply(fc, path)
     if (switched or resized) and fc and fc._recalculateDimen then fc:_recalculateDimen() end
 end
 
+local STATE = "_simpleui_tab_views"
+
 function M.install()
     local FileChooser = require("ui/widget/filechooser")
-    if FileChooser._sui_tv_orig_refreshPath then return end
+    local state = HookState.acquire(FileChooser, STATE, M)
+    if not state then return end
     local orig = FileChooser.refreshPath
-    FileChooser._sui_tv_orig_refreshPath = orig
-    FileChooser.refreshPath = function(fc, ...)
+    HookState.add(state, FileChooser, "refreshPath", function(fc, ...)
         if fc.name == "filemanager" then M.apply(fc, fc.path) end
         return orig(fc, ...)
-    end
+    end)
 end
 
 function M.uninstall()
     local FileChooser = require("ui/widget/filechooser")
-    local orig = FileChooser._sui_tv_orig_refreshPath
-    if orig then
-        FileChooser.refreshPath = orig
-        FileChooser._sui_tv_orig_refreshPath = nil
-    end
-    local known = _wrapped_cb
-    if known then
-        known.setDisplayMode = nil
-        known.addToMainMenu = nil
-        _wrapped_cb = nil
+    HookState.release(FileChooser, STATE, M, true)
+    local known = next(_wrapped_cbs)
+    for wrapped in pairs(_wrapped_cbs) do
+        wrapped.setDisplayMode = nil
+        wrapped.addToMainMenu = nil
+        _wrapped_cbs[wrapped] = nil
     end
     _unpatchMenu()
     local live, fm = _coverBrowser()
-    local cb = known or live
+    local cb = live or known
     local library = _sync()
     local fc = fm and fm.file_chooser
     local resized = fc and _setPerPage(fc, nil)

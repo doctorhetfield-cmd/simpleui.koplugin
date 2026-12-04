@@ -18,8 +18,8 @@
 -- mask (buildMask) and kept in the shared raster cache; painting is then a
 -- single colorblitFromRGB32.
 --
--- Used by modules/module_clock.lua (analogue clock face),
--- modules/module_reading_goals.lua (goal progress rings),
+-- Used by modules/sui_module_clock.lua (analogue clock face),
+-- modules/sui_module_reading_goals.lua (goal progress rings),
 -- infra/sui_backdrop.lua (rounded backdrops and frames),
 -- and features/library/sui_cover_widgets.lua (progress pentagon badge).
 

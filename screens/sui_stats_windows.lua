@@ -394,7 +394,7 @@ end
 
 -- Validates a YYYY-MM-DD string; returns true if the date is well-formed.
 local function _isValidDateStr(s)
-    local _year, month = require("modules/module_stats_provider").parseStamp(s)
+    local _year, month = require("modules/sui_module_stats_provider").parseStamp(s)
     return month ~= nil
 end
 
@@ -429,7 +429,7 @@ local function _updateSummary(filepath, mutate)
         ds:flush()
     end
 
-    local SP = package.loaded["modules/module_stats_provider"]
+    local SP = package.loaded["modules/sui_module_stats_provider"]
     if SP and SP.bookChanged then
         SP.bookChanged(filepath, { doc_settings = live and ds or nil })
     end
@@ -472,7 +472,7 @@ local function _markBookReading(filepath)
     require("apps/filemanager/filemanagerutil").saveSummary(ds, summary)
     require("ui/widget/booklist").setBookInfoCacheProperty(filepath, "status", "reading")
 
-    local SP = package.loaded["modules/module_stats_provider"]
+    local SP = package.loaded["modules/sui_module_stats_provider"]
     if SP and SP.bookChanged then
         SP.bookChanged(filepath, { doc_settings = live and ds or nil, status_changed = true })
     end
@@ -631,7 +631,7 @@ local function _makeDateCard(inner_w, PAD_H,
 end
 
 -- Opens a book from the stats detail screen.
--- Mirrors the openBook() logic in sui_homescreen.lua.
+-- Mirrors the openBook() logic in engines/sui_screen_engine.lua.
 local function _openBookFromStats(filepath)
     if not filepath then return end
     local doOpen = function()
@@ -665,7 +665,7 @@ function StatsWindows.showFinishedBooksDialog(opts)
     opts = opts or {}
     _lazyLoad()
     local SUIWindow   = require("engines/sui_window")
-    local SP          = require("modules/module_stats_provider")
+    local SP          = require("modules/sui_module_stats_provider")
     local ManualBooks = require("features/sui_manual_books")
 
     local selected_year = opts.initial_year or tonumber(os.date("%Y"))
@@ -1436,7 +1436,7 @@ local function _riGetStreaks()
         -- ── Day streaks ──────────────────────────────────────────────────
         -- The ledger's active dates are the days with reading time (rows with
         -- duration > 0, so a crash/force-close leaves no gap). The homescreen
-        -- card (module_stats_provider.lua's fetchStreak) reads the same ledger,
+        -- card (sui_module_stats_provider.lua's fetchStreak) reads the same ledger,
         -- so both feed the same days into sui_streak.computeCurrentDayStreak().
         local dates = ledger:activeDates()
 
@@ -1486,7 +1486,7 @@ local function _riGetStreaks()
         -- The CURRENT streak specifically is recomputed via the shared
         -- sui_streak walk (Phase 2), merging in any frozen dates so
         -- this window agrees with the homescreen "Streak" card, which goes
-        -- through the same shared function (module_stats_provider.lua's
+        -- through the same shared function (sui_module_stats_provider.lua's
         -- fetchStreak). `best`/`best_start`/`best_end` above are Reading
         -- Insights' own historical-max feature, out of scope for the freeze
         -- mechanic, and are left as computeStreak already calculated them
@@ -1694,7 +1694,7 @@ local function _riGetAllTimeStats()
         end
     end
 
-    local ok_sp, SP = pcall(require, "modules/module_stats_provider")
+    local ok_sp, SP = pcall(require, "modules/sui_module_stats_provider")
     if ok_sp and SP and SP.get then
         local s = SP.get(nil, os.date("%Y"), true)
         r.book_count = s and s.books_total or 0
@@ -1838,7 +1838,7 @@ end
 local function _riGetActivity(year)
     if _ri_activity[year] == nil then
         _ri_activity[year] = _withStatsDb(nil, function(conn)
-            return require("modules/module_stats_provider").getYearActivity(conn, year)
+            return require("modules/sui_module_stats_provider").getYearActivity(conn, year)
         end) or false
     end
     return _ri_activity[year] or nil
@@ -1847,7 +1847,7 @@ end
 -- Years the books and pages picker offers: those of the recorded reading and
 -- those books were finished in.
 local function _riGetActivityYears(year_range)
-    local first, last = require("modules/module_stats_provider").getFinishedYears()
+    local first, last = require("modules/sui_module_stats_provider").getFinishedYears()
     return math.min(year_range.min_year, first), math.max(year_range.max_year, last)
 end
 
@@ -1897,7 +1897,7 @@ function StatsWindows.showReadingInsightsWindow(opts)
     -- The chart data of the recent weeks (cached by the stats provider), the
     -- same for every year shown.
     local chart_data = _withStatsDb(nil, function(conn)
-        return require("modules/module_stats_provider").getChartData(conn)
+        return require("modules/sui_module_stats_provider").getChartData(conn)
     end)
 
     -- -------------------------------------------------------------------
@@ -2344,15 +2344,11 @@ function StatsWindows.showStreakManagerWindow(opts)
 
         -- Weekday header row (Sunday-first).
         --
-        -- CAL_SCALE shrinks the day cells themselves 10% relative to their
-        -- previous size (kept as-is — this only affects individual cell
-        -- width/height). Unlike before, the grid is no longer
-        -- shrunk-then-centered with leftover margin on both sides: cell_w
-        -- and cell_h stay exactly the size they always were (same vertical
-        -- footprint), but the *gap* between cells is widened (see gap
-        -- below) so that 7 cells + 6 gaps together span the full cal_w —
-        -- i.e. the calendar now fills the whole horizontal space inside
-        -- the frame via wider spacing, not via bigger cells.
+        -- CAL_SCALE shrinks the day cells 10% (individual cell width/height
+        -- only). The *gap* between cells is widened (see gap below) so that
+        -- 7 cells + 6 gaps together span the full cal_w: the calendar fills
+        -- the whole horizontal space inside the frame via wider spacing,
+        -- not via bigger cells.
         local CAL_SCALE = 0.9
 
         local gap_full    = ctx.SZ(Screen:scaleBySize(2))

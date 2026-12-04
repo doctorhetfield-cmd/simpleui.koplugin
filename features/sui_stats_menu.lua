@@ -28,8 +28,8 @@ local StatsMenu = {}
 
 -- Modules whose caches hold data derived from the book files.
 local CACHE_MODULES = {
-    "modules/module_currently",
-    "modules/module_coverdeck",
+    "modules/sui_module_currently",
+    "modules/sui_module_coverdeck",
 }
 
 local function _defaultOpenWindow(id)
@@ -38,10 +38,10 @@ end
 
 --- Rescans the finished books and drops every cache derived from them.
 function StatsMenu.updateNow(refresh)
-    local SP = package.loaded["modules/module_stats_provider"]
+    local SP = package.loaded["modules/sui_module_stats_provider"]
     if SP and SP.rescanBooks then SP.rescanBooks() end
 
-    local SH = package.loaded["modules/module_books_shared"]
+    local SH = package.loaded["modules/sui_module_books_shared"]
     if SH and SH.invalidateSidecarCache then SH.invalidateSidecarCache() end
 
     for _i, name in ipairs(CACHE_MODULES) do
@@ -102,7 +102,7 @@ local function _preserveDeletedItem(refresh)
         _("When a finished book is deleted from the device (file or folder), keep it counted in the Books Read statistics on the Home Screen.\n\nBooks changed back to Reading or Abandoned are automatically removed from this list."),
         "simpleui_preserve_deleted_books_in_stats",
         function()
-            local SP = package.loaded["modules/module_stats_provider"]
+            local SP = package.loaded["modules/sui_module_stats_provider"]
             if SP and SP.invalidateBooks then pcall(SP.invalidateBooks) end
             if refresh then refresh() end
         end)
@@ -117,7 +117,7 @@ local function _manualInAllTimeItem(refresh)
         keep_menu_open = true,
         callback       = function()
             FinishedBooks.setManualInAllTime(not FinishedBooks.manualInAllTime())
-            local SP = package.loaded["modules/module_stats_provider"]
+            local SP = package.loaded["modules/sui_module_stats_provider"]
             if SP and SP.invalidateBooks then pcall(SP.invalidateBooks) end
             if refresh then refresh() end
         end,

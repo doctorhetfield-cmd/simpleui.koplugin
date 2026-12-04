@@ -114,7 +114,7 @@ local _ = require("infra/sui_i18n").translate
 local GridRenderer = require("engines/sui_book_grid")
 local LibraryScan  = require("engines/sui_library_scan")
 local FilterState  = require("features/library/sui_filter_state")
-local SH           = require("modules/module_books_shared")
+local SH           = require("modules/sui_module_books_shared")
 
 local Sources = {}
 
@@ -234,7 +234,7 @@ end
 -- (a data layer that is also a grid module), so it is resolved lazily to keep
 -- this registry free of load-time dependencies on modules that bind to it.
 local function tbrModule()
-    return require("modules/module_tbr")
+    return require("modules/sui_module_tbr")
 end
 
 local function readCollection()

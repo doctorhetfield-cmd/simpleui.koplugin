@@ -15,8 +15,8 @@
 -- border, per-layout assembly) is centralized in
 -- engines/sui_quickactions_render.lua (QARenderer), the same way
 -- engines/sui_book_grid.lua centralizes cover-grid rendering. Consumers that
--- render a quick action as a widget — module_quick_actions.lua,
--- module_action_list.lua, sui_quicksettings_bar.lua, sui_bottombar.lua —
+-- render a quick action as a widget — sui_module_quick_actions.lua,
+-- sui_module_action_list.lua, sui_quicksettings_bar.lua, sui_bottombar.lua —
 -- call into QARenderer rather than calling QA.getEntry and building the
 -- widget themselves.
 --
@@ -86,9 +86,7 @@ local Text        = require("infra/sui_text")
 -- source of truth, see sui_window.lua) instead of a locally-redeclared
 -- wrapper. QA.buildQARowIcon is the one exception — it's a plain helper, not
 -- a screen builder, so it takes its scale function as an explicit param
--- (falling back to UI.SZ if ever called without one). Not used by this
--- file's homescreen-facing helpers (those are scaled via sui_homescreen.lua's
--- own Config-patch mechanism instead).
+-- (falling back to UI.SZ if ever called without one).
 
 local QA = {}
 
@@ -241,13 +239,10 @@ local function _goHome(target_fm)
         target_fm._sui_show_folder_pending = nil
         return true
     end
-    -- isInSeriesView/exitSeriesView live in sui_series_grouping.lua, NOT
-    -- sui_foldercovers.lua (fixed bug: this used to require the wrong
-    -- module, so in_virtual was always false and a series-group view
-    -- sitting directly in the home dir fell into the onGotoPage(1) branch
-    -- below instead of changeToPath(home) — the titlebar path got updated
-    -- but the FileChooser's item_table, still the series listing, never
-    -- was, so the visible page appeared frozen).
+    -- isInSeriesView/exitSeriesView live in sui_series_grouping.lua. A
+    -- series-group view sitting directly in the home dir must take the
+    -- changeToPath(home) branch below, not onGotoPage(1): only changeToPath
+    -- replaces the FileChooser's item_table (the series listing).
     local ok_sg_mod, SG_mod = pcall(require, "features/library/sui_series_grouping")
     local in_virtual = ok_sg_mod and SG_mod.isInSeriesView and SG_mod.isInSeriesView(fc)
     -- No need to call SG_mod.exitSeriesView(fc) here: it would just do its
@@ -525,7 +520,7 @@ local function _showBookmarkBrowserSourceDialog(bb_ui)
         items = {
             { text = _("History"), sui_icon = "history", callback = function()
                 open_with_source(function(books)
-                    local SH = require("modules/module_books_shared")
+                    local SH = require("modules/sui_module_books_shared")
                     for _, v in ipairs(require("readhistory").hist) do
                         books[v.file] = (v.select_enabled and not SH.isHiddenEntry(v)) or nil
                     end
@@ -698,9 +693,9 @@ local function _registerBuiltins()
                 local plugin = ctx.plugin or _simpleui_plugin()
                 local RUI = package.loaded["apps/reader/readerui"]
                 if RUI and RUI.instance and plugin then
-                    local ok_p, Patches = pcall(require, "infra/sui_patches")
-                    if ok_p and Patches and Patches.closeReaderToLibrary then
-                        Patches.closeReaderToLibrary(plugin)
+                    local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
+                    if ok_rr and ReaderReturn then
+                        ReaderReturn.closeReaderToLibrary(plugin)
                         return
                     end
                 end
@@ -729,15 +724,17 @@ local function _registerBuiltins()
                 -- reader first via the shared flash-free path.
                 local RUI = package.loaded["apps/reader/readerui"]
                 if RUI and RUI.instance and plugin then
-                    local ok_p, Patches = pcall(require, "infra/sui_patches")
-                    if ok_p and Patches and Patches.closeReaderToHomescreen then
-                        Patches.closeReaderToHomescreen(plugin, false)
+                    local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
+                    if ok_rr and ReaderReturn then
+                        ReaderReturn.closeReaderToHomescreen(plugin, false)
                         return
                     end
                 end
                 local ok_hs, HS = pcall(require, "screens/sui_homescreen")
                 if ok_hs and HS and type(HS.show) == "function" then
-                    if ctx.already_active then HS.setSavedPage("hs", 1) end
+                    if ctx.already_active then
+                        package.loaded["engines/sui_screen_engine"].setSavedPage("hs", 1)
+                    end
                     local on_qa_tap = function(aid)
                         if plugin then
                             plugin:_navigate(aid, plugin.ui, Config.loadTabConfig(), false)
@@ -754,8 +751,8 @@ local function _registerBuiltins()
                         end
                     end
                     if plugin then
-                        local ok_p, Patches = pcall(require, "infra/sui_patches")
-                        if ok_p and Patches and Patches.raiseParkedScreen(plugin, HS) then
+                        local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
+                        if ok_rr and ReaderReturn and ReaderReturn.raiseParkedScreen(plugin) then
                             return
                         end
                     end
@@ -807,7 +804,7 @@ local function _registerBuiltins()
             execute = function(ctx)
                 local su = ctx.show_unavailable or _unavailToast
                 local RH = package.loaded["readhistory"] or require("readhistory")
-                local SH = require("modules/module_books_shared")
+                local SH = require("modules/sui_module_books_shared")
                 local fp
                 for _, entry in ipairs(RH and RH.hist or {}) do
                     if not SH.isHiddenEntry(entry) then
@@ -1295,8 +1292,7 @@ function QA.deleteCustomQA(qa_id)
         if id ~= qa_id then new_list[#new_list + 1] = id end
     end
     QA.saveCustomQAList(new_list)
-    local mqa = package.loaded["modules/module_quick_actions"]
-    if mqa and mqa.invalidateCustomQACache then mqa.invalidateCustomQACache() end
+    QA.invalidateCustomQACache()
     local tabs = SUISettings:get("simpleui_bar_tabs")
     if type(tabs) == "table" then
         local new_tabs = {}
@@ -1448,10 +1444,7 @@ function QA.sanitizeQASlots()
         end
     end
 
-    if changed then
-        local mqa = package.loaded["modules/module_quick_actions"]
-        if mqa and mqa.invalidateCustomQACache then mqa.invalidateCustomQACache() end
-    end
+    if changed then QA.invalidateCustomQACache() end
     return changed
 end
 
@@ -1604,10 +1597,8 @@ end
 
 -- ---------------------------------------------------------------------------
 -- sui_show_custom_qa_list(plugin, ctx_menu, ctx) — "Custom Quick Actions"
--- sub-screen: the user's custom quick actions (formerly shown at the root
--- of the Quick Actions screen, alongside the pinned Icons row) plus the
--- "Create Quick Action" footer, now that creating one belongs here rather
--- than on the two-entry parent screen.
+-- sub-screen: the user's custom quick actions plus the "Create Quick
+-- Action" footer.
 -- ---------------------------------------------------------------------------
 function QA.sui_show_custom_qa_list(plugin, ctx_menu, ctx)
     local function get_rows()
@@ -1947,9 +1938,8 @@ function QA.getEntry(id)
         local default_icon
         local ok_ss, SUIStyle = pcall(require, "features/sui_style")
         -- resolveIcon respects Style → Icons overrides and falls back to the
-        -- slot's default_icon (nerd glyph). getIcon alone only returned a
-        -- stored override, so path/collection QAs always fell through to
-        -- CUSTOM_ICON (previously a generic file glyph).
+        -- slot's default_icon (nerd glyph); getIcon returns only a stored
+        -- override, so path/collection QAs would fall through to CUSTOM_ICON.
         local function _slotDefault(slot_id, fallback)
             if ok_ss and SUIStyle and SUIStyle.resolveIcon then
                 return SUIStyle.resolveIcon(slot_id) or fallback
@@ -3140,7 +3130,7 @@ function QA.executeCustomQA(action_id, fm, show_unavailable_fn)
             -- otherwise schedule a spurious _doShowHS. The flag tells
             -- _doShowHS to abort. _navbar_suppress_path_change additionally
             -- tells fm_self.onPathChanged this is programmatic navigation,
-            -- not a user-driven directory change (see sui_patches.lua).
+            -- not a user-driven directory change (see infra/patches/sui_filemanager_patches.lua).
             -- Mirrors the identical pattern in _goHome() above.
             effective_fm._sui_show_folder_pending    = true
             effective_fm._navbar_suppress_path_change = true
@@ -3226,7 +3216,7 @@ function QA.showQAFolderDialog(qa_id, title, fm, show_unavailable_fn)
         -- the Quick Actions Row widget (Style → Icons → System icons uses
         -- the same tile look). Falls back to the plain icon+label list if
         -- the Quick Actions Row module hasn't been loaded for some reason.
-        local mqa = package.loaded["modules/module_quick_actions"]
+        local mqa = package.loaded["modules/sui_module_quick_actions"]
         if mqa and mqa.buildQAWidget and mqa.getQADims and mqa.FRAME_SZ then
             local valid_items = QA.filterValidIds(items)
 
@@ -3385,7 +3375,7 @@ end
 
 local function _recentBuildRootScreen(ctx)
     local SUIWindow       = require("engines/sui_window")
-    local SH              = require("modules/module_books_shared")
+    local SH              = require("modules/sui_module_books_shared")
     local HorizontalGroup = require("ui/widget/horizontalgroup")
     local HorizontalSpan  = require("ui/widget/horizontalspan")
 

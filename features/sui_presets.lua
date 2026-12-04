@@ -79,7 +79,7 @@ local HS_EXACT = {
 
 -- Whether `key` persists a module instance list (owned by the registry).
 local function _isInstanceListKey(key)
-    for _i, instance_key in ipairs(require("modules/moduleregistry").getInstanceKeys()) do
+    for _i, instance_key in ipairs(require("modules/sui_moduleregistry").getInstanceKeys()) do
         if key == instance_key then return true end
     end
     return false
@@ -182,7 +182,7 @@ local BUILTIN_PRESETS = {
         settings = {
             simpleui_hs_clock_scale = 100,
             simpleui_hide_label_clock = false,
-            -- module_quote.lua's SETTING_SOURCE/SETTING_ALIGN constants
+            -- sui_module_quote.lua's SETTING_SOURCE/SETTING_ALIGN constants
             -- already carry a "simpleui_" prefix of their own, on top of
             -- the pfx ("simpleui_hs_") every setter/getter concatenates in
             -- front of them — unlike module_clock's bare "clock_align"
@@ -425,7 +425,7 @@ function SUIPresets.apply(name)
         if _hsMatchesKey(k) then SUISettings:setNoFlush(k, deepCopy(v)) end
     end
     -- The saved instance lists may differ from the ones the registry loaded.
-    require("modules/moduleregistry").invalidate()
+    require("modules/sui_moduleregistry").invalidate()
     SUISettings:flush()
     logger.dbg("simpleui/presets: applied preset '", name, "'")
     return true
@@ -473,7 +473,7 @@ function SUIPresets.applyBuiltin(id)
         end
     end
 
-    local Registry = require("modules/moduleregistry")
+    local Registry = require("modules/sui_moduleregistry")
     Registry.invalidate()
     local flat_order = {}
     for _, page in ipairs(bp.layout.pages) do

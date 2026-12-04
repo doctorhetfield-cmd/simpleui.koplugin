@@ -16,7 +16,8 @@
 -- Public API
 -- ----------
 --   CoverFinder.findDotCover(dir_path) -> filepath | nil
---   CoverFinder.getDirSummary(menu, dir_path) -> { books = {path, ...}, dirs = {path, ...} }
+--   CoverFinder.getDirSummary(menu, dir_path, full) -> { books = {path, ...}, dirs = {path, ...},
+--       more_books, more_dirs } -- cached listings hold a prefix unless `full`; the flags mark a cut
 --   CoverFinder.entriesWithNoFilter(menu, dir_path) -> entries | nil
 --   CoverFinder.listCandidates(paths, lead) / .dirCandidates(menu, dir_path, max_depth, lead)
 --       -- iterators over the books a cover may be taken from, in cover order
@@ -63,6 +64,8 @@ local function newLru(max)
 end
 
 local _DIR_CACHE_MAX = 300
+-- Books and subfolders a cached listing keeps; a cover rarely needs more.
+local _LISTING_PREFIX = 16
 local _dot_covers = newLru(_DIR_CACHE_MAX) -- [dir] = { mtime=, file= }
 local _summaries  = newLru(64)             -- [dir] = { key=, books=, dirs= }
 local _misses     = newLru(_DIR_CACHE_MAX) -- [dir .. "\0" .. tag] = stamp
@@ -168,25 +171,29 @@ function CoverFinder.entriesWithNoFilter(menu, dir_path)
     return entries
 end
 
-local function buildSummary(menu, dir_path)
-    local books, dirs = {}, {}
+local function buildSummary(menu, dir_path, limit)
+    local books, dirs, summary = {}, {}, {}
+    limit = limit or math.huge
     for _, entry in ipairs(CoverFinder.entriesWithNoFilter(menu, dir_path)) do
         if entry.is_file or entry.file then
-            books[#books + 1] = entry.path
+            if #books < limit then books[#books + 1] = entry.path else summary.more_books = true end
         elseif not entry.is_go_up then
-            dirs[#dirs + 1] = entry.path
+            if #dirs < limit then dirs[#dirs + 1] = entry.path else summary.more_dirs = true end
         end
     end
-    return { books = books, dirs = dirs }
+    summary.books, summary.dirs = books, dirs
+    return summary
 end
 
 -- Book and subfolder paths of dir_path, in chooser order, books never hidden
 -- by the status filter (finished books left out by the library mode are not
--- listed). Cached per directory and validated by its mtime;
--- paths with no mtime (virtual folders) and access-time ordering, which
--- changes without touching the mtime, are listed afresh every call.
+-- listed). Cached per directory and validated by its mtime; the cache keeps
+-- the first _LISTING_PREFIX books and subfolders (more_books/more_dirs mark
+-- the cut) until a caller asks for the `full` listing, which then replaces it.
+-- Paths with no mtime (virtual folders) and access-time ordering, which
+-- changes without touching the mtime, are listed whole and afresh every call.
 -- The returned tables are shared — callers must not mutate them.
-function CoverFinder.getDirSummary(menu, dir_path)
+function CoverFinder.getDirSummary(menu, dir_path, full)
     local mtime = lfs.attributes(dir_path, "modification")
     if not mtime or G_reader_settings:readSetting("collate") == "access" then
         return buildSummary(menu, dir_path)
@@ -194,9 +201,12 @@ function CoverFinder.getDirSummary(menu, dir_path)
     local key    = mtime .. "\0" .. CoverFinder.listingSignature(menu)
         .. "\0" .. finishedKey()
     local cached = _summaries.get(dir_path)
-    if cached and cached.key == key then return cached end
+    if cached and cached.key == key
+            and not (full and (cached.more_books or cached.more_dirs)) then
+        return cached
+    end
 
-    local summary = buildSummary(menu, dir_path)
+    local summary = buildSummary(menu, dir_path, not full and _LISTING_PREFIX or nil)
     summary.key = key
     _summaries.set(dir_path, summary)
     return summary
@@ -250,13 +260,14 @@ end
 
 -- Candidates of a real directory: its own books first, then, down to
 -- `max_depth` levels, the books of its subfolders (depth-first). Listings are
--- read lazily, so a consumer that stops early never lists the rest.
+-- read lazily, so a consumer that stops early never lists the rest; a cached
+-- prefix is swapped for the full listing only once the iteration passes it.
 function CoverFinder.dirCandidates(menu, dir_path, max_depth, lead)
     local stack = {}
     local function enter(path, depth)
         stack[#stack + 1] = {
             summary = CoverFinder.getDirSummary(menu, path),
-            depth = depth, book = 0, dir = 0,
+            path = path, depth = depth, book = 0, dir = 0,
         }
     end
     enter(dir_path, 0)
@@ -265,6 +276,11 @@ function CoverFinder.dirCandidates(menu, dir_path, max_depth, lead)
         while #stack > 0 do
             local frame = stack[#stack]
             local summary = frame.summary
+            if frame.book >= #summary.books and (summary.more_books
+                    or (summary.more_dirs and frame.depth < max_depth and frame.dir >= #summary.dirs)) then
+                summary = CoverFinder.getDirSummary(menu, frame.path, true)
+                frame.summary = summary
+            end
             if frame.book < #summary.books then
                 frame.book = frame.book + 1
                 return summary.books[frame.book]
