@@ -604,7 +604,8 @@ local function warmthChannel()
 end
 
 -- Step controls of a slider row, by style. A builder takes the `show_parent`
--- of the menu and the `actions` of the three controls (minus, plus, top) and
+-- of the menu and the `actions` of the three controls (minus, plus, top, and
+-- minus_hold and plus_hold for a long press on minus and plus) and
 -- returns them with the `gap` kept between the bar and its neighbours, the
 -- `top_gap` before the top control, the `height` of the row and, when the
 -- style draws its own bar, the `bar` builder. A style without a top control
@@ -614,18 +615,19 @@ local CONTROLS = {
     [SLIDER_STYLE.CLASSIC] = function(show_parent, actions)
         local Button  = require("ui/widget/button")
         local small_w = Screen:scaleBySize(40)
-        local function button(text, width, callback)
+        local function button(text, width, callback, hold_callback)
             return Button:new{
-                text        = text,
-                width       = width,
-                show_parent = show_parent,
-                callback    = callback,
+                text          = text,
+                width         = width,
+                show_parent   = show_parent,
+                callback      = callback,
+                hold_callback = hold_callback,
             }
         end
-        local minus = button("−", small_w, actions.minus)
+        local minus = button("−", small_w, actions.minus, actions.minus_hold)
         return {
             minus   = minus,
-            plus    = button("＋", small_w, actions.plus),
+            plus    = button("＋", small_w, actions.plus, actions.plus_hold),
             top     = button(_("Max"), Screen:scaleBySize(50), actions.top),
             gap     = Screen:scaleBySize(4),
             top_gap = Screen:scaleBySize(4),
@@ -670,9 +672,11 @@ local function buildSlider(touch_menu, width, refs, channel)
     end
 
     local controls = CONTROLS[getSliderStyle()](show_parent, {
-        minus = function() apply(current - 1) end,
-        plus  = function() apply(current + 1) end,
-        top   = function() apply(channel.max) end,
+        minus      = function() apply(current - 1) end,
+        plus       = function() apply(current + 1) end,
+        top        = function() apply(channel.max) end,
+        minus_hold = function() apply(channel.min) end,
+        plus_hold  = function() apply(channel.max) end,
     })
 
     local font_size = sliderFontSize()
