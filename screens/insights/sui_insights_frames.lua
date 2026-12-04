@@ -38,6 +38,8 @@ local UI              = require("infra/sui_core")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
 local Screen          = Device.screen
+local _               = require("infra/sui_i18n").translate
+local N_              = require("infra/sui_i18n").ngettext
 
 local Frames = {}
 
@@ -275,6 +277,33 @@ function Frames.flow(o)
         end
     end
     return blocks
+end
+
+-- Frames.streakCategories — the "Day streak" and "Week streak" categories (current
+-- and best streak in one card of rows each), shared by the Reading Insights and
+-- Streak windows. fmt_date(ts) formats the dates of the best streak.
+-- ---------------------------------------------------------------------------
+function Frames.streakCategories(card_w, SZ, streaks, fmt_date)
+    local function bestDates(streak)
+        if streak.best > 1 and streak.best_start > 0 then
+            return fmt_date(streak.best_start) .. " \xe2\x80\x93 " .. fmt_date(streak.best_end)
+        end
+    end
+    local function category(title, streak, count)
+        local items = {
+            { icon = "streak", label = _("Current streak"), value = count(streak.current) },
+            { icon = "trophy", label = _("Best streak"), sub = bestDates(streak), value = count(streak.best) },
+        }
+        return { title = title, children = { Frames.rows{ w = card_w, SZ = SZ, items = items } } }
+    end
+    return {
+        category(_("Day streak"), streaks.days, function(n)
+            return string.format(N_("%d day", "%d days", n), n)
+        end),
+        category(_("Week streak"), streaks.weeks, function(n)
+            return string.format(N_("%d week", "%d weeks", n), n)
+        end),
+    }
 end
 
 return Frames

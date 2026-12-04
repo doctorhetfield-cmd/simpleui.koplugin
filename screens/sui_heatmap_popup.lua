@@ -20,7 +20,7 @@ local Config    = require("infra/sui_config")
 local UI        = require("infra/sui_core")
 local DateNames = require("infra/sui_datenames")
 local SUIStyle  = require("features/sui_style")
-local HD        = require("engines/sui_heatmap_data")
+local HD        = require("infra/stats/sui_stats_heatmap")
 local HW        = require("engines/sui_heatmap_widgets")
 
 -- Fixed block size for the full-screen view — independent of the
@@ -47,7 +47,7 @@ end
 
 --- Opens the heatmap popup. Reads fresh data on open and on every period
 --- change — no ties to any homescreen ctx, so it always opens its own
---- short-lived DB connection (see sui_heatmap_data.lua).
+--- short-lived DB connection (see sui_stats_heatmap.lua).
 --- opts: { on_back = function }
 function M.show(opts)
     opts = opts or {}

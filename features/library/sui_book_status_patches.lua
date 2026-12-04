@@ -97,21 +97,21 @@ end
 -- caller_callback.
 -- ---------------------------------------------------------------------------
 
-local function _getStatsProvider()
-    local ok, SP = pcall(require, "modules/sui_module_stats_provider")
-    return ok and SP or nil
+local function _getFinished()
+    local ok, Finished = pcall(require, "infra/stats/sui_stats_finished")
+    return ok and Finished or nil
 end
 
 -- Single reaction to a book's status or summary having changed, shared by
--- every flow below. The stats provider updates the finished-books ledger,
+-- every flow below. Finished.bookChanged updates the finished-books ledger,
 -- drops the cached sidecar data and flags the screens for a refresh;
 -- `doc_settings` is the settings object of a document open in the reader.
 -- A book that just became finished leaves the To Be Read list.
 local function _onStatusChanged(file, doc_settings)
-    local SP = _getStatsProvider()
-    if not SP then return end
+    local Finished = _getFinished()
+    if not Finished then return end
 
-    local ok, finished = pcall(SP.bookChanged, file,
+    local ok, finished = pcall(Finished.bookChanged, file,
         { doc_settings = doc_settings, status_changed = true })
     if not (ok and finished) then return end
 
@@ -353,16 +353,16 @@ end
 
 -- Records the finished books at `path` — a file, or every book file under a
 -- folder — in the ledger.
-local function _recordFinishedBooks(SP, path, is_file)
+local function _recordFinishedBooks(Finished, path, is_file)
     if is_file then
-        pcall(SP.syncBook, path)
+        pcall(Finished.syncBook, path)
         return
     end
     local util = require("util")
     local ok_dr, DocumentRegistry = pcall(require, "document/documentregistry")
     util.findFiles(path, function(fpath)
         if ok_dr and DocumentRegistry and DocumentRegistry:hasProvider(fpath) then
-            pcall(SP.syncBook, fpath)
+            pcall(Finished.syncBook, fpath)
         end
     end, true)
 end
@@ -390,23 +390,23 @@ function M.patchDeleteFile(FileManager, plugin)
             end
         end
 
-        local SP = _getStatsProvider()
-        if not SP then return orig_deleteFile(fm_self, file, is_file) end
+        local Finished = _getFinished()
+        if not Finished then return orig_deleteFile(fm_self, file, is_file) end
 
-        pcall(_recordFinishedBooks, SP, file, is_file)
+        pcall(_recordFinishedBooks, Finished, file, is_file)
         local deleted = orig_deleteFile(fm_self, file, is_file)
-        if deleted then pcall(SP.markBooksGone, { file }) end
+        if deleted then pcall(Finished.markBooksGone, { file }) end
         return deleted
     end
 
     FileManager.deleteSelectedFiles = function(fm_self)
-        local SP = _getStatsProvider()
-        if not SP then return orig_deleteSelectedFiles(fm_self) end
+        local Finished = _getFinished()
+        if not Finished then return orig_deleteSelectedFiles(fm_self) end
 
         local selected = {}
         for file in pairs(fm_self.selected_files) do
             selected[#selected + 1] = file
-            pcall(_recordFinishedBooks, SP, file, true)
+            pcall(_recordFinishedBooks, Finished, file, true)
         end
         orig_deleteSelectedFiles(fm_self)
 
@@ -415,7 +415,7 @@ function M.patchDeleteFile(FileManager, plugin)
         for _, file in ipairs(selected) do
             if not lfs2.attributes(file, "mode") then removed[#removed + 1] = file end
         end
-        if #removed > 0 then pcall(SP.markBooksGone, removed) end
+        if #removed > 0 then pcall(Finished.markBooksGone, removed) end
     end
     HookState.track(state, {
         { FileManager, "deleteFile", orig_deleteFile },

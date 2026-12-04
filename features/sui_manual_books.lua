@@ -26,8 +26,8 @@ local MAX_COUNT = 999
 
 local ManualBooks = {}
 
-local function _provider()
-    return require("modules/sui_module_stats_provider")
+local function _finished()
+    return require("infra/stats/sui_stats_finished")
 end
 
 local function _dialogs()
@@ -44,7 +44,7 @@ local function _readForm(fields)
     local title    = _blankToNil(fields[1])
     local started  = _blankToNil(fields[3])
     local finished = _blankToNil(fields[4])
-    local parse    = _provider().parseStamp
+    local parse    = _finished().parseStamp
 
     if not title then
         return nil, _("Please enter a title.")
@@ -91,7 +91,7 @@ function ManualBooks.showBookDialog(book, on_done)
                         cancel_text = _("Cancel"),
                         ok_callback = function()
                             dialog:close()
-                            finish(function() _provider().removeManualBook(book.key) end)
+                            finish(function() _finished().removeManualBook(book.key) end)
                         end,
                     }
                 end,
@@ -117,23 +117,23 @@ function ManualBooks.showBookDialog(book, on_done)
         end,
         on_submit = function(texts)
             local values = _readForm(texts)
-            finish(function() _provider().saveManualBook(book and book.key, values) end)
+            finish(function() _finished().saveManualBook(book and book.key, values) end)
         end,
     }
 end
 
 function ManualBooks.showCountDialog(year, on_done)
-    local SP = _provider()
+    local Finished = _finished()
     _dialogs().spin{
         title     = string.format(_("Manual Yearly Count — %d"), year),
         info      = string.format(_("Extra books read in %d, on top of the automatic count:"), year),
-        value     = SP.getManualCount(year),
+        value     = Finished.getManualCount(year),
         min       = 0,
         max       = MAX_COUNT,
         hold_step = 10,
         ok_text   = _("Save"),
         on_apply  = function(value)
-            SP.setManualCount(year, math.floor(value))
+            Finished.setManualCount(year, math.floor(value))
             if on_done then on_done() end
         end,
     }

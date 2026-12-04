@@ -59,7 +59,7 @@ DateNames.weekdayFull = lazyList(function()
     }
 end)
 
--- Same order as HD.PART_HOURS in engines/sui_heatmap_data.
+-- Same order as HD.PART_HOURS in infra/stats/sui_stats_heatmap.
 DateNames.dayParts = lazyList(function()
     return { _("Morning"), _("Afternoon"), _("Evening"), _("Night") }
 end)

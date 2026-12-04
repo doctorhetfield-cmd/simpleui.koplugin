@@ -1,4 +1,4 @@
--- sui_streak.lua — Simple UI
+-- sui_stats_streak.lua — Simple UI
 -- Everything about the reading "streak" that isn't a DB query lives here:
 -- the shared consecutive-day walk and the Streak "Freeze" mechanic's
 -- persisted state + accessors.
@@ -6,13 +6,13 @@
 -- ============================================================================
 -- Part 1 — current-streak calculation
 -- ============================================================================
--- Single shared implementation of the "consecutive-day walk" used to derive
--- the CURRENT reading streak length.
+-- Single shared implementation of the "consecutive-day walks" used to derive
+-- the CURRENT and LONGEST reading streak lengths.
 --
--- sui_module_stats_provider.lua's fetchStreak() and sui_stats_windows.lua's
--- _riGetStreaks() each fetch a plain list of distinct active dates and hand
--- it to M.computeCurrentDayStreak(), the only place that knows how a
--- "frozen" day (the Freeze mechanic below) merges into the count.
+-- sui_stats_provider.lua and sui_insights_data.lua's _riGetStreaks()
+-- each fetch a plain list of distinct active dates and hand it to
+-- M.computeCurrentDayStreak() and M.computeLongestDayStreak(), the only places
+-- that know how a "frozen" day (the Freeze mechanic below) merges into the count.
 --
 -- M.computeCurrentDayStreak() itself has NO dependency on the Freeze state
 -- below or any DB access — it is a pure function over whatever date lists
@@ -33,10 +33,6 @@ local function _parseYMD(s)
 end
 
 --- date_str ("YYYY-MM-DD") of the calendar day immediately before date_str.
---- Deliberately mirrors the existing codebase convention (no `hour` field
---- set on the os.time table) used by sui_stats_windows.lua's isConsecDay,
---- for identical behaviour at DST boundaries rather than introducing a
---- second, subtly different convention.
 local function _prevDay(date_str)
     local y, mo, d = _parseYMD(date_str)
     if not y then return nil end
@@ -95,12 +91,13 @@ function M.computeCurrentDayStreak(active_dates, opts)
 end
 
 -- ---------------------------------------------------------------------------
--- M.computeLongestDayStreak(active_dates, opts) → integer
+-- M.computeLongestDayStreak(active_dates, opts) → integer, first, last
 --
 -- Longest run of consecutive active days anywhere in the history (0 when
--- there are none). Same inputs as computeCurrentDayStreak, so a frozen day
--- counts for continuity here exactly as it does there and the longest run is
--- never shorter than the current one.
+-- there are none), with the "YYYY-MM-DD" of its first and last day (nil when
+-- there are none; the earliest run on a tie). Same inputs as
+-- computeCurrentDayStreak, so a frozen day counts for continuity here exactly
+-- as it does there and the longest run is never shorter than the current one.
 -- ---------------------------------------------------------------------------
 function M.computeLongestDayStreak(active_dates, opts)
     opts = opts or {}
@@ -113,13 +110,17 @@ function M.computeLongestDayStreak(active_dates, opts)
     for _, d in ipairs(opts.frozen_dates or {}) do add(d) end
     table.sort(days)
 
-    local longest, run, prev = 0, 0, nil
+    local longest, run, prev, run_first, first, last = 0, 0, nil, nil, nil, nil
     for _, d in ipairs(days) do
-        run = (prev and _prevDay(d) == prev) and run + 1 or 1
-        if run > longest then longest = run end
+        if prev and _prevDay(d) == prev then
+            run = run + 1
+        else
+            run, run_first = 1, d
+        end
+        if run > longest then longest, first, last = run, run_first, d end
         prev = d
     end
-    return longest
+    return longest, first, last
 end
 
 -- ============================================================================
@@ -170,7 +171,7 @@ M.FREEZE_DAY_INTERVAL        = FREEZE_DAY_INTERVAL
 -- current freeze state. Called by every mutator that changes which days
 -- count toward the streak.
 local function _invalidateStreakCache()
-    local SP = package.loaded["modules/sui_module_stats_provider"]
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
     if SP and SP.invalidateStreak then SP.invalidateStreak() end
 end
 
@@ -308,7 +309,7 @@ end
 
 --- Phase 1's time-based earning hook, in terms of a value the stats pipeline
 --- already computes: `total_secs` (all-time cumulative reading seconds, see
---- sui_module_stats_provider.lua's SP.get()). Call this every time SP.get()
+--- sui_stats_provider.lua's SP.get()). Call this every time SP.get()
 --- freshly recomputes total_secs from the DB, passing that value straight
 --- through — this function derives the *delta* since the last call itself
 --- (via a persisted baseline) and feeds only the delta to
@@ -360,7 +361,7 @@ end
 --- existed ("no retroactivity" — freezes_available itself is unaffected and
 --- simply starts at 0 via getFreezesAvailable's default).
 ---
---- Uses SP.getStale() (cached/disk snapshot, see sui_module_stats_provider.lua)
+--- Uses SP.getStale() (cached/disk snapshot, see sui_stats_provider.lua)
 --- rather than opening a DB connection here — this module has no business
 --- doing its own stats DB access, and a slightly-stale seed is harmless
 --- since it only affects the one-time initial watermark.
@@ -369,7 +370,7 @@ function M.getFreezeDaysWatermark()
     if v ~= nil then return v end
 
     local seed = 0
-    local ok, SP = pcall(require, "modules/sui_module_stats_provider")
+    local ok, SP = pcall(require, "infra/stats/sui_stats_provider")
     if ok and SP and SP.getStale then
         local ok2, stale = pcall(SP.getStale)
         if ok2 and stale and stale.streak then

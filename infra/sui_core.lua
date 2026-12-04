@@ -231,7 +231,7 @@ function M.getLandscapeFactor()
 end
 
 --- Shared landscape-aware size multiplier for SUIWindow content built outside
---- sui_window.lua itself (e.g. sui_stats_windows.lua). Mirrors the SZ() helper
+--- sui_window.lua itself (e.g. the statistics windows). Mirrors the SZ() helper
 --- in sui_window.lua, but reads the factor live from getLandscapeFactor()
 --- instead of a value frozen at window-construction time — simpler for
 --- consumers that don't track a per-window scale, and equivalent in practice

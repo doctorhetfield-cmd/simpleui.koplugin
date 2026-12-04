@@ -74,8 +74,8 @@ function M.build(touch_menu, refs, width)
     if not M.isEnabled() then return nil end
 
     local Critter = require("modules/critter/sui_module_critter")
-    local stats = (package.loaded["modules/sui_module_stats_provider"]
-        or require("modules/sui_module_stats_provider")).getToday()
+    local stats = (package.loaded["infra/stats/sui_stats_provider"]
+        or require("infra/stats/sui_stats_provider")).getToday()
     local cell
     local row = Critter.build(width, {
         pfx         = PFX,

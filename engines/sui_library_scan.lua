@@ -32,7 +32,7 @@ local LibraryScan = {}
 
 --- Resolves the current library home directory: the user-configured
 --- "home_dir" setting, falling back to the device default when unset or
---- empty. Single source of truth — sui_module_stats_provider.lua,
+--- empty. Single source of truth — sui_stats_provider.lua,
 --- sui_module_library.lua and sui_book_sources.lua all need this.
 function LibraryScan.resolveHomeDir()
     local home = G_reader_settings:readSetting("home_dir")

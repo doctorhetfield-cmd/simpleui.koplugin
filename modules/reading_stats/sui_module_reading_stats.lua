@@ -39,7 +39,7 @@ local Backdrop    = require("infra/sui_backdrop")
 local SUIWallpaper = require("features/sui_wallpaper")
 local SUIStyle    = require("features/sui_style")
 local Charts      = require("engines/sui_stats_charts")
-local HD          = require("engines/sui_heatmap_data")
+local HD          = require("infra/stats/sui_stats_heatmap")
 local SpanGrid    = require("infra/sui_span_grid")
 local DateNames   = require("infra/sui_datenames")
 local Catalog     = require("modules/reading_stats/sui_catalog")
@@ -592,13 +592,13 @@ local function ensureData(ctx, ids, mode)
     local SP
     for _, set in ipairs(DATA_SETS) do
         if not ctx[set.field] and set.uses(ids, mode) then
-            SP = SP or require("modules/sui_module_stats_provider")
+            SP = SP or require("infra/stats/sui_stats_provider")
             ctx[set.field] = set.fetch(SP, ctx)
             if ctx[set.field] then ctx[set.flag] = true end
         end
     end
     if not ctx._needs_books and anyIn(ids, BOOK_STAT_IDS) then
-        SP = SP or require("modules/sui_module_stats_provider")
+        SP = SP or require("infra/stats/sui_stats_provider")
         ctx.stats        = SP.get(ctx.db_conn, ctx.year_str, true)
         ctx._needs_books = true
     end

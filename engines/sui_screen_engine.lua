@@ -93,7 +93,7 @@ local function _getBookShared()
 end
 local function _getStatsProvider()
     if not _SP then
-        local ok, m = pcall(require, "modules/sui_module_stats_provider")
+        local ok, m = pcall(require, "infra/stats/sui_stats_provider")
         if ok then _SP = m end
     end
     return _SP
@@ -3870,7 +3870,7 @@ function ScreenWidget:onResume()
     -- same optimisation applied in onCloseDocument. The cache is kept as is
     -- when the statistics database did not change since it was built.
     -- stats_only=true keeps _cached_books_state intact (no sidecar I/O needed).
-    local SP = package.loaded["modules/sui_module_stats_provider"]
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
     if SP and SP.invalidateTimeSeriesIfDbChanged then
         SP.invalidateTimeSeriesIfDbChanged()
     elseif SP and SP.invalidate then

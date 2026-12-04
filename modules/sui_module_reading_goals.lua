@@ -183,7 +183,7 @@ local function _saveElemOrder(pfx, order)
 end
 
 -- Stats cache and per-module fetch logic have been moved to
--- modules/sui_module_stats_provider.lua (SP). The provider runs one
+-- infra/stats/sui_stats_provider.lua (SP). The provider runs one
 -- consolidated DB query covering today, 7-day avg, year total, and all-time
 -- total, plus a single sidecar scan for books_year + books_total together.
 -- build() reads ctx.stats.* — no DB or cache logic here.
@@ -854,7 +854,7 @@ end
 
 -- Delegate cache invalidation to StatsProvider (shared with reading_stats).
 function M.invalidateCache()
-    local SP = package.loaded["modules/sui_module_stats_provider"]
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
     if SP then SP.invalidate() end
     _invalidateLblCache()
 end
@@ -862,7 +862,7 @@ end
 -- Called on plugin reset (hot update). Clears label width cache too since
 -- font metrics may change after a restart.
 function M.reset()
-    local SP = package.loaded["modules/sui_module_stats_provider"]
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
     if SP then SP.invalidate() end
     _invalidateLblCache()
 end
@@ -1349,7 +1349,7 @@ function M.getMenuItems(ctx_menu)
             separator      = true,
             keep_menu_open = true,
             callback       = function()
-                local SP = package.loaded["modules/sui_module_stats_provider"]
+                local SP = package.loaded["infra/stats/sui_stats_provider"]
                 if SP and SP.rescanBooks then SP.rescanBooks() end
                 local SH = package.loaded["modules/sui_module_books_shared"]
                 if SH and SH.invalidateSidecarCache then SH.invalidateSidecarCache() end

@@ -67,7 +67,7 @@ local InputContainer    = require("ui/widget/container/inputcontainer")
 local GestureRange      = require("ui/gesturerange")
 local Event             = require("ui/event")
 
-local BookStats   = require("infra/sui_book_stats")
+local BookStats   = require("infra/stats/sui_stats_book")
 local SUISettings = require("infra/sui_store")
 local Backdrop    = require("infra/sui_backdrop")
 local SUIStyle    = require("features/sui_style")

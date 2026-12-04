@@ -228,14 +228,25 @@ local function copyState(state)
     return copy
 end
 
--- Adds the reading of `e` to the entry `into` of the same day.
-local function mergeEntry(into, e)
+-- Distinct pages with reading time of the rows from `lo` to `hi` (inclusive).
+local function countRangePages(conn, lo, hi)
+    local n = 0
+    query(conn, string.format([[
+        SELECT COUNT(DISTINCT CASE WHEN duration > 0 THEN page || '@' || id_book END)
+        FROM page_stat_data WHERE start_time >= %d AND start_time <= %d
+    ]], lo, hi), function(row) n = tonumber(row[1]) or 0 end)
+    return n
+end
+
+-- Adds the reading of `e` to the entry `into` of the same day. Both parts are
+-- adjacent in time, so the distinct pages are counted again over their span.
+local function mergeEntry(conn, into, e)
     into.secs = into.secs + e.secs
     into.n = into.n + e.n
     into.turns = into.turns + e.turns
-    into.pages = into.pages + e.pages
     into.first = math.min(into.first, e.first)
     into.last = math.max(into.last, e.last)
+    into.pages = countRangePages(conn, into.first, into.last)
     if e.first_active and (not into.first_active or e.first_active < into.first_active) then
         into.first_active = e.first_active
     end
@@ -311,7 +322,7 @@ local function sync(conn, today_start)
         local prev = state.by_day[e.day]
         if prev then
             local merged = copyEntry(prev)
-            mergeEntry(merged, e)
+            mergeEntry(conn, merged, e)
             for i = #state.days, 1, -1 do
                 if state.days[i] == prev then state.days[i] = merged; break end
             end
@@ -372,7 +383,7 @@ local function snapshotOf(c)
             -- The offset moved since the last completed day was recorded:
             -- combine both parts of the day without touching the state.
             local merged = copyEntry(prev)
-            mergeEntry(merged, e)
+            mergeEntry(c, merged, e)
             live[i], list[#list] = merged, merged
         else
             list[#list + 1] = e
@@ -446,14 +457,15 @@ function Snapshot:yearTotals(year)
     return days, secs
 end
 
---- { [1..12] = { days, secs } } for the months of `year`.
+--- { [1..12] = { days, secs, pages } } for the months of `year`; pages are
+--- the distinct pages of each day, summed.
 function Snapshot:monthTotals(year)
     local months = {}
-    for m = 1, 12 do months[m] = { days = 0, secs = 0 } end
+    for m = 1, 12 do months[m] = { days = 0, secs = 0, pages = 0 } end
     for _, e in ipairs(self.list) do
         if tonumber(e.day:sub(1, 4)) == year then
             local month = months[tonumber(e.day:sub(6, 7))]
-            month.days, month.secs = month.days + 1, month.secs + e.secs
+            month.days, month.secs, month.pages = month.days + 1, month.secs + e.secs, month.pages + e.pages
         end
     end
     return months

@@ -239,7 +239,8 @@ simpleui.koplugin/
 │   ├── sui_i18n.lua          — translation loader
 │   ├── sui_patches.lua       — installs and tears down the KOReader patches in order
 │   ├── sui_updater.lua       — OTA update checker and installer
-│   ├── …                     — caches, layout grids, fonts, stats ledger, migrations
+│   ├── …                     — caches, layout grids, fonts, migrations
+│   ├── stats/                — statistics sources (daily ledger, provider, finished books, per-book stats, heatmap, streaks)
 │   └── patches/              — core navigation patches (file manager, menus, reader return, window steps)
 ├── engines/                  — reusable widgets and renderers, no business logic
 ├── features/                 — features and their menus (style, presets, backup, quick actions, wallpaper, …)
@@ -251,12 +252,12 @@ simpleui.koplugin/
 │   ├── moduleregistry.lua    — public path shim for third-party plugins
 │   ├── sui_module_*.lua      — one file per module (clock, quote, currently reading, recent, …)
 │   ├── sui_module_books_shared.lua — shared helpers for book modules
-│   ├── sui_module_stats_provider.lua — reading stats data provider
 │   ├── sui_quotes.lua        — built-in quote database
 │   ├── critter/              — Tiny Critter module
 │   └── reading_stats/        — Reading Stats module
 ├── screens/                  — screens and windows (home screen, bars, quick settings, settings menu, stats)
-│   └── insights/             — sections of the Reading Insights window
+│   ├── insights/             — Reading Insights and Streak windows, their data and frames
+│   └── stats/                — finished books and book statistics windows
 ├── icons/                    — built-in SVG icons
 ├── fonts/                    — bundled fonts and their licences
 ├── locale/

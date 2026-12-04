@@ -189,7 +189,7 @@ end
 
 -- ---------------------------------------------------------------------------
 -- getFileList — home_dir resolution via LibraryScan.resolveHomeDir(),
--- shared with sui_module_new_books.lua and sui_module_stats_provider.lua.
+-- shared with sui_module_new_books.lua and sui_stats_provider.lua.
 -- ---------------------------------------------------------------------------
 local function getFileList(ctx)
     local pfx  = (ctx and ctx.pfx) or ""

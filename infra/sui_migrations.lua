@@ -780,8 +780,9 @@ function M.run()
     -- -------------------------------------------------------------------
 
     -- Plugin files migration v15:
-    -- Removes the plugin files renamed with the sui_ prefix. An update unzips
-    -- over the old install, so the files under their old names stay on disk.
+    -- Removes the plugin files renamed with the sui_ prefix, and the statistics
+    -- windows file split into screens/stats and screens/insights. An update
+    -- unzips over the old install, so the old files stay on disk.
     -- modules/moduleregistry.lua is not listed: it is the public shim.
     if not SUISettings:isTrue("simpleui_settings_migrated_v15") then
         pcall(function()
@@ -811,10 +812,14 @@ function M.run()
             "module_new_books", "module_quick_actions", "module_quote",
             "module_reading_goals", "module_recent", "module_spacer",
             "module_stats_provider", "module_tab_grid", "module_tbr", "quotes",
+            "sui_module_stats_provider",
         } },
         { "modules/reading_stats", {
             "catalog", "module_reading_stats", "width_sheet",
         } },
+        { "screens", { "sui_stats_windows" } },
+        { "engines", { "sui_heatmap_data" } },
+        { "infra", { "sui_stats_ledger", "sui_book_stats", "sui_streak" } },
             }
             for _, group in ipairs(OLD_FILES) do
                 for _, name in ipairs(group[2]) do

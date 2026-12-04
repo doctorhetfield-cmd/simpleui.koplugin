@@ -1032,10 +1032,10 @@ function SimpleUIPlugin:onReaderReady()
     end
 
     -- Warm the stats ledger and the longest-streak memo while the book is read.
-    if package.loaded["modules/sui_module_stats_provider"] and not self._simpleui_suspended then
+    if package.loaded["infra/stats/sui_stats_provider"] and not self._simpleui_suspended then
         if self._stats_prewarm then UIManager:unschedule(self._stats_prewarm) end
         self._stats_prewarm = function()
-            local SP = package.loaded["modules/sui_module_stats_provider"]
+            local SP = package.loaded["infra/stats/sui_stats_provider"]
             if SP then SP.prewarm() end
         end
         UIManager:scheduleIn(3, self._stats_prewarm)
@@ -1287,12 +1287,12 @@ function SimpleUIPlugin:onCloseDocument()
     -- UIManager:close() → onCloseWidget, which runs after this handler — and
     -- are recounted only when that sync changed the ledger.
     if any_stats_active then
-        local SP = package.loaded["modules/sui_module_stats_provider"]
+        local SP = package.loaded["infra/stats/sui_stats_provider"]
         -- Fall back to pcall require: the module may not be in package.loaded yet
         -- if no screen was opened this session (e.g. the user went straight
         -- from boot to the reader without visiting any SimpleUI screen).
         if not SP then
-            local ok_sp, m = pcall(require, "modules/sui_module_stats_provider")
+            local ok_sp, m = pcall(require, "infra/stats/sui_stats_provider")
             if ok_sp then SP = m end
         end
         if SP then
@@ -1404,7 +1404,7 @@ function SimpleUIPlugin:onCloseDocument()
         -- on the next deferred _refresh() tick. Also reset the session index
         -- so the carousel returns to fps[1] once fresh data lands.
         --
-        -- Deliberately mirrors SP.invalidate() in sui_module_stats_provider.lua:
+        -- Deliberately mirrors SP.invalidate() in sui_stats_provider.lua:
         -- that function clears only _cache_day (the "needs recompute" flag)
         -- and explicitly does NOT touch _cache, so SP.getStale() keeps
         -- returning the previous day's numbers for one frame after a

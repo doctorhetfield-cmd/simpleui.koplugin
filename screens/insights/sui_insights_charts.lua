@@ -15,7 +15,7 @@
 --   -- sections.week / .month / .activity / .hours / .weekdays / .dayparts:
 --   -- { title =, icon =, content = } or nil; `inner_w` is the width of a card's content
 --   local card = InsightsCharts.yearActivity{ inner_w = w, avail_h = h, SZ = ctx.SZ,
---       activity = SP.getYearActivity(conn, 2025) }  -- always a card
+--       activity = SP.getYearActivity(snap, 2025) }  -- always a card
 
 local CenterContainer = require("ui/widget/container/centercontainer")
 local AAPaint         = require("infra/sui_aa_paint")
@@ -24,7 +24,7 @@ local DateNames       = require("infra/sui_datenames")
 local Device          = require("device")
 local Font            = require("ui/font")
 local Geom            = require("ui/geometry")
-local HD              = require("engines/sui_heatmap_data")
+local HD              = require("infra/stats/sui_stats_heatmap")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local SUIStyle        = require("features/sui_style")

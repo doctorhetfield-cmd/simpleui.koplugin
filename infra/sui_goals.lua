@@ -82,7 +82,7 @@ end
 
 -- Drops the cached statistics and repaints the Home Screen.
 local function _notifyChanged()
-    local SP = package.loaded["modules/sui_module_stats_provider"]
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
     if SP then SP.invalidate() end
     local SE = package.loaded["engines/sui_screen_engine"]
     if SE then SE.refresh(false) end

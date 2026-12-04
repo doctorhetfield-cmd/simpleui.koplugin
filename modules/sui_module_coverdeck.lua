@@ -30,7 +30,7 @@ local Config       = require("infra/sui_config")
 local UI           = require("infra/sui_core")
 local SUISettings  = require("infra/sui_store")
 local SUIStyle     = require("features/sui_style")
-local BookStats    = require("infra/sui_book_stats")
+local BookStats    = require("infra/stats/sui_stats_book")
 local Text         = require("infra/sui_text")
 local LRU          = require("infra/sui_lru")
 local Memory       = require("infra/sui_memory")
@@ -1729,7 +1729,7 @@ function M.getMenuItems(ctx_menu)
                 separator      = true,
                 keep_menu_open = true,
                 callback       = function()
-                    local SP = package.loaded["modules/sui_module_stats_provider"]
+                    local SP = package.loaded["infra/stats/sui_stats_provider"]
                     if SP and SP.rescanBooks then SP.rescanBooks() end
                     local SH = package.loaded["modules/sui_module_books_shared"]
                     if SH and SH.invalidateSidecarCache then SH.invalidateSidecarCache() end

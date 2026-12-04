@@ -19,7 +19,7 @@ local Config       = require("infra/sui_config")
 local Goals        = require("infra/sui_goals")
 local Launcher     = require("screens/sui_stats_launcher")
 local ManualBooks  = require("features/sui_manual_books")
-local StreakFreeze = require("infra/sui_streak")
+local StreakFreeze = require("infra/stats/sui_stats_streak")
 local SUISettings  = require("infra/sui_store")
 local UI           = require("infra/sui_core")
 local _            = require("infra/sui_i18n").translate
@@ -38,7 +38,7 @@ end
 
 --- Rescans the finished books and drops every cache derived from them.
 function StatsMenu.updateNow(refresh)
-    local SP = package.loaded["modules/sui_module_stats_provider"]
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
     if SP and SP.rescanBooks then SP.rescanBooks() end
 
     local SH = package.loaded["modules/sui_module_books_shared"]
@@ -102,7 +102,7 @@ local function _preserveDeletedItem(refresh)
         _("When a finished book is deleted from the device (file or folder), keep it counted in the Books Read statistics on the Home Screen.\n\nBooks changed back to Reading or Abandoned are automatically removed from this list."),
         "simpleui_preserve_deleted_books_in_stats",
         function()
-            local SP = package.loaded["modules/sui_module_stats_provider"]
+            local SP = package.loaded["infra/stats/sui_stats_provider"]
             if SP and SP.invalidateBooks then pcall(SP.invalidateBooks) end
             if refresh then refresh() end
         end)
@@ -117,7 +117,7 @@ local function _manualInAllTimeItem(refresh)
         keep_menu_open = true,
         callback       = function()
             FinishedBooks.setManualInAllTime(not FinishedBooks.manualInAllTime())
-            local SP = package.loaded["modules/sui_module_stats_provider"]
+            local SP = package.loaded["infra/stats/sui_stats_provider"]
             if SP and SP.invalidateBooks then pcall(SP.invalidateBooks) end
             if refresh then refresh() end
         end,

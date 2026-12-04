@@ -721,7 +721,7 @@ end
 -- Use Config.cover_extraction_pending (the single source of truth) instead.
 
 -- ---------------------------------------------------------------------------
--- Stale-data cache — mirrors sui_module_stats_provider.lua's _cache/getStale()
+-- Stale-data cache — mirrors sui_stats_provider.lua's _cache/getStale()
 -- pattern. Holds the last successful SH.prefetchBooks() result so callers
 -- on the hot reader-return path (onCloseDocument, ScreenWidget:onShow)
 -- can render currently/coverdeck/recent with last-known-good data via
@@ -985,7 +985,7 @@ end
 -- SH.getStaleBooks() — instant, zero-cost return of the last successful
 -- SH.prefetchBooks() result. See the _last_books_state comment above the
 -- cache declaration for the full rationale; this mirrors
--- sui_module_stats_provider.lua's SP.getStale() exactly, with one addition:
+-- sui_stats_provider.lua's SP.getStale() exactly, with one addition:
 -- a single lazy disk read on cold start (see _loadStaleBooksFromDisk above)
 -- so a freshly launched KOReader process can also benefit from the previous
 -- run's last-known books, not just reader-returns within the same run.
