@@ -386,9 +386,6 @@ end
 -- 4. Action Resolution & System State
 -- ===========================================================================
 
-M.wifi_optimistic    = nil
-M.wifi_broadcast_self = nil
-
 function M.getWifiHideWhenOff()
     return SUISettings:isTrue("simpleui_topbar_wifi_hide_when_off")
 end
@@ -462,15 +459,6 @@ local function getNetworkMgr()
 end
 M.getNetworkMgr = getNetworkMgr
 
-local _has_wifi_toggle = nil
-local function deviceHasWifi()
-    if _has_wifi_toggle == nil then
-        local ok, v = pcall(function() return getDevice():hasWifiToggle() end)
-        _has_wifi_toggle = ok and v == true
-    end
-    return _has_wifi_toggle
-end
-
 -- True when this device maps a key to the KOReader "Home" key name.
 -- Used to show the "Home Button Opens Home Screen" option and to wire
 -- ReaderUI/FileManager onHome handlers. KOReader has no Device:hasHomeKey();
@@ -499,14 +487,7 @@ end
 -- which dims the (single) Wi-Fi icon rather than swapping to a distinct
 -- "off" asset.
 function M.wifiOn()
-    if M.wifi_optimistic ~= nil then
-        return M.wifi_optimistic == true
-    end
-    if not deviceHasWifi() then return false end
-    local NetworkMgr = getNetworkMgr()
-    if not NetworkMgr then return false end
-    local ok_state, wifi_on = pcall(function() return NetworkMgr:isWifiOn() end)
-    return ok_state and wifi_on == true
+    return require("infra/sui_wifi").isOn()
 end
 
 function M.getActionById(id)
@@ -3376,9 +3357,11 @@ function M.applyFirstRunLibraryDefaults()
 end
 
 function M.reset()
-    _tabs_cache, _navbar_mode_cache, M.wifi_optimistic = nil, nil, nil
+    _tabs_cache, _navbar_mode_cache = nil, nil
+    local Wifi = package.loaded["infra/sui_wifi"]
+    if Wifi then Wifi.reset() end
     M.cover_extraction_pending, M._cover_extract_queue, M._cover_extract_pending, M._cover_extract_specs = false, {}, {}, {}
-    _Device, _NetworkMgr, _has_wifi_toggle, _has_home_key, _topbar_item_labels, _SQ3, _lfs_mod, _BookInfoManager, _topbar_cfg_menu_cache, _ReadCollection = nil, nil, nil, nil, nil, nil, nil, nil, nil
+    _Device, _NetworkMgr, _has_home_key, _topbar_item_labels, _SQ3, _lfs_mod, _BookInfoManager, _topbar_cfg_menu_cache, _ReadCollection = nil, nil, nil, nil, nil, nil, nil, nil, nil
     _QA_lazy().clearQAKeyCache()
     M.clearCoverCache()
 end

@@ -532,12 +532,27 @@ local function progressBar(channel, width, height, value, ctx)
     }
 end
 
+-- Button progress bar kept out of the key focus: without a focus layout of
+-- its own it leaves the focus moves to the menu, which steps over it.
+local FocuslessButtonProgress
+local function focuslessButtonProgress()
+    if not FocuslessButtonProgress then
+        local ButtonProgressWidget = require("ui/widget/buttonprogresswidget")
+        FocuslessButtonProgress = ButtonProgressWidget:extend{}
+        function FocuslessButtonProgress:update()
+            ButtonProgressWidget.update(self)
+            self.layout = nil
+        end
+        function FocuslessButtonProgress:refocusWidget() end
+    end
+    return FocuslessButtonProgress
+end
+
 -- Row of step buttons; it handles its own taps.
 local function stepBar(channel, width, height, value, ctx)
-    local ButtonProgressWidget = require("ui/widget/buttonprogresswidget")
     local count, stride = barSegments(channel)
     local position = math.floor(value / stride)
-    local widget = ButtonProgressWidget:new{
+    local widget = focuslessButtonProgress():new{
         width            = width,
         height           = height,
         font_size        = SUIStyle.FS_SUBTITLE,

@@ -78,6 +78,7 @@ local Backdrop    = require("infra/sui_backdrop")
 local UI          = require("infra/sui_core")
 local SUIStyle    = require("features/sui_style")
 local Text        = require("infra/sui_text")
+local Wifi        = require("infra/sui_wifi")
 
 -- Landscape-aware scaling for the raw pixel/font sizes below that build
 -- SUIWindow modal content directly in this file (icon picker previews, the
@@ -275,81 +276,6 @@ end
 -- ---------------------------------------------------------------------------
 -- Action implementations — self-contained, no bottombar dependency
 -- ---------------------------------------------------------------------------
-
--- doWifiToggle: toggle Wi-Fi and immediately refresh all indicators with the
--- optimistic state before broadcastEvent clears it.
-local function _doWifiToggle(plugin)
-    local ok_hw, has_wifi = pcall(function() return Device:hasWifiToggle() end)
-    if not (ok_hw and has_wifi) then
-        UI.Notify.toast(_("WiFi not available on this device."), 2)
-        return
-    end
-    local ok_nm, NetworkMgr = pcall(require, "ui/network/manager")
-    if not ok_nm or not NetworkMgr then
-        UI.Notify.toast(_("Network manager unavailable."), 2)
-        return
-    end
-    local ok_state, wifi_on = pcall(function() return NetworkMgr:isWifiOn() end)
-    if not ok_state then wifi_on = false end
-    if wifi_on then
-        Config.wifi_optimistic = false
-        pcall(function() NetworkMgr:turnOffWifi() end)
-        UI.Notify.toast(_("Wi-Fi off"), 1)
-    else
-        Config.wifi_optimistic = true
-        local ok_on, err = pcall(function() NetworkMgr:turnOnWifi() end)
-        if not ok_on then
-            logger.warn("simpleui: Wi-Fi turn-on error:", tostring(err))
-            Config.wifi_optimistic = nil
-        end
-    end
-    -- Refresh all indicators with the optimistic state BEFORE broadcastEvent,
-    -- which triggers onNetworkConnected/Disconnected and clears wifi_optimistic.
-    if plugin then
-        -- 1. Bottom bar tabs.
-        plugin:_rebuildAllNavbars()
-        -- 2. Topbar wifi icon — synchronous so it fires before wifi_optimistic is nil.
-        local ok_tb, Topbar = pcall(require, "screens/sui_topbar")
-        if ok_tb and Topbar then
-            local cfg = Config.getTopbarConfig()
-            if (cfg.side["wifi"] or "hidden") ~= "hidden" then
-                pcall(function() Topbar.refresh(plugin) end)
-            end
-        end
-        -- 3. Quick-action icons — baked into ImageWidgets, need a full
-        -- rebuild. Whichever screen is actually open (built-in Homescreen or
-        -- a Custom Screen) can host these, so reach whatever's live rather
-        -- than assuming the Homescreen.
-        local ScreenEngine = package.loaded["engines/sui_screen_engine"]
-        if ScreenEngine then
-            pcall(function() ScreenEngine.refreshAllLiveImmediate(false) end)
-        end
-    end
-    -- Broadcast network events so other KOReader listeners are notified.
-    -- Set wifi_broadcast_self first so onNetworkConnected/Disconnected knows
-    -- the optimistic state was already applied.
-    Config.wifi_broadcast_self = true
-    if wifi_on then
-        pcall(function() UIManager:broadcastEvent(require("ui/event"):new("NetworkDisconnected")) end)
-    else
-        pcall(function() UIManager:broadcastEvent(require("ui/event"):new("NetworkConnected")) end)
-    end
-    Config.wifi_broadcast_self = nil
-end
-
--- refreshWifiIcon: called by onNetworkConnected/Disconnected in main.lua.
--- Clears the optimistic flag (unless we set the broadcast ourselves) and
--- rebuilds all navbars + homescreen.
-local function _refreshWifiIcon(plugin)
-    if not Config.wifi_broadcast_self then
-        Config.wifi_optimistic = nil
-    end
-    plugin:_rebuildAllNavbars()
-    local ScreenEngine = package.loaded["engines/sui_screen_engine"]
-    if ScreenEngine then
-        pcall(function() ScreenEngine.refreshAllLiveImmediate(false) end)
-    end
-end
 
 -- showFrontlightDialog: open the KOReader brightness widget.
 -- ---------------------------------------------------------------------------
@@ -627,10 +553,6 @@ local function _showPowerDialog(plugin)
     }
 end
 
--- Expose so main.lua proxy methods and sui_bottombar.refreshWifiIcon callers
--- can be redirected here without requiring sui_bottombar.
-QA.doWifiToggle                    = _doWifiToggle
-QA.refreshWifiIcon                 = _refreshWifiIcon
 QA.showFrontlightDialog            = _showFrontlightDialog
 QA.showPowerDialog                 = _showPowerDialog
 QA.showBookmarkBrowserSourceDialog = _showBookmarkBrowserSourceDialog
@@ -944,7 +866,7 @@ local function _registerBuiltins()
             end,
             is_in_place = true,
             execute = function(ctx)
-                _doWifiToggle(ctx.plugin or _simpleui_plugin())
+                Wifi.toggle(ctx.plugin or _simpleui_plugin())
             end,
         },
         {

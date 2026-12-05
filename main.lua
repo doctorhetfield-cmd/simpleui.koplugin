@@ -836,36 +836,11 @@ function SimpleUIPlugin:onScreenResize()
     end)
 end
 function SimpleUIPlugin:onNetworkConnected()
-    if self._simpleui_suspended then return end
-    local RUI = package.loaded["apps/reader/readerui"]
-    -- If this event was fired by doWifiToggle itself, wifi_optimistic is already
-    -- set correctly and the bars are already rebuilt. Skip the reset so the
-    -- optimistic icon is preserved (on Kindle isWifiOn() may lag behind).
-    -- Still call _refreshCurrentView to rebuild homescreen QA icons.
-    if not Config.wifi_broadcast_self then
-        Config.wifi_optimistic = nil
-    end
-    if RUI and RUI.instance then
-        self:_rebuildAllNavbars()
-    else
-        local QA = package.loaded["features/sui_quickactions"] or require("features/sui_quickactions")
-        QA.refreshWifiIcon(self)
-    end
+    require("infra/sui_wifi").onNetworkEvent(self)
 end
 
 function SimpleUIPlugin:onNetworkDisconnected()
-    if self._simpleui_suspended then return end
-    local RUI = package.loaded["apps/reader/readerui"]
-    -- Same rationale as onNetworkConnected above.
-    if not Config.wifi_broadcast_self then
-        Config.wifi_optimistic = nil
-    end
-    if RUI and RUI.instance then
-        self:_rebuildAllNavbars()
-    else
-        local QA = package.loaded["features/sui_quickactions"] or require("features/sui_quickactions")
-        QA.refreshWifiIcon(self)
-    end
+    require("infra/sui_wifi").onNetworkEvent(self)
 end
 
 function SimpleUIPlugin:onSuspend()
@@ -1612,11 +1587,6 @@ end
 
 function SimpleUIPlugin:_restoreTabInFM(tabs, prev_action)
     Bottombar.restoreTabInFM(self, tabs, prev_action)
-end
-
-function SimpleUIPlugin:_doWifiToggle()
-    local QA = package.loaded["features/sui_quickactions"] or require("features/sui_quickactions")
-    QA.doWifiToggle(self)
 end
 
 function SimpleUIPlugin:_showFrontlightDialog()

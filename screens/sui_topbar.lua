@@ -25,6 +25,7 @@ local Backdrop    = require("infra/sui_backdrop")
 local SUIStyle    = require("features/sui_style")
 local Accent      = require("infra/sui_accent")
 local Bluetooth   = require("screens/sui_bluetooth")
+local Wifi        = require("infra/sui_wifi")
 
 local M = {}
 
@@ -43,7 +44,6 @@ end
 -- nil = not yet tested; true/false = result cached.
 -- ---------------------------------------------------------------------------
 local _hw_has_battery = nil
-local _hw_has_wifi    = nil
 
 local function hwHasBattery()
     if _hw_has_battery == nil then
@@ -51,14 +51,6 @@ local function hwHasBattery()
         _hw_has_battery = ok and v == true
     end
     return _hw_has_battery
-end
-
-local function hwHasWifi()
-    if _hw_has_wifi == nil then
-        local ok, v = pcall(function() return Device:hasWifiToggle() end)
-        _hw_has_wifi = ok and v == true
-    end
-    return _hw_has_wifi
 end
 
 -- True when the platform can report Bluetooth state.
@@ -159,7 +151,6 @@ function M.invalidateDimCache()
     -- Hardware capability flags are session-stable, but reset them here so that
     -- a plugin teardown+re-enable cycle (or device state change) gets a fresh read.
     _hw_has_battery = nil
-    _hw_has_wifi    = nil
     Bluetooth.reset()
 end
 
@@ -227,22 +218,7 @@ function M.getTopbarInfo()
         end)
     end
 
-    if hwHasWifi() then
-        -- Use optimistic state set immediately on toggle (same as bottom bar).
-        if Config.wifi_optimistic ~= nil then
-            info.wifi = Config.wifi_optimistic == true
-        else
-            local nm = Config.getNetworkMgr()
-            if nm then
-                local ok_w, wifi_on = pcall(function() return nm:isWifiOn() end)
-                info.wifi = ok_w and not not wifi_on or false
-            else
-                info.wifi = false
-            end
-        end
-    else
-        info.wifi = false
-    end
+    info.wifi = Wifi.isOn()
 
     -- Only read when the item is shown: some backends spawn a process.
     if (getTopbarConfigCached().side["bluetooth"] or "hidden") ~= "hidden"
@@ -346,7 +322,7 @@ local function resolveBar()
         wifi = function()
             if info.wifi then
                 return SUIStyle.icon("wifi"), nil, true
-            elseif hwHasWifi() then
+            elseif Wifi.isAvailable() then
                 if Config.getWifiHideWhenOff() then
                     return nil, nil             -- hide when off
                 end
