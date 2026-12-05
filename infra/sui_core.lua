@@ -79,7 +79,7 @@ end
 --- if none is open).
 ---
 --- Single authority for "is some screen open right now": both
---- screens/sui_bottombar.lua's M.navigate() (deciding whether to close the
+--- infra/sui_router.lua's M.navigate() (deciding whether to close the
 --- open screen before an FM-opening Quick Action) and
 --- features/sui_quickactions.lua's _showBookmarkBrowserSourceDialog() (deciding
 --- whether to keep the open screen alive/restored around an async dialog)
@@ -100,14 +100,13 @@ function M.getOpenScreen()
 end
 
 --- Standard Quick-Action-tap callback: resolves the live plugin at call
---- time and routes through its normal navigation entry point. Safe to hand
+--- time and routes through the single action entry point. Safe to hand
 --- to any screen (Homescreen or Custom Screen) as its on_qa_tap.
 function M.makeQaTap()
     return function(aid)
         local plugin = M.getLivePlugin()
         if not plugin then return end
-        local Config = require("infra/sui_config")
-        plugin:_navigate(aid, plugin.ui, Config.loadTabConfig(), false)
+        plugin:_activateAction(aid, plugin.ui)
     end
 end
 

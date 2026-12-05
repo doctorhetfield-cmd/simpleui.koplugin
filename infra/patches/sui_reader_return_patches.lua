@@ -484,6 +484,31 @@ function M.closeReaderToLibrary(plugin)
 end
 
 
+-- Leaves the open reader for the destination of action_id. Returns false when
+-- no reader is open. Destinations other than "home" and "homescreen" land on
+-- the library and then replay the action on the live file manager.
+function M.leaveReaderFor(plugin, action_id)
+    local RUI = package.loaded["apps/reader/readerui"]
+    if not (RUI and RUI.instance) then return false end
+    if action_id == "homescreen" then
+        M.closeReaderToHomescreen(plugin, false)
+        return true
+    end
+    M.closeReaderToLibrary(plugin)
+    if action_id ~= "home" then
+        -- closeReaderToLibrary finishes the file manager setup on its own
+        -- scheduled tick; replay one beat later so file_chooser exists.
+        UIManager:scheduleIn(0.05, function()
+            local live_fm = liveFM()
+            if not live_fm then return end
+            local live_plugin = live_fm._simpleui_plugin or plugin
+            live_plugin:_activateAction(action_id, live_fm)
+        end)
+    end
+    return true
+end
+
+
 -- ---------------------------------------------------------------------------
 -- showHSAfterResume
 -- Opens the homescreen after the device wakes from suspend.

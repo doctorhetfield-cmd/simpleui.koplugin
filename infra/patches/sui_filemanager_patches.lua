@@ -687,7 +687,7 @@ function M.patchFileManagerClass(plugin)
                 local fm2    = liveFM()
                 if action and fm2 then
                     local target = Menus._getNavbarTarget(fm2)
-                    plugin:_navigate(action, target, t2, false)
+                    plugin:_activateAction(action, target, { from_bar = true })
                 end
                 return true
             end

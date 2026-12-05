@@ -6,10 +6,12 @@
 --   • Menus: icon picker, rename dialog, create/edit/delete flows
 --
 -- CONSUMERS:
---   sui_bottombar      — QA.isInPlace(id), QA.execute(id, ctx)
---   module_quick_actions / module_action_list — QA.getEntry, QA.isBuiltin,
---                         QA.iterBuiltin, QA.getCustomQAValid
---   sui_menu           — QA.makeMenuItems, QA.makeIconsMenuItems
+--   infra/sui_router   — QA.isInPlace, QA.getBrowseMode, QA.execute
+--   sui_bottombar      — QA.isInPlace, QA.resolveSimpleUIPlugin, QARenderer
+--   module_quick_actions / module_action_list — QA.allIds, QA.filterValidIds,
+--                         QA.getBrowseMode, QA.getMenuLabel, QA.iterBuiltin
+--   sui_menu           — QA.makeMenuItems, QA.makeIconsMenuItems,
+--                         QA.getMenuLabel, QA.allIds
 --
 -- Widget construction for an entry (icon resolution, dim state, frame/
 -- border, per-layout assembly) is centralized in
@@ -19,6 +21,9 @@
 -- sui_module_action_list.lua, sui_quicksettings_bar.lua, sui_bottombar.lua —
 -- call into QARenderer rather than calling QA.getEntry and building the
 -- widget themselves.
+--
+-- Actions that need the bar indicator call Bottombar.setTempTabActive
+-- (via QA.trackIndicator*) or Bottombar.setActiveAndRefreshFM.
 --
 -- EXTERNAL PLUGIN API:
 --   QA.register(descriptor)   — add an action to the registry
@@ -47,13 +52,14 @@
 --     -- own label (QA.getMenuLabel). See night_mode below.
 --     variant     = { id = "...", label = _("..."), icon = "...",
 --                     is_shown = function(id) -> boolean },
---     -- execution:
---     is_in_place = true,  -- bool OR function(id)->bool
---     -- optional, only meaningful when is_in_place is true: set this when
---     -- execute() opens a widget/dialog that outlives the call itself
---     -- (e.g. a UIManager:show()'d confirm box or window). See
---     -- QA.isAsyncInPlace / sui_bottombar._executeInPlace.
---     is_async_in_place = false, -- bool, default false
+--     -- execution kind (default "navigate"):
+--     --   "navigate" changes screen or active tab;
+--     --   "toggle"   runs in place and finishes within execute();
+--     --   "dialog"   runs in place and leaves a widget/window open after
+--     --              execute() returns (a UIManager:show()'d box or window).
+--     kind        = "navigate",
+--     -- is_in_place (bool OR function(id)->bool) and is_async_in_place (bool)
+--     -- are still accepted for compatibility and normalized to `kind`.
 --     execute     = function(ctx) ... end,
 --     -- ctx = { plugin, fm, show_unavailable }
 --     -- optional metadata:
@@ -191,7 +197,7 @@ end
 -- Screen, Collections, History, or any other injected widget.
 --
 -- Any action that touches FileManager-only state (file_chooser,
--- filesearcher, collections, history, openRandomFile, ...) must resolve a
+-- filesearcher, collections, history, ...) must resolve a
 -- genuine FM through _resolveFM() below instead of trusting ctx.fm as-is —
 -- a wrong-but-truthy ctx.fm silently skips the live-FM fallback and makes
 -- the action look "not available" from every screen except the FM itself.
@@ -222,8 +228,29 @@ end
 -- QA.trackIndicatorWhileOpen/ViaCallback helpers below.
 QA.resolveSimpleUIPlugin = _resolveSimpleUIPlugin
 
--- _goHome: replicates FileChooser:goHome() used in navigate().
--- Extracted here so the "home" execute closure is self-contained.
+-- Offers a random book from `files`, never `exclude`; Another offers the next.
+local function _offerRandomBook(files, exclude)
+    require("random") -- seeds math.random once per process
+    local pick
+    repeat pick = files[math.random(#files)] until pick ~= exclude or #files == 1
+    local BD = require("ui/bidi")
+    local T  = require("ffi/util").template
+    require("features/dialogs/sui_dialogs").confirm{
+        text        = T(_("Do you want to open %1?"), BD.filename(pick:match("([^/]+)$") or pick)),
+        ok_text     = _("Open"),
+        ok_callback = function()
+            local ReaderUI = package.loaded["apps/reader/readerui"]
+                or require("apps/reader/readerui")
+            ReaderUI:showReader(VirtualPaths.toVirtual(pick))
+        end,
+        other_buttons = #files > 1 and { { {
+            text     = _("Another"),
+            callback = function() _offerRandomBook(files, pick) end,
+        } } } or nil,
+    }
+end
+
+-- _goHome: replicates FileChooser:goHome() for the "home" execute closure.
 local function _goHome(target_fm)
     local fc = target_fm and target_fm.file_chooser
     if not fc then return false end
@@ -274,20 +301,18 @@ local function _goHome(target_fm)
 end
 
 -- ---------------------------------------------------------------------------
--- Action implementations — self-contained, no bottombar dependency
+-- Action implementations
 -- ---------------------------------------------------------------------------
 
 -- showFrontlightDialog: open the KOReader brightness widget.
 -- ---------------------------------------------------------------------------
 -- Indicator tracking for dialog/window-style in-place actions.
 --
--- Actions like power/settings/frontlight are `is_in_place = true`: tapping
--- them opens a dialog without "navigating" anywhere, so they should light up
+-- Actions like power/settings/frontlight open a dialog or window without
+-- "navigating" anywhere, so they should light up
 -- the bottom bar indicator only for as long as that dialog is on screen, then
--- restore whatever tab was active before it opened. bookmark_browser and
--- power already did this by hand (see the historical setTempTabActive call
--- sites below); these two helpers make it a reusable primitive instead of
--- something every new dialog action has to re-implement.
+-- restore whatever tab was active before it opened. These two helpers are the
+-- reusable primitive for that.
 --
 -- Two variants, matching the two shapes dialogs come in:
 --   trackIndicatorWhileOpen  — for widgets with no on_close hook of their own
@@ -385,11 +410,9 @@ local function _showBookmarkBrowserSourceDialog(bb_ui)
     if plugin then BB.setTempTabActive(plugin, "bookmark_browser", true, prev_action) end
 
     -- Whichever screen (built-in Homescreen or a Custom Screen) is open
-    -- right now, if any — generic via UI.getOpenScreen() (infra/sui_core.lua
-    -- — single authority also used by sui_bottombar.lua's M.navigate())
-    -- rather than assuming the Homescreen, since at most one screen is
-    -- normally live at a time and a Custom Screen deserves the same
-    -- kept-alive/restored treatment below as the Homescreen always got.
+    -- right now, if any, via UI.getOpenScreen() (infra/sui_core.lua, also
+    -- used by infra/sui_router.lua); a Custom Screen gets the same
+    -- kept-alive/restored treatment as the Homescreen.
     local open_screen_id, open_screen_inst = UI.getOpenScreen()
     local hs_was_open = open_screen_inst ~= nil
     local home_dir   = G_reader_settings:readSetting("home_dir")
@@ -557,6 +580,8 @@ QA.showFrontlightDialog            = _showFrontlightDialog
 QA.showPowerDialog                 = _showPowerDialog
 QA.showBookmarkBrowserSourceDialog = _showBookmarkBrowserSourceDialog
 
+local _KINDS = { navigate = true, toggle = true, dialog = true }
+
 -- Register a descriptor into the registry.
 -- Safe to call from within this module (built-ins) or from external plugins.
 local function _registerDescriptor(desc)
@@ -565,6 +590,13 @@ local function _registerDescriptor(desc)
         return
     end
     local id = desc.id
+    if desc.kind == nil and type(desc.is_in_place) ~= "function" then
+        desc.kind = desc.is_in_place
+            and (desc.is_async_in_place and "dialog" or "toggle") or "navigate"
+    elseif desc.kind ~= nil and not _KINDS[desc.kind] then
+        logger.warn("simpleui: QA.register: invalid kind '" .. tostring(desc.kind) .. "' for id=" .. tostring(id))
+        return
+    end
     if not _registry[id] then
         _registry_order[#_registry_order + 1] = id
     end
@@ -593,13 +625,13 @@ local function _registerBuiltins()
             label = label,
             icon  = icon,
             browsemeta_mode = mode,
-            is_in_place = false,
+            kind = "navigate",
             execute = function(ctx)
                 local su = ctx.show_unavailable or _unavailToast
                 local ok_bm, BM = pcall(_BM)
                 if not (ok_bm and BM) then su(_("Browse by Authors/Series/Tags not available.")); return end
                 if not BM.isEnabled() then su(_("Enable 'Browse by Author / Series / Tags' in the library menu first.")); return end
-                BM.activateMode(_resolveFM(ctx, "file_chooser"), mode, ctx.already_active == true)
+                BM.activateMode(_resolveFM(ctx, "file_chooser"), mode, ctx.already_active)
             end,
         }
     end
@@ -610,17 +642,9 @@ local function _registerBuiltins()
             id    = "home",
             label = _("Library"),
             icon  = Config.ICON.library,
-            is_in_place = false,
+            kind = "navigate",
             execute = function(ctx)
-                local plugin = ctx.plugin or _simpleui_plugin()
-                local RUI = package.loaded["apps/reader/readerui"]
-                if RUI and RUI.instance and plugin then
-                    local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
-                    if ok_rr and ReaderReturn then
-                        ReaderReturn.closeReaderToLibrary(plugin)
-                        return
-                    end
-                end
+                -- Runs outside the reader: the router leaves it first.
                 -- Prefer the live FM: ctx.fm may be stale after a reader close.
                 local FM2 = package.loaded["apps/filemanager/filemanager"]
                 local fm  = (FM2 and FM2.instance) or ctx.fm or _liveFM()
@@ -639,30 +663,15 @@ local function _registerBuiltins()
             id    = "homescreen",
             label = _("Home"),
             icon  = Config.ICON.ko_home,
-            is_in_place = false,
+            kind = "navigate",
             execute = function(ctx)
+                -- Runs outside the reader: the router leaves it first.
                 local plugin = ctx.plugin or _simpleui_plugin()
-                -- Never layer the Homescreen over an open ReaderUI — close the
-                -- reader first via the shared flash-free path.
-                local RUI = package.loaded["apps/reader/readerui"]
-                if RUI and RUI.instance and plugin then
-                    local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
-                    if ok_rr and ReaderReturn then
-                        ReaderReturn.closeReaderToHomescreen(plugin, false)
-                        return
-                    end
-                end
                 local ok_hs, HS = pcall(require, "screens/sui_homescreen")
                 if ok_hs and HS and type(HS.show) == "function" then
                     if ctx.already_active then
                         package.loaded["engines/sui_screen_engine"].setSavedPage("hs", 1)
                     end
-                    local on_qa_tap = function(aid)
-                        if plugin then
-                            plugin:_navigate(aid, plugin.ui, Config.loadTabConfig(), false)
-                        end
-                    end
-                    local on_goal_tap = plugin and plugin._goalTapCallback or nil
                     if plugin then
                         local ok_bb, BB = pcall(require, "screens/sui_bottombar")
                         if ok_bb and BB and BB.setActiveAndRefreshFM then
@@ -678,7 +687,7 @@ local function _registerBuiltins()
                             return
                         end
                     end
-                    HS.show(on_qa_tap, on_goal_tap)
+                    HS.show(UI.makeQaTap(), UI.makeGoalTap())
                 else
                     local su = ctx.show_unavailable or _unavailToast
                     su(_("Homescreen not available."))
@@ -689,9 +698,9 @@ local function _registerBuiltins()
             id    = "collections",
             label = _("Collections"),
             icon  = Config.ICON.collections,
-            is_in_place = false,
+            kind = "navigate",
             execute = function(ctx)
-                local fm = ctx.fm or _liveFM()
+                local fm = _resolveFM(ctx, "collections")
                 local su = ctx.show_unavailable or _unavailToast
                 if fm and fm.collections then fm.collections:onShowCollList()
                 else su(_("Collections not available.")) end
@@ -701,11 +710,11 @@ local function _registerBuiltins()
             id    = "history",
             label = _("History"),
             icon  = Config.ICON.history,
-            is_in_place = false,
+            kind = "navigate",
             execute = function(ctx)
-                local fm = ctx.fm or _liveFM()
+                local fm = _resolveFM(ctx, "history")
                 local su = ctx.show_unavailable or _unavailToast
-                local ok = pcall(function() fm.history:onShowHist() end)
+                local ok = fm and pcall(function() fm.history:onShowHist() end)
                 if not ok then su(_("History not available.")) end
             end,
         },
@@ -713,7 +722,7 @@ local function _registerBuiltins()
             id    = "recent",
             label = _("Recent"),
             icon  = Config.ICON.recent,
-            is_in_place = true,
+            kind = "dialog",
             execute = function(ctx)
                 QA.showRecentWindow(ctx.fm)
             end,
@@ -722,7 +731,7 @@ local function _registerBuiltins()
             id    = "continue",
             label = _("Continue"),
             icon  = Config.ICON.continue_,
-            is_in_place = false,
+            kind = "navigate",
             execute = function(ctx)
                 local su = ctx.show_unavailable or _unavailToast
                 local RH = package.loaded["readhistory"] or require("readhistory")
@@ -747,56 +756,26 @@ local function _registerBuiltins()
             id    = "random_document",
             label = _("Random"),
             icon  = Config.ICON.random,
-            -- is_in_place: like bookmark_browser/power, this opens a floating
-            -- dialog (MultiConfirmBox) on top of whatever screen is active —
-            -- it doesn't need the FM to be the visible screen. Keeping this
-            -- as `false` forced navigate() to close the homescreen and reveal
-            -- the FM underneath before showing the dialog, which is why the
-            -- action looked like it "went to Library" no matter where it was
-            -- triggered from.
-            is_in_place = true,
-            -- The MultiConfirmBox outlives this execute() call, same as
-            -- bookmark_browser/power — see QA.isAsyncInPlace.
-            is_async_in_place = true,
+            -- Floating dialog on top of any screen; picks from the whole
+            -- library (the home folder and its subfolders).
+            kind = "dialog",
             execute = function(ctx)
-                local su = ctx.show_unavailable or _unavailToast
-                -- See _resolveFM()'s doc comment above: ctx.fm can be the
-                -- homescreen, Collections, History, etc. when this is
-                -- tapped from their injected bars, so it must be validated
-                -- rather than trusted as-is. The live FM instance stays
-                -- alive underneath the homescreen even while hidden — see
-                -- the window-stack sink notes in
-                -- sui_bottombar._executeInPlace.
-                local fm = _resolveFM(ctx, "openRandomFile")
-                -- FileManager:openRandomFile only touches `self` to recurse
-                -- on the "Another" button (self:openRandomFile(...)) — it
-                -- never reads anything off self. So it's safe to call on the
-                -- FileManager *class* itself when there's no valid instance
-                -- at all, e.g. triggered from inside the reader or the
-                -- in-reader quicksettings bar: KOReader tears the FM widget
-                -- down (FileManager.instance = nil) the moment a book is
-                -- opened.
-                local FMClass = fm
-                    or package.loaded["apps/filemanager/filemanager"]
-                    or require("apps/filemanager/filemanager")
-                if not (FMClass and FMClass.openRandomFile) then
-                    su(_("File Manager not available."))
+                local LibraryScan = require("engines/sui_library_scan")
+                local files = LibraryScan.getFileList(LibraryScan.resolveHomeDir())
+                if #files == 0 then
+                    (ctx.show_unavailable or _unavailToast)(_("No books found."))
                     return
                 end
-                local dir = (fm and fm.file_chooser and fm.file_chooser.path)
-                    or G_reader_settings:readSetting("home_dir")
-                    or (Device and Device.home_dir)
-                    or "."
-                FMClass:openRandomFile(dir, false)
+                _offerRandomBook(files)
             end,
         },
         {
             id    = "favorites",
             label = _("Favorites"),
             icon  = Config.ICON.ko_star,
-            is_in_place = false,
+            kind = "navigate",
             execute = function(ctx)
-                local fm = ctx.fm or _liveFM()
+                local fm = _resolveFM(ctx, "collections")
                 local su = ctx.show_unavailable or _unavailToast
                 if fm and fm.collections then fm.collections:onShowColl()
                 else su(_("Favorites not available.")) end
@@ -807,11 +786,7 @@ local function _registerBuiltins()
             id    = "bookmark_browser",
             label = _("Bookmarks"),
             icon  = Config.ICON.ko_bookmark,
-            is_in_place = true,
-            -- is_async_in_place: opens a widget that outlives this execute()
-            -- call (async dialog), so _executeInPlace must skip the HS
-            -- stack-sink/restore dance for it — see QA.isAsyncInPlace.
-            is_async_in_place = true,
+            kind = "dialog",
             execute = function(ctx)
                 local fm = ctx.fm or _liveFM()
                 local _bb_ui = fm
@@ -832,11 +807,7 @@ local function _registerBuiltins()
             id    = "search_library",
             label = _("Search"),
             icon  = Config.ICON.ko_search,
-            is_in_place = true,
-            -- is_async_in_place: opens a widget that outlives this execute()
-            -- call (the search dialog, then its results list) — same
-            -- reasoning as bookmark_browser above.
-            is_async_in_place = true,
+            kind = "dialog",
             -- Unlike random_document, this doesn't touch any FileManager
             -- state (file_chooser, filesearcher, ...) — it works entirely
             -- off the configured home folder and the library's own cached
@@ -864,7 +835,7 @@ local function _registerBuiltins()
                 local a = Config.ACTION_BY_ID["wifi_toggle"]
                 return QA.getDefaultActionLabel("wifi_toggle") or (a and a.label)
             end,
-            is_in_place = true,
+            kind = "toggle",
             execute = function(ctx)
                 Wifi.toggle(ctx.plugin or _simpleui_plugin())
             end,
@@ -873,7 +844,7 @@ local function _registerBuiltins()
             id    = "frontlight",
             label = _("Brightness"),
             icon  = Config.ICON.frontlight,
-            is_in_place = true,
+            kind = "dialog",
             execute = function(ctx)
                 _showFrontlightDialog(ctx.plugin or _simpleui_plugin())
             end,
@@ -890,7 +861,7 @@ local function _registerBuiltins()
                 icon     = Config.ICON.day,
                 is_shown = function(_id) return Screen.night_mode and true or false end,
             },
-            is_in_place = true,
+            kind = "toggle",
             execute = function(_ctx)
                 UIManager:broadcastEvent(require("ui/event"):new("ToggleNightMode"))
             end,
@@ -899,7 +870,7 @@ local function _registerBuiltins()
             id    = "stats_calendar",
             label = _("Stats"),
             icon  = Config.ICON.stats,
-            is_in_place = true,
+            kind = "dialog",
             execute = function(ctx)
                 local su = ctx.show_unavailable or _unavailToast
                 local plugin = ctx.plugin or _simpleui_plugin()
@@ -920,8 +891,7 @@ local function _registerBuiltins()
             id    = "power",
             label = _("Power"),
             icon  = Config.ICON.power,
-            is_in_place = true,
-            is_async_in_place = true,
+            kind = "dialog",
             execute = function(ctx)
                 _showPowerDialog(ctx.plugin or _simpleui_plugin())
             end,
@@ -930,7 +900,7 @@ local function _registerBuiltins()
             id    = "sui_settings",
             label = _("Settings"),
             icon  = Config.ICON.ko_settings,
-            is_in_place = true,
+            kind = "dialog",
             execute = function(ctx)
                 local plugin = ctx.plugin or _simpleui_plugin()
                 QA.trackIndicatorViaCallback(plugin, "sui_settings", function(restore)
@@ -942,7 +912,7 @@ local function _registerBuiltins()
             id    = "backup_export",
             label = _("Backup"),
             icon  = Config.ICON.backup,
-            is_in_place = true,
+            kind = "toggle",
             execute = function(_ctx)
                 -- One-tap export with the last-used scope; shows its own
                 -- result toast (see sui_backup.runQuickExport).
@@ -1037,40 +1007,30 @@ function QA.allIds()
 end
 
 -- ---------------------------------------------------------------------------
--- QA.isInPlace(id) — single authority replacing _isInPlaceAction in bottombar
+-- QA.getKind(id) — "navigate" | "toggle" | "dialog"; unknown ids navigate.
+-- A function-valued legacy is_in_place is re-evaluated on every call.
 -- ---------------------------------------------------------------------------
 
-function QA.isInPlace(id)
-    if not id then return false end
-    -- Custom QA: delegate to config.
-    if id:match("^custom_qa_%d+$") then
-        return QA.isInPlaceCustomQA(id)
-    end
-    -- Registered built-in or external.
+local _customKind
+
+function QA.getKind(id)
+    if not id then return "navigate" end
+    if id:match("^custom_qa_%d+$") then return _customKind(id) end
     local desc = _registry[id]
-    if not desc then return false end
-    local iip = desc.is_in_place
-    if type(iip) == "function" then return iip(id) end
-    return iip == true
+    if not desc then return "navigate" end
+    if desc.kind then return desc.kind end
+    if not desc.is_in_place(id) then return "navigate" end
+    return desc.is_async_in_place and "dialog" or "toggle"
 end
 
--- ---------------------------------------------------------------------------
--- QA.isAsyncInPlace(id) — single authority for "is this in-place action a
--- floating widget/dialog that outlives its execute() call". Mirrors
--- QA.isInPlace's shape: built-ins declare `is_async_in_place = true` on their
--- descriptor (bookmark_browser, power, random_document), custom QA folders
--- delegate to QA.isAsyncInPlaceCustomQA. sui_bottombar._executeInPlace uses
--- this to decide whether to skip the HS stack-sink/restore dance — that dance
--- must not run for actions whose UI is still open when navigate() returns.
--- ---------------------------------------------------------------------------
+-- In-place: runs without changing screen or active tab.
+function QA.isInPlace(id)
+    return QA.getKind(id) ~= "navigate"
+end
+
+-- Async in-place: leaves a widget open after execute() returns.
 function QA.isAsyncInPlace(id)
-    if not id then return false end
-    if id:match("^custom_qa_%d+$") then
-        return QA.isAsyncInPlaceCustomQA(id)
-    end
-    local desc = _registry[id]
-    if not desc then return false end
-    return desc.is_async_in_place == true
+    return QA.getKind(id) == "dialog"
 end
 
 -- ---------------------------------------------------------------------------
@@ -1089,7 +1049,7 @@ function QA.getBrowseMode(id)
 end
 
 -- ---------------------------------------------------------------------------
--- QA.execute(id, ctx) — single authority replacing all if/elseif in bottombar
+-- QA.execute(id, ctx) — runs the descriptor's execute closure (called by infra/sui_router.lua)
 -- ctx = { plugin, fm, show_unavailable, already_active }
 -- ---------------------------------------------------------------------------
 
@@ -3104,21 +3064,16 @@ function QA.showQAFolderDialog(qa_id, title, fm, show_unavailable_fn)
     -- is open (see trackIndicatorViaCallback below).
     local plugin = _resolveSimpleUIPlugin(fm)
 
-    -- Shared by both grid tiles and the list fallback: executes a member,
-    -- routing non-in-place members (folder/collection/library-style QAs)
-    -- through plugin:_navigate() so an open Homescreen is closed first and
-    -- the navigation is actually visible.
+    -- Shared by both grid tiles and the list fallback: runs a member through
+    -- plugin:_activateAction(), so the router closes an open Homescreen for
+    -- navigation and sinks it for in-place actions that need FM events.
     local function runMember(_mid, ctx)
         ctx.close()
-        if QA.isInPlace(_mid) then
-            QA.execute(_mid, { fm = fm, show_unavailable = show_unavailable_fn })
+        local live_plugin = _resolveSimpleUIPlugin(fm)
+        if live_plugin then
+            live_plugin:_activateAction(_mid, live_plugin.ui or fm)
         else
-            local plugin = _resolveSimpleUIPlugin(fm)
-            if plugin and plugin._navigate then
-                plugin:_navigate(_mid, plugin.ui or fm, Config.loadTabConfig(), false)
-            else
-                QA.execute(_mid, { fm = fm, show_unavailable = show_unavailable_fn })
-            end
+            QA.execute(_mid, { fm = fm, show_unavailable = show_unavailable_fn })
         end
     end
 
@@ -3213,8 +3168,8 @@ function QA.showQAFolderDialog(qa_id, title, fm, show_unavailable_fn)
         }
     end
 
-    -- QA group ids (custom_qa_N with qa_folder=true) are `is_in_place` via
-    -- QA.isInPlaceCustomQA — same character as power/settings/stats: opening
+    -- QA group ids (custom_qa_N with qa_folder=true) have a non-"navigate"
+    -- kind (see QA.isInPlaceCustomQA), like power/settings/stats: opening
     -- the group's window doesn't "navigate" anywhere, so the tab should only
     -- light up while it's on screen. trackIndicatorViaCallback (the same
     -- primitive used for sui_settings/stats_calendar) hands back a `restore`
@@ -3379,31 +3334,21 @@ function QA.showRecentWindow(fm)
 end
 
 -- ---------------------------------------------------------------------------
--- isInPlaceCustomQA — kept for backwards compatibility
+-- Custom QAs: folders open a window, dispatcher/plugin actions run in place,
+-- the rest navigate.
 -- ---------------------------------------------------------------------------
 
-function QA.isInPlaceCustomQA(action_id)
-    local cfg = SUISettings:get("simpleui_qa_" .. action_id) or {}
-    if cfg.qa_folder then return true end
-    if cfg.dispatcher_action and cfg.dispatcher_action ~= "" then return true end
-    if cfg.plugin_key and cfg.plugin_method and cfg.plugin_key ~= "" then return true end
-    return false
+_customKind = function(id)
+    local cfg = SUISettings:get("simpleui_qa_" .. id) or {}
+    if cfg.qa_folder then return "dialog" end
+    if cfg.dispatcher_action and cfg.dispatcher_action ~= "" then return "toggle" end
+    if cfg.plugin_key and cfg.plugin_method and cfg.plugin_key ~= "" then return "toggle" end
+    return "navigate"
 end
 
--- ---------------------------------------------------------------------------
--- isAsyncInPlaceCustomQA — in-place custom QAs whose UI outlives the calling
--- function (i.e. opens a floating widget instead of executing synchronously).
--- Delegated to by QA.isAsyncInPlace for the custom_qa_%d+ case (mirrors
--- QA.isInPlaceCustomQA's role for QA.isInPlace above). These must NOT be
--- wrapped by the HS stack-sink/restore dance in sui_bottombar._executeInPlace,
--- because the sink is undone before the async widget's own show/close cycle
--- completes.
--- ---------------------------------------------------------------------------
-
-function QA.isAsyncInPlaceCustomQA(action_id)
-    local cfg = SUISettings:get("simpleui_qa_" .. action_id) or {}
-    return cfg.qa_folder == true
-end
+-- Kept for external callers.
+function QA.isInPlaceCustomQA(action_id) return _customKind(action_id) ~= "navigate" end
+function QA.isAsyncInPlaceCustomQA(action_id) return _customKind(action_id) == "dialog" end
 
 -- ---------------------------------------------------------------------------
 -- Bootstrap: register all built-in actions at module load time.

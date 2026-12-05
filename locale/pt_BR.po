@@ -17,6 +17,9 @@ msgstr ""
 msgid "Also used by the Collections module on the Home Screen."
 msgstr "Também usado pelo módulo Coleções na Tela Inicial."
 
+msgid "Another"
+msgstr "Outro"
+
 msgid "Badges"
 msgstr "Emblemas"
 
@@ -46,6 +49,9 @@ msgstr "Capas na Visualização em Lista"
 
 msgid "Custom Covers"
 msgstr "Capas Personalizadas"
+
+msgid "Do you want to open %1?"
+msgstr "Você quer abrir %1?"
 
 msgid "Dots"
 msgstr "Pontos"
@@ -5951,11 +5957,11 @@ msgstr "Nenhuma capa encontrada."
 
 #: modules/module_quote.lua:949
 msgid ""
-"No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder "
-"and select it in Settings."
+"No custom quotes found. Add a .lua file to koreader/settings/simpleui/"
+"sui_quotes and select it in Settings."
 msgstr ""
-"Nenhuma citação personalizada encontrada. Adicione um arquivo .lua à pasta "
-"sui_quotes/ do plugin e selecione-o nas Configurações."
+"Nenhuma citação personalizada encontrada. Adicione um arquivo .lua a "
+"koreader/settings/simpleui/sui_quotes e selecione-o nas Configurações."
 
 #: screens/sui_settings_window.lua:321
 msgid "No custom screens yet."
@@ -6750,8 +6756,8 @@ msgid "Pixel"
 msgstr "Pixel"
 
 #: modules/module_quote.lua:1423
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Coloque arquivos .lua na pasta sui_quotes/ do plugin"
+msgid "Place .lua files in koreader/settings/simpleui/sui_quotes"
+msgstr "Coloque arquivos .lua em koreader/settings/simpleui/sui_quotes"
 
 #: screens/sui_menu.lua:3874
 msgid "Place a folder or .zip in:"

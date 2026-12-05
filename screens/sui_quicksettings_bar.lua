@@ -10,12 +10,15 @@
 --   1. install() monkey-patches TouchMenu:updateItems and
 --      TouchMenu:onTapCloseAllMenus so that when the panel tab is active the
 --      normal item list is replaced by a row of action-button widgets.
+--      TouchMenu:onShowingReader closes the panel (and the reader's bottom
+--      menu) when a book opens from a dialog it left open.
 --   2. A panel tab entry  { icon="...", remember=false, _sui_qs_panel=true }
 --      is inserted as the first tab of the reader and file-browser menus by a
 --      step registered in the shared menu hooks (infra/sui_menu_hooks.lua).
 --      The same step can open those menus directly on the panel.
 --   3. Action buttons are built from the user-configured slots stored under
---      "simpleui_qs_bar_slots".  Execution delegates to QA.execute().
+--      "simpleui_qs_bar_slots".  Taps that close the panel go
+--      through plugin:_activateAction; taps that keep it open run QA.execute.
 --   4. The panel has two layouts. Classic (always used in the file browser)
 --      spreads the buttons over the width, above the optional sliders. Book
 --      (reader only) shows the open book's cover beside its title, author,
@@ -267,36 +270,19 @@ local function liveInstances()
     return fm, reader, (fm and fm._simpleui_plugin) or (reader and reader.simpleui)
 end
 
--- Closes the open reader and replays `action_id` on the file browser it
--- leaves behind.
-local function runFromReader(plugin, action_id)
-    local ReaderReturn = require("infra/patches/sui_reader_return_patches")
-    if action_id == "homescreen" then
-        ReaderReturn.closeReaderToHomescreen(plugin, false)
-    elseif action_id == "home" then
-        ReaderReturn.closeReaderToLibrary(plugin)
-    else
-        ReaderReturn.closeReaderToLibrary(plugin)
-        UIManager:scheduleIn(0.05, function()
-            local fm_new = liveInstances()
-            if not fm_new then return end
-            local plugin_new = fm_new._simpleui_plugin or plugin
-            plugin_new:_navigate(action_id, fm_new, _Config().loadTabConfig(), false)
-        end)
-    end
-end
-
 -- Runs `action_id` for a tap on the panel. Returns true when the menu stays
 -- open (in-place actions) and false when the tap closes it.
 local function runAction(touch_menu, action_id)
     local is_in_place = _QA().isInPlace(action_id)
-    local stay_open   = is_in_place
-        and not action_id:match("^custom_qa_%d+$")
-        and action_id ~= "sui_win_settings"
+    -- Built-in in-place actions keep the panel open (their windows are
+    -- popups over it); anything else closes it and goes through the router
+    -- (custom and external actions may send events that need the panel gone).
+    local stay_open   = is_in_place and _QA().isBuiltin(action_id)
 
     local fm, _reader, plugin = liveInstances()
 
     if stay_open then
+        -- Run here and refresh the panel items.
         safeExecute(action_id, { plugin = plugin, fm = fm })
         touch_menu:updateItems()
         return true
@@ -310,17 +296,6 @@ local function runAction(touch_menu, action_id)
             return
         end
 
-        if reader then
-            -- In-place actions run against the current UI (ReaderUI when no
-            -- FileManager is live) and never navigate.
-            if is_in_place then
-                safeExecute(action_id, { plugin = plugin_live, fm = fm_live or reader })
-            else
-                runFromReader(plugin_live, action_id)
-            end
-            return
-        end
-
         local fm_self = fm_live
         local stack = UI.getWindowStack()
         for i = #stack, 1, -1 do
@@ -330,7 +305,7 @@ local function runAction(touch_menu, action_id)
                 break
             end
         end
-        plugin_live:_navigate(action_id, fm_self, _Config().loadTabConfig(), false)
+        plugin_live:_activateAction(action_id, fm_self or reader)
     end)
     return false
 end
@@ -421,8 +396,9 @@ local function buildActionWidgets(touch_menu, refs, makeButton)
     for _i, action_id in ipairs(getSlots()) do
         local group, frame = makeButton(action_id)
         table.insert(refs.buttons, {
-            widget   = frame,
-            callback = function() return runAction(touch_menu, action_id) end,
+            widget    = frame,
+            action_id = action_id,
+            callback  = function() return runAction(touch_menu, action_id) end,
         })
         widgets[#widgets + 1] = group
         focus_row[#focus_row + 1] = UI.makeFocusable(frame)
@@ -1345,6 +1321,20 @@ local function patchTouchMenu()
         end
         if orig_onSwipe then
             return orig_onSwipe(self, arg, ges_ev)
+        end
+    end)
+
+    -- ── onShowingReader ──────────────────────────────────────────────────────
+    -- A book opening from a dialog the panel left open closes the panel, and
+    -- in the reader its bottom menu too (as ReaderUI:switchDocument does), so
+    -- neither is left behind the new book.
+    HookState.add(state, TouchMenu, "onShowingReader", function(self)
+        if self._sui_qs_refs and self.item_table and self.item_table._sui_qs_panel then
+            self:onClose()
+            local RUI = package.loaded["apps/reader/readerui"]
+            if RUI and RUI.instance then
+                RUI.instance:handleEvent(Event:new("CloseConfigMenu"))
+            end
         end
     end)
 end
