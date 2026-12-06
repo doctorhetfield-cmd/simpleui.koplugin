@@ -9625,6 +9625,10 @@ msgstr ""
 msgid "WORD_CLOCK_TENS_SEP"
 msgstr ""
 
+#: modules/sui_module_clock.lua:314
+msgid "WORD_CLOCK_UNITS_FIRST"
+msgstr ""
+
 #: modules/critter/sui_reaction_lines.lua:251
 msgid "WORLD BOOK DAY! The best day of the year!"
 msgstr ""
