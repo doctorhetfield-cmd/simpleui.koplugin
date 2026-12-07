@@ -266,6 +266,10 @@ end
 -- itself a translatable string ("WORD_CLOCK_TENS_SEP") — "-" in English,
 -- " e " in Portuguese ("Vinte e Um") — so no code changes are needed per
 -- language.
+--
+-- Languages that say the units before the tens (Arabic "واحد وعشرون",
+-- "one and twenty") translate "WORD_CLOCK_UNITS_FIRST" as "1"; any other
+-- value, or no translation, keeps the tens first.
 -- ---------------------------------------------------------------------------
 
 -- Translated word tables are built lazily on first use, not at module load,
@@ -274,6 +278,7 @@ end
 local _wc_units_cache = nil
 local _wc_tens_cache  = nil
 local _wc_sep_cache   = nil
+local _wc_units_first = false
 
 local function _wcCache()
     if _wc_units_cache then return end
@@ -306,6 +311,15 @@ local function _wcCache()
         sep = (prefix == "en" or lang == "C") and "-" or ""
     end
     _wc_sep_cache = sep
+    _wc_units_first = _("WORD_CLOCK_UNITS_FIRST") == "1"
+end
+
+-- Joins a tens word and a units word in the order the language uses.
+local function _wcCompound(tens_word, units_word)
+    if _wc_units_first then
+        return units_word .. _wc_sep_cache .. tens_word
+    end
+    return tens_word .. _wc_sep_cache .. units_word
 end
 
 -- Converts a minute value [0..59] to its word representation.
@@ -325,7 +339,7 @@ local function _minToWords(min)
         if units == 0 then
             return _wc_tens_cache[tens]
         else
-            return _wc_tens_cache[tens] .. _wc_sep_cache .. _wc_units_cache[units]
+            return _wcCompound(_wc_tens_cache[tens], _wc_units_cache[units])
         end
     end
 end
@@ -362,7 +376,7 @@ local function timeToWords(hour, min, is_12h)
         if units == 0 then
             hour_str = _wc_tens_cache[tens] or tostring(h)
         else
-            hour_str = (_wc_tens_cache[tens] or "") .. _wc_sep_cache .. (_wc_units_cache[units] or tostring(units))
+            hour_str = _wcCompound(_wc_tens_cache[tens] or "", _wc_units_cache[units] or tostring(units))
         end
     end
 
