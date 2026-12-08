@@ -12,9 +12,10 @@
 --      normal item list is replaced by a row of action-button widgets.
 --      TouchMenu:onShowingReader closes the panel (and the reader's bottom
 --      menu) when a book opens from a dialog it left open.
---   2. A panel tab entry  { icon="...", remember=false, _sui_qs_panel=true }
---      is inserted as the first tab of the reader and file-browser menus by a
---      step registered in the shared menu hooks (infra/sui_menu_hooks.lua).
+--   2. A panel tab entry  { icon="...", remember=false, _sui_qs_panel=true,
+--      _sui_qs_target=<menu> } is inserted as the first tab of the reader and
+--      file-browser menus by a step registered in the shared menu hooks
+--      (infra/sui_menu_hooks.lua). The target picks the panel's layout.
 --      The same step can open those menus directly on the panel.
 --   3. Action buttons are built from the user-configured slots stored under
 --      "simpleui_qs_bar_slots".  Taps that close the panel go
@@ -1019,15 +1020,18 @@ end
 
 -- Exit button: the icon of the action buttons followed by the text, in a frame
 -- of their shape. The extra space after the text balances the icon's inner
--- margin. It activates the reader menu's native "file browser" tab,
+-- margin. It runs the callback of the reader menu's native "file browser" tab,
 -- the single path that honours the configured book-close destination, also
--- when the user has hidden that tab from the menu. nil when the menu has no
--- such tab.
-local function buildBookExitButton(touch_menu, refs, m)
-    local tab_index = tabIndexBy(touch_menu, "id", "filemanager")
-    local hidden_tab = not tab_index
-        and require("features/sui_menu_hide").findHiddenTab(touch_menu.tab_item_table, "filemanager")
-    if not tab_index and not hidden_tab then return nil end
+-- when the user has hidden that tab from the menu. The tab is looked up in the
+-- reader menu's own tabs, whatever object hosts the panel. nil when the menu
+-- has no such tab.
+local function buildBookExitButton(touch_menu, ui, refs, m)
+    local tabs = ui.menu and ui.menu.tab_item_table
+    if not tabs then return nil end
+    local tab_index = tabIndexBy(ui.menu, "id", "filemanager")
+    local fm_tab = tab_index and tabs[tab_index]
+        or require("features/sui_menu_hide").findHiddenTab(tabs, "filemanager")
+    if not fm_tab then return nil end
 
     local spec  = buttonSpec(m.btn_size)
     local label = _("Exit")
@@ -1051,12 +1055,8 @@ local function buildBookExitButton(touch_menu, refs, m)
     table.insert(refs.buttons, {
         widget   = frame,
         callback = function()
-            if tab_index then
-                touch_menu:switchMenuTab(tab_index)
-            else
-                if touch_menu.touch_menu_callback then touch_menu.touch_menu_callback() end
-                hidden_tab.callback()
-            end
+            if touch_menu.touch_menu_callback then touch_menu.touch_menu_callback() end
+            fm_tab.callback()
             return true -- the tab callback already closed the menu
         end,
     })
@@ -1065,14 +1065,14 @@ end
 
 -- Action buttons on the left of the text column, with the Exit button at its
 -- right end. nil when the row would be empty.
-local function buildBookActionRow(touch_menu, refs, m)
+local function buildBookActionRow(touch_menu, ui, refs, m)
     local buttons = HorizontalGroup:new{ align = "top" }
     local groups, focus_row = buildActionWidgets(touch_menu, refs, buttonFactory(m.btn_size))
     for i, group in ipairs(groups) do
         if i > 1 then table.insert(buttons, HorizontalSpan:new{ width = m.btn_gap }) end
         table.insert(buttons, group)
     end
-    local exit = buildBookExitButton(touch_menu, refs, m)
+    local exit = buildBookExitButton(touch_menu, ui, refs, m)
     if #buttons == 0 and not exit then return nil end
     if exit then
         -- Exit joins the buttons' focus row, creating it when there are no buttons.
@@ -1108,7 +1108,7 @@ local function buildBookPanel(touch_menu, ui)
     if info then
         table.insert(column, tapArea(refs, info, showBookStatus))
     end
-    local actions = buildBookActionRow(touch_menu, refs, m)
+    local actions = buildBookActionRow(touch_menu, ui, refs, m)
     if actions then
         if info then table.insert(column, VerticalSpan:new{ width = m.block_gap }) end
         table.insert(column, actions)
@@ -1154,14 +1154,14 @@ end
 -- ---------------------------------------------------------------------------
 
 -- Layout of the panel in `menu`, plus the reader UI for the Book layout.
--- Book applies only to the reader menu of an open document with that layout
--- selected; every other menu uses the classic layout.
+-- Book applies only to the panel tab of the reader menu, with a document open
+-- and that layout selected; every other menu uses the classic layout.
 local function resolveLayout(menu)
-    if getReaderLayout() == LAYOUT.BOOK then
+    if getReaderLayout() == LAYOUT.BOOK
+            and menu.item_table._sui_qs_target == MenuHooks.TARGET.READER then
         local RUI = package.loaded["apps/reader/readerui"]
         local ui  = RUI and RUI.instance
-        if ui and ui.document and ui.doc_props
-                and ui.menu and ui.menu.tab_item_table == menu.tab_item_table then
+        if ui and ui.document and ui.doc_props then
             return LAYOUT.BOOK, ui
         end
     end
@@ -1350,20 +1350,30 @@ end
 -- The panel tab entry has _sui_qs_panel=true on the item_table so that
 -- the patched updateItems knows to switch to panel mode.
 
-local _panel_tab = {
-    id       = "_sui_qs_panel",  -- lets sui_style.lua's icon-slot system (Style ▸ Icons ▸ Tab Bar) reference this tab
-    icon     = "simpleui_settings",
-    remember = false,
-    -- _sui_qs_panel flag consumed by the patched updateItems
-    _sui_qs_panel = true,
+-- One descriptor per menu; `_sui_qs_target` tells the panel which menu it is
+-- drawn in, whatever object hosts the tab.
+local function makePanelTab(target)
+    return {
+        id       = "_sui_qs_panel",  -- lets sui_style.lua's icon-slot system (Style ▸ Icons ▸ Tab Bar) reference this tab
+        icon     = "simpleui_settings",
+        remember = false,
+        -- _sui_qs_panel flag consumed by the patched updateItems
+        _sui_qs_panel  = true,
+        _sui_qs_target = target,
+    }
+end
+
+local _panel_tabs = {
+    [MenuHooks.TARGET.READER] = makePanelTab(MenuHooks.TARGET.READER),
+    [MenuHooks.TARGET.FM]     = makePanelTab(MenuHooks.TARGET.FM),
 }
 
 --- Applies the user's stored icon override (Style ▸ Icons ▸ Tab Bar ▸
---- "SimpleUI Quick Settings") to the shared panel-tab descriptor, or falls
---- back to the default "simpleui_settings" icon. `_panel_tab` is the exact
---- same table object inserted by reference into both FileManagerMenu's and
---- ReaderMenu's tab_item_table, so mutating its `.icon` field here updates
---- the tab everywhere it appears, independent of injection/patch ordering.
+--- "SimpleUI Quick Settings") to the panel-tab descriptors, or falls back to
+--- the default "simpleui_settings" icon. The descriptors are inserted by
+--- reference into the menus' tab_item_table, so mutating their `.icon` field
+--- here updates the tab everywhere it appears, independent of
+--- injection/patch ordering.
 function QSBar.refreshPanelTabIcon()
     local ok_ss, SUIStyle = pcall(require, "features/sui_style")
     local override_path = ok_ss and SUIStyle and SUIStyle.getIcon("sui_tab_qs_panel")
@@ -1371,7 +1381,9 @@ function QSBar.refreshPanelTabIcon()
     if override_path and ok_ss and SUIStyle.registerTabIconName then
         name = SUIStyle.registerTabIconName("sui_tab_qs_panel", override_path)
     end
-    _panel_tab.icon = name or "simpleui_settings"
+    for _t, tab in pairs(_panel_tabs) do
+        tab.icon = name or "simpleui_settings"
+    end
 end
 
 --- Index of the panel tab in `menu.tab_item_table`, or nil when absent.
@@ -1382,10 +1394,10 @@ end
 --- Inserts the panel as the first tab. TouchMenu only auto-activates a tab
 --- with `remember = false` at index 1, so the panel must stay first to be
 --- usable as the opening tab.
-local function injectPanelTab(menu)
+local function injectPanelTab(menu, target)
     if not isEnabled() or type(menu.tab_item_table) ~= "table" then return end
     if panelTabIndex(menu) then return end
-    table.insert(menu.tab_item_table, 1, _panel_tab)
+    table.insert(menu.tab_item_table, 1, _panel_tabs[target])
 end
 
 --- Opens the menu on the panel when the user enabled that for `target`.
