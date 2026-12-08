@@ -1161,7 +1161,7 @@ function M.sui_build_system_icons(plugin, ctx_menu, ctx)
                 if slot.group == group_id then
                     if not added_title then
                         rows[#rows + 1] = {
-                            text = group_name:upper(),
+                            text = require("features/sui_label_style").upper(group_name),
                             is_divider = true,
                             sui_build = function(ctx)
                                 return require("engines/sui_window").SectionLabel{
