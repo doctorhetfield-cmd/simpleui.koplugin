@@ -61,6 +61,10 @@
 --                             Config.declareTextColors; render picks the colour with
 --                             SUIStyle.textColor(style, ctx.palette, default).
 --
+--   M.readCfg(pfx)           → table        (optional; settings snapshot the screen
+--                                            engine keeps in ctx.cfg[M.id] while the
+--                                            module is enabled, until a settings change;
+--                                            ctx.cfg[M.id].text is added on top)
 --   M.isEnabled(pfx)         → bool         (optional; replaces enabled_key)
 --   M.build(w, ctx)          → widget | nil
 --   M.getHeight(ctx)         → number
@@ -122,9 +126,9 @@
 --                                    screen engine skips the module-wide
 --                                    chrome and builds it at the full column
 --                                    width, label insets included
--- Registry.baseId / isInstance / getInstanceIndex / getInstanceKeys resolve
--- instances generically; nothing outside the registry should match on id
--- patterns.
+-- Registry.baseId / isInstance / isBaseEnabled / getInstanceIndex /
+-- getInstanceKeys resolve instances generically; nothing outside the registry
+-- should match on id patterns.
 --
 -- ADDING A BUILT-IN MODULE: append a line to MODULES (with a `lazy` manifest
 -- when the module qualifies, see MODULES). Nothing else.
@@ -155,9 +159,15 @@ local _ = require("infra/sui_i18n").translate
 -- An entry with `lazy` is represented by a proxy descriptor that answers
 -- id / enabled_key / default_on from the manifest and requires the module on
 -- the first access to any other field, so modules that are off never load.
--- Only for modules without M.isEnabled, M.sub_modules or M.instanciable; the
--- manifest must match the module (checked when it loads).
--- An entry with `instanciable` is an instanciable base (M.instanciable).
+-- Only for modules without M.isEnabled or M.sub_modules; the manifest must
+-- match the module (checked when it loads).
+-- An entry with `instanciable` is an instanciable base (M.instanciable). With
+-- `lazy` its manifest is { id, name, category, instances_key, bare_instance,
+-- default_on }: the base proxy answers id / name / category / instanciable /
+-- instances_key / bare_instance (enough for the Add Module picker), and
+-- each instance is a proxy answering id, enabled_key (instance id ..
+-- "_enabled") and default_on, resolved to the module's makeInstance(id) on the
+-- first access to any other field.
 local MODULES = {
     { require_mod = "modules/sui_module_clock"         },
     { require_mod = "modules/sui_module_quote",
@@ -170,8 +180,10 @@ local MODULES = {
       lazy = { id = "new_books",     enabled_key = "new_books_enabled",     default_on = false } },
     -- Also the TBR data/API layer the collection hooks expect loaded.
     { require_mod = "modules/sui_module_tbr"           },
-    { require_mod = "modules/sui_module_coverdeck",
-      lazy = { id = "coverdeck",     enabled_key = "coverdeck_enabled",     default_on = false } },
+    { require_mod = "modules/sui_module_coverdeck",       instanciable = true,
+      lazy = { id = "coverdeck", name = _("Cover Deck"), category = "books",
+               instances_key = "simpleui_coverdeck_instances",
+               bare_instance = true, default_on = false } },
     { require_mod = "modules/sui_module_collections",
       lazy = { id = "collections",   enabled_key = "collections_enabled",   default_on = false } },
     { require_mod = "modules/sui_module_feat_coll",      instanciable = true },
@@ -213,16 +225,114 @@ local function _isBareInstance(base, id)
     return base.bare_instance == true and id == base.id
 end
 
+-- Proxy descriptor → its MODULES entry, its instance id when it stands for an
+-- instance, and the module or descriptor behind it, for lazy entries (see
+-- MODULES), weak so a dropped instance proxy is collected. MODULES entry → its
+-- proxy and instance id → its proxy, both kept across Registry.invalidate().
+local _proxies = setmetatable({}, { __mode = "k" })
+local _proxy_of = {}
+local _inst_proxy_of = {}
+
+-- Warns when a lazy manifest no longer matches what it stands for.
+local function _checkManifest(def, mod, inst_id)
+    local m = def.lazy
+    local stale
+    if inst_id then
+        stale = mod.id ~= inst_id or mod.enabled_key ~= inst_id .. "_enabled"
+            or (mod.default_on ~= false) ~= m.default_on or mod.isEnabled
+    elseif def.instanciable then
+        stale = mod.id ~= m.id or not mod.instanciable or type(mod.makeInstance) ~= "function"
+            or mod.instances_key ~= m.instances_key or mod.category ~= m.category
+            or (mod.bare_instance == true) ~= (m.bare_instance == true)
+    else
+        stale = mod.id ~= m.id or mod.enabled_key ~= m.enabled_key
+            or (mod.default_on ~= false) ~= m.default_on
+            or mod.isEnabled or mod.sub_modules or mod.instanciable
+    end
+    if stale then
+        logger.warn("simpleui: moduleregistry: lazy manifest out of date for '"
+            .. def.require_mod .. "'" .. (inst_id and (" (" .. inst_id .. ")") or ""))
+    end
+end
+
+-- The real module (or instance descriptor) behind a proxy, required on first
+-- use; nil when it fails.
+local _resolve
+local function _resolveBase(def)
+    return _resolve(_proxy_of[def])
+end
+function _resolve(proxy)
+    local p = _proxies[proxy]
+    if p.mod == nil then
+        local def = p.def
+        if p.inst_id then
+            local base = _resolveBase(def)
+            local inst = base and base.makeInstance(p.inst_id)
+            p.mod = type(inst) == "table" and inst or false
+        else
+            local ok, mod = pcall(require, def.require_mod)
+            if not ok or type(mod) ~= "table" then
+                logger.warn("simpleui: moduleregistry: failed to load '" .. def.require_mod .. "': " .. tostring(mod))
+                mod = false
+            end
+            p.mod = mod
+        end
+        if p.mod then _checkManifest(def, p.mod, p.inst_id) end
+    end
+    return p.mod or nil
+end
+
+local _proxy_mt = {
+    __index = function(t, k)
+        local mod = _resolve(t)
+        if mod then return mod[k] end
+    end,
+    __newindex = function(t, k, v)
+        local mod = _resolve(t)
+        if mod then mod[k] = v end
+    end,
+}
+
+-- Proxy of a lazy MODULES entry: the module itself, or the base of an
+-- instanciable entry.
+local function _makeProxy(def)
+    local m = def.lazy
+    local fields
+    if def.instanciable then
+        fields = { id = m.id, name = m.name, category = m.category, instanciable = true,
+                   instances_key = m.instances_key, bare_instance = m.bare_instance }
+    else
+        fields = { id = m.id, enabled_key = m.enabled_key, default_on = m.default_on }
+    end
+    local proxy = setmetatable(fields, _proxy_mt)
+    _proxies[proxy] = { def = def }
+    _proxy_of[def] = proxy
+    return proxy
+end
+
+-- Proxy of instance `inst_id` of a lazy instanciable entry.
+local function _instanceProxy(def, inst_id)
+    local proxy = _inst_proxy_of[inst_id]
+    if proxy then return proxy end
+    proxy = setmetatable({ id = inst_id, enabled_key = inst_id .. "_enabled",
+                           default_on = def.lazy.default_on }, _proxy_mt)
+    _proxies[proxy] = { def = def, inst_id = inst_id }
+    _inst_proxy_of[inst_id] = proxy
+    return proxy
+end
+
 -- Base descriptors of every instanciable built-in module, in MODULES order.
--- Reads the require cache only: unlike _load() it never materialises or
--- prunes instances, so it is safe to call at any time (e.g. while a backup
--- is being restored).
+-- Reads the require cache (or the lazy manifest) only: unlike _load() it never
+-- materialises or prunes instances, so it is safe to call at any time (e.g.
+-- while a backup is being restored).
 local _bases_cache = nil
 local function _instanciableBases()
     if _bases_cache then return _bases_cache end
     local bases = {}
     for _, def in ipairs(MODULES) do
-        if def.instanciable then
+        if def.instanciable and def.lazy then
+            bases[#bases + 1] = _proxy_of[def] or _makeProxy(def)
+        elseif def.instanciable then
             local ok, mod = pcall(require, def.require_mod)
             if ok and type(mod) == "table" and mod.instanciable then
                 bases[#bases + 1] = mod
@@ -231,50 +341,6 @@ local function _instanciableBases()
     end
     _bases_cache = bases
     return bases
-end
-
--- Proxy descriptor → its MODULES entry and module, for lazy modules (see
--- MODULES); MODULES entry → its proxy, kept across Registry.invalidate().
-local _proxies = {}
-local _proxy_of = {}
-
--- The real module behind a proxy, required on first use; nil when it fails.
-local function _resolve(proxy)
-    local p = _proxies[proxy]
-    if p.mod == nil then
-        local def = p.def
-        local ok, mod = pcall(require, def.require_mod)
-        if not ok or type(mod) ~= "table" then
-            logger.warn("simpleui: moduleregistry: failed to load '" .. def.require_mod .. "': " .. tostring(mod))
-            p.mod = false
-        else
-            p.mod = mod
-            local m = def.lazy
-            if mod.id ~= m.id or mod.enabled_key ~= m.enabled_key
-                    or (mod.default_on ~= false) ~= m.default_on
-                    or mod.isEnabled or mod.sub_modules or mod.instanciable then
-                logger.warn("simpleui: moduleregistry: lazy manifest out of date for '" .. def.require_mod .. "'")
-            end
-        end
-    end
-    return p.mod or nil
-end
-
-local function _makeProxy(def)
-    local m = def.lazy
-    local proxy = setmetatable({ id = m.id, enabled_key = m.enabled_key, default_on = m.default_on }, {
-        __index = function(t, k)
-            local mod = _resolve(t)
-            if mod then return mod[k] end
-        end,
-        __newindex = function(t, k, v)
-            local mod = _resolve(t)
-            if mod then mod[k] = v end
-        end,
-    })
-    _proxies[proxy] = { def = def }
-    _proxy_of[def] = proxy
-    return proxy
 end
 
 -- Base descriptor an instance id belongs to, or nil for a non-instance id.
@@ -479,7 +545,19 @@ local function _load()
     local placed = _placedInstanceIds()
     -- ── Built-ins ────────────────────────────────────────────────────────────
     for _, def in ipairs(MODULES) do
-        if def.lazy then
+        if def.lazy and def.instanciable then
+            -- Lazy instanciable base: one proxy per persisted instance id.
+            local base = _proxy_of[def] or _makeProxy(def)
+            for _, iid in ipairs(_ensureBareInstance(base, _pruneOrphanInstances(base, placed))) do
+                if not _by_id[iid] then
+                    local proxy = _instanceProxy(def, iid)
+                    _loaded[#_loaded + 1] = proxy
+                    _by_id[iid]           = proxy
+                end
+            end
+            _instanciable[base.id] = base
+            goto continue
+        elseif def.lazy then
             local proxy = _proxy_of[def] or _makeProxy(def)
             _loaded[#_loaded + 1] = proxy
             _by_id[proxy.id]      = proxy
@@ -568,6 +646,16 @@ function Registry.isEnabled(mod, pfx)
     return mod.default_on ~= false
 end
 
+-- True when an instance of the instanciable base `base_id` is enabled under
+-- `pfx`. Reads only the enabled keys, so lazy modules stay unloaded.
+function Registry.isBaseEnabled(base_id, pfx)
+    for _, mod in ipairs(Registry.list()) do
+        local base = _baseOf(mod.id)
+        if base and base.id == base_id and Registry.isEnabled(mod, pfx) then return true end
+    end
+    return false
+end
+
 -- Number of recent books the enabled modules need prefetched into
 -- ctx.recent_fps: the largest M.needs.recent among them, 0 when none asks.
 -- M.needs.recent is a count or a function(pfx) -> count.
@@ -584,10 +672,12 @@ function Registry.getRecentDemand(pfx)
 end
 
 -- True when a module enabled under `pfx` needs the data kind `need` (see
--- M.needs): the entry is true, or a function(pfx) that returns true.
-function Registry.wantsData(pfx, need)
+-- M.needs): the entry is true, or a function(pfx) that returns true. With
+-- `base_id`, only the instances of that instanciable base count.
+function Registry.wantsData(pfx, need, base_id)
     for _, mod in ipairs(Registry.list()) do
-        local n = Registry.isEnabled(mod, pfx) and mod.needs and mod.needs[need]
+        local n = (not base_id or Registry.baseId(mod.id) == base_id)
+            and Registry.isEnabled(mod, pfx) and mod.needs and mod.needs[need]
         if n then
             if type(n) == "function" then n = n(pfx) end
             if n then return true end
@@ -722,6 +812,9 @@ function Registry.destroyInstance(inst_id)
     end
     _by_id[inst_id] = nil
     _default_order  = nil
+    -- A deck created again under this id gets a fresh proxy; the old one
+    -- still resolves for whoever holds it and is then collected.
+    _inst_proxy_of[inst_id] = nil
     -- Determine which instances_key this instance belongs to by checking all
     -- instanciable base modules.
     local function _remove_from_key(key)
@@ -757,6 +850,24 @@ end
 function Registry.purgeInstanceSettings(inst_id, pfx)
     pfx = pfx or "simpleui_hs_"
     local qa_pfx = "simpleui_hs_qa_"
+    local base = _baseOf(inst_id)
+    -- A lazy base not loaded yet: every key of the instance starts with
+    -- pfx .. inst_id .. "_", so drop them by prefix instead of loading the
+    -- module for its suffix list.
+    local p = base and _proxies[base]
+    if p and p.mod == nil then
+        local prefixes = { pfx .. inst_id .. "_", qa_pfx .. inst_id .. "_" }
+        local doomed = {}
+        for k in SUISettings:iterateKeys() do
+            for _i, prefix in ipairs(prefixes) do
+                if type(k) == "string" and k:sub(1, #prefix) == prefix then doomed[#doomed + 1] = k end
+            end
+        end
+        for _i, k in ipairs(doomed) do SUISettings:del(k) end
+        SUISettings:set(pfx    .. "bento_width_" .. inst_id, nil)
+        SUISettings:set(qa_pfx .. "bento_width_" .. inst_id, nil)
+        return
+    end
     -- NOTE: "_scale" and "_item_label_scale" are the real suffixes saved by
     -- sui_config.lua (_modKey / _itemLabelKey) — the old
     -- "_scale_pct" / "_item_label_scale_pct" entries in this list never matched
@@ -768,7 +879,6 @@ function Registry.purgeInstanceSettings(inst_id, pfx)
                        "_show_progress", "_show_text", "_show_overlay",
                        "_show_frame", "_tone", "_solid_bg", "_backdrop",
                        "_grid_rows", "_grid_cols" }
-    local base = _baseOf(inst_id)
     if base and base.setting_suffixes then
         for _, s in ipairs(base.setting_suffixes) do suffixes[#suffixes + 1] = s end
     end

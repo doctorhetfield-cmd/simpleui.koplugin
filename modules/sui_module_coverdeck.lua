@@ -94,26 +94,28 @@ end
 -- Settings keys
 -- ---------------------------------------------------------------------------
 
-local SETTING_SOURCE        = "coverdeck_source"          -- pfx .. this; "recent"|"tbr"
-local SETTING_STYLE         = "coverdeck_style"           -- pfx .. this; "classic"|"flow"
-local SETTING_SHOW_FINISHED = "coverdeck_show_finished"   -- pfx .. this; default OFF
-local STATS_ORDER_KEY       = "coverdeck_stats_order"     -- pfx .. this
-local MAIN_ORDER_KEY        = "coverdeck_main_order"      -- pfx .. this
+-- Settings key suffixes: the key is pfx .. deck id .. suffix (see key()).
+local SETTING_SOURCE        = "_source"          -- "recent"|"tbr"|"favorites"|collection
+local SETTING_STYLE         = "_style"           -- "classic"|"flow"
+local SETTING_SHOW_FINISHED = "_show_finished"   -- default OFF
+local SETTING_SHOW_PREFIX   = "_show_"           -- .. element id; default ON
+local STATS_ORDER_KEY       = "_stats_order"
+local MAIN_ORDER_KEY        = "_main_order"
 
 -- Progress badge (pentagon overlay on the centre cover, same drawing
 -- primitive as the book-grid modules' progress badge) — off by default,
--- unlike the coverdeck_show_* elements above. Color follows the same
+-- unlike the _show_* elements above. Color follows the same
 -- "Follow Style / Dark / Light" 3-way choice as the book-grid modules'
 -- own per-badge color override (see engines/sui_book_grid.lua's
 -- GridRenderer.getBadgeColorOverride) — nil means "Follow Style". Named
 -- "Progress Badge" throughout, matching the book-grid/Library terminology
 -- for the same badge_key ("progress").
-local SETTING_SHOW_PROGRESS_BADGE  = "coverdeck_show_progress_badge"   -- pfx .. this; default OFF
-local SETTING_PROGRESS_BADGE_COLOR = "coverdeck_progress_badge_color"  -- pfx .. this; nil|"dark"|"light"|"accent"|"secondary"
+local SETTING_SHOW_PROGRESS_BADGE  = "_show_progress_badge"   -- default OFF
+local SETTING_PROGRESS_BADGE_COLOR = "_progress_badge_color"  -- nil|"dark"|"light"|"accent"|"secondary"
 -- When progress badge is on: also paint it on right-hand peeks (true) or
 -- only on the centre cover (nil/false). Default off, same opt-in
 -- convention as SETTING_SHOW_PROGRESS_BADGE.
-local SETTING_PROGRESS_BADGE_ON_PEEKS = "coverdeck_progress_badge_on_peeks"
+local SETTING_PROGRESS_BADGE_ON_PEEKS = "_progress_badge_on_peeks"
 
 -- Source values of the form COLLECTION_PREFIX .. collection_name select a
 -- user collection as the book source.
@@ -124,6 +126,16 @@ local function collectionNameOf(source)
     if source:sub(1, #COLLECTION_PREFIX) == COLLECTION_PREFIX then
         return source:sub(#COLLECTION_PREFIX + 1)
     end
+end
+
+-- Name of a source as the Source menu shows it.
+local function sourceLabel(source, _lc)
+    local coll_name = collectionNameOf(source)
+    if coll_name then return coll_name end
+    if source == "recent"    then return _lc("Recent Books") end
+    if source == "tbr"       then return _lc("To Be Read") end
+    if source == "favorites" then return _lc("Favorites") end
+    return source
 end
 
 -- Statistics of the stats line, in default order.
@@ -179,110 +191,144 @@ local SIDES = { "left", "right" }
 -- ---------------------------------------------------------------------------
 -- Settings accessors
 -- ---------------------------------------------------------------------------
+-- Every deck reads its settings under its own id: pfx .. id .. suffix.
 
-local function getSource(pfx)
-    return SUISettings:readSetting(pfx .. SETTING_SOURCE) or "recent"
+local function key(id, pfx, suffix)
+    return pfx .. id .. suffix
 end
 
--- bundle (ctx.cfg.coverdeck), when given, supplies the style from the
+local function getSource(id, pfx)
+    return SUISettings:readSetting(key(id, pfx, SETTING_SOURCE)) or "recent"
+end
+
+-- bundle (ctx.cfg[id]), when given, supplies the style from the
 -- pre-read settings snapshot; otherwise it is read live.
-local function getStyleId(pfx, bundle)
+local function getStyleId(id, pfx, bundle)
     local stored = bundle and bundle.style
-    if not bundle then stored = SUISettings:readSetting(pfx .. SETTING_STYLE) end
+    if not bundle then stored = SUISettings:readSetting(key(id, pfx, SETTING_STYLE)) end
     return Config.resolveChoice(stored, STYLE_ORDER, DEFAULT_STYLE)
 end
 
-local function getStyle(pfx, bundle)
-    return CAROUSEL_STYLES[getStyleId(pfx, bundle)]
+local function getStyle(id, pfx, bundle)
+    return CAROUSEL_STYLES[getStyleId(id, pfx, bundle)]
 end
 
-local function showFinished(pfx)
-    return SUISettings:readSetting(pfx .. SETTING_SHOW_FINISHED) == true
+local function showFinished(id, pfx)
+    return SUISettings:readSetting(key(id, pfx, SETTING_SHOW_FINISHED)) == true
 end
 
 -- Same "unset == off" convention as showFinished above — the progress
--- badge is opt-in, unlike the coverdeck_show_* elements below (which
--- default on).
-local function showProgressBadge(pfx)
-    return SUISettings:readSetting(pfx .. SETTING_SHOW_PROGRESS_BADGE) == true
+-- badge is opt-in, unlike the _show_* elements below (which default on).
+local function showProgressBadge(id, pfx)
+    return SUISettings:readSetting(key(id, pfx, SETTING_SHOW_PROGRESS_BADGE)) == true
 end
 
 -- Right-hand peeks also show the progress badge (default off). Only
 -- meaningful when showProgressBadge is on.
-local function showProgressBadgeOnPeeks(pfx)
-    return SUISettings:readSetting(pfx .. SETTING_PROGRESS_BADGE_ON_PEEKS) == true
+local function showProgressBadgeOnPeeks(id, pfx)
+    return SUISettings:readSetting(key(id, pfx, SETTING_PROGRESS_BADGE_ON_PEEKS)) == true
 end
 
 -- nil ("Follow Style") / "dark" / "light" / "accent" / "secondary" — mirrors
--- GridRenderer.getBadgeColorOverride/setBadgeColor's shape, scoped by pfx
--- only since coverdeck is a single-instance module (no per-instance id).
-local function getProgressBadgeColorOverride(pfx)
-    return SUIStyle.badgeChoice(SUISettings:readSetting(pfx .. SETTING_PROGRESS_BADGE_COLOR))
+-- GridRenderer.getBadgeColorOverride/setBadgeColor's shape.
+local function getProgressBadgeColorOverride(id, pfx)
+    return SUIStyle.badgeChoice(SUISettings:readSetting(key(id, pfx, SETTING_PROGRESS_BADGE_COLOR)))
 end
-local function setProgressBadgeColor(pfx, v)
-    SUISettings:saveSetting(pfx .. SETTING_PROGRESS_BADGE_COLOR, SUIStyle.badgeChoice(v)) -- nil = clear override, follow Library
+local function setProgressBadgeColor(id, pfx, v)
+    SUISettings:saveSetting(key(id, pfx, SETTING_PROGRESS_BADGE_COLOR), SUIStyle.badgeChoice(v)) -- nil = clear override, follow Library
 end
 
--- Every coverdeck_show_* key defaults to ON (an unset key reads as true),
--- except SETTING_SHOW_FINISHED above, which is read with `== true` so an
--- unset key defaults to OFF instead.
-local function _showElem(pfx, key)
-    return SUISettings:nilOrTrue(pfx .. "coverdeck_show_" .. key)
+-- Every _show_* key defaults to ON (an unset key reads as true), except
+-- SETTING_SHOW_FINISHED above, which is read with `== true` so an unset key
+-- defaults to OFF instead.
+local function _showElem(id, pfx, elem)
+    return SUISettings:nilOrTrue(key(id, pfx, SETTING_SHOW_PREFIX .. elem))
 end
 
 -- Items show/hide/reorder: rebuild every known screen from fresh settings.
-local function _invalidateCfgCache(_pfx)
+local function _invalidateCfgCache()
     local ok, ScreenEngine = pcall(require, "engines/sui_screen_engine")
     if ok and ScreenEngine and ScreenEngine.invalidateAllCfgAndRefresh then
         ScreenEngine.invalidateAllCfgAndRefresh()
     end
 end
 
-local function _setElemVisible(pfx, key, visible)
-    SUISettings:saveSetting(pfx .. "coverdeck_show_" .. key, visible)
+local function _setElemVisible(id, pfx, elem, visible)
+    SUISettings:saveSetting(key(id, pfx, SETTING_SHOW_PREFIX .. elem), visible)
 end
 
--- bundle (ctx.cfg.coverdeck), when given, supplies the saved orders from the
+-- bundle (ctx.cfg[id]), when given, supplies the saved orders from the
 -- pre-read settings snapshot instead of a fresh SUISettings read.
-local function _getStatsOrder(pfx, bundle)
+local function _getStatsOrder(id, pfx, bundle)
     local saved = bundle and bundle.elem_order
-    if not bundle then saved = SUISettings:readSetting(pfx .. STATS_ORDER_KEY) end
+    if not bundle then saved = SUISettings:readSetting(key(id, pfx, STATS_ORDER_KEY)) end
     return Config.mergeOrder(saved, STAT_IDS)
 end
 
-local function _getMainOrder(pfx, bundle)
+local function _getMainOrder(id, pfx, bundle)
     local saved = bundle and bundle.main_order
-    if not bundle then saved = SUISettings:readSetting(pfx .. MAIN_ORDER_KEY) end
+    if not bundle then saved = SUISettings:readSetting(key(id, pfx, MAIN_ORDER_KEY)) end
     return Config.mergeOrder(saved, MAIN_IDS)
 end
 
 -- Resolves a single element's visibility from the pre-read bundle when
 -- given, falling back to a live settings read otherwise.
-local function _showElemFrom(bundle, pfx, key)
-    if bundle and bundle.show and bundle.show[key] ~= nil then
-        return bundle.show[key]
+local function _showElemFrom(bundle, id, pfx, elem)
+    if bundle and bundle.show and bundle.show[elem] ~= nil then
+        return bundle.show[elem]
     end
-    return _showElem(pfx, key)
+    return _showElem(id, pfx, elem)
+end
+
+-- Elements with a _show_* setting.
+local SHOW_ELEMS = { "title", "author", "progress", "stats", "percent",
+                     "book_days", "book_time", "book_remaining" }
+
+-- Settings snapshot the screen engine keeps in ctx.cfg[id] between builds.
+local function readCfg(id, pfx)
+    local show = {}
+    for _i, elem in ipairs(SHOW_ELEMS) do
+        show[elem] = _showElem(id, pfx, elem)
+    end
+    return {
+        scale         = Config.getModuleScale(id, pfx),
+        thumb_scale   = Config.getThumbScale(id, pfx),
+        lbl_scale     = Config.getItemLabelScale(id, pfx),
+        source        = getSource(id, pfx),
+        style         = SUISettings:readSetting(key(id, pfx, SETTING_STYLE)),
+        show_finished = showFinished(id, pfx),
+        main_order    = SUISettings:readSetting(key(id, pfx, MAIN_ORDER_KEY)),
+        show          = show,
+        elem_order    = SUISettings:readSetting(key(id, pfx, STATS_ORDER_KEY)),
+    }
+end
+
+-- Whether the deck shows a statistic that needs the statistics DB
+-- ("percent" comes from the book's metadata).
+local function needsDb(id, pfx)
+    if not _showElem(id, pfx, "stats") then return false end
+    return _showElem(id, pfx, "book_days") or _showElem(id, pfx, "book_time")
+        or _showElem(id, pfx, "book_remaining")
 end
 
 -- ---------------------------------------------------------------------------
 -- getVisibleElements — single source of truth for what is visible.
 -- Returns a plain table consumed by build() and getHeight() so that any
 -- visibility change only needs to be made in one place. bundle is optional
--- (ctx.cfg.coverdeck); when omitted, everything is read live from settings.
+-- (ctx.cfg[id]); when omitted, everything is read live from settings.
 -- ---------------------------------------------------------------------------
-local function getVisibleElements(pfx, bundle)
-    local stats_order = _getStatsOrder(pfx, bundle)
+local function getVisibleElements(id, pfx, bundle)
+    local stats_order = _getStatsOrder(id, pfx, bundle)
     local has_stat     = false
-    for _i, key in ipairs(stats_order) do
-        if _showElemFrom(bundle, pfx, key) then has_stat = true; break end
+    for _i, elem in ipairs(stats_order) do
+        if _showElemFrom(bundle, id, pfx, elem) then has_stat = true; break end
     end
     return {
-        main_order  = _getMainOrder(pfx, bundle),
-        show_title  = _showElemFrom(bundle, pfx, "title"),
-        show_author = _showElemFrom(bundle, pfx, "author"),
-        progress    = _showElemFrom(bundle, pfx, "progress"),
-        show_stats  = _showElemFrom(bundle, pfx, "stats"),
+        main_order  = _getMainOrder(id, pfx, bundle),
+        show_title  = _showElemFrom(bundle, id, pfx, "title"),
+        show_author = _showElemFrom(bundle, id, pfx, "author"),
+        progress    = _showElemFrom(bundle, id, pfx, "progress"),
+        show_stats  = _showElemFrom(bundle, id, pfx, "stats"),
         has_stat    = has_stat,
         stats_order = stats_order,
     }
@@ -313,21 +359,21 @@ end
 
 -- Size and colour of a slot's progress badge, from the module's settings and
 -- the centre cover size that keeps the badge uniform on narrower covers.
-local function progressBadgeOpts(slot, pfx)
+local function progressBadgeOpts(slot, id, pfx)
     return {
-        color     = getProgressBadgeColorOverride(pfx),
+        color     = getProgressBadgeColorOverride(id, pfx),
         ref_w     = slot.ref_w,
         ref_h     = slot.ref_h,
-        scale_pct = Config.getBadgeScalePct("coverdeck", pfx),
+        scale_pct = Config.getBadgeScalePct(id, pfx),
     }
 end
 
 -- Badge laid as a widget over a flat cover. Side covers are laid out in
 -- logical coordinates, so their badge keeps its position in RTL layouts.
-local function applyProgressBadge(cover_widget, bd, slot, pfx)
+local function applyProgressBadge(cover_widget, bd, slot, id, pfx)
     local SH = getSH()
     if not SH or not SH.applyProgressBadge then return cover_widget end
-    local opts = progressBadgeOpts(slot, pfx)
+    local opts = progressBadgeOpts(slot, id, pfx)
     opts.allow_mirroring = slot.align == nil
     return SH.applyProgressBadge(cover_widget, bd, slot.w, slot.h, opts)
 end
@@ -456,8 +502,9 @@ end
 function TiltedCover:paintTo(bb, x, y)
     local entry = self.entry
     local tops, heights = entry.tops, entry.heights
-    -- Night mode inverts the screen, so the cover is inverted back to its own colors.
-    local blit = Screen.night_mode and "invertblitFrom" or "blitFrom"
+    -- Night mode inverts the screen, so a cover image is inverted back to its
+    -- own colors; a generated cover keeps the theme's, as the flat ones do.
+    local blit = (Screen.night_mode and not self.generated) and "invertblitFrom" or "blitFrom"
     local col = 0
     while col < self.w do
         local top = tops[col + 1]
@@ -479,7 +526,10 @@ function TiltedCover:paintTo(bb, x, y)
     end
 end
 
-function TiltedCover:handleEvent()
+-- Runs the widget's own handler of the event, such as the D-pad's Focus.
+function TiltedCover:handleEvent(event)
+    local handler = self[event.handler]
+    if handler then return handler(self, unpack(event.args, 1, event.args.n)) end
     return false
 end
 
@@ -577,8 +627,8 @@ local function tiltedKey(slot, variant)
         slot.badge and slot.badge.key or "" }, "|")
 end
 
-local function newTiltedCover(slot, entry)
-    return setmetatable({ w = slot.w, h = slot.h, entry = entry }, TiltedCover)
+local function newTiltedCover(slot, entry, generated)
+    return setmetatable({ w = slot.w, h = slot.h, entry = entry, generated = generated }, TiltedCover)
 end
 
 -- Tilted cover of the slot's book; nil while its image is not available yet.
@@ -601,7 +651,7 @@ local function tiltedPlaceholder(slot, bd)
     local entry = tiltEntry(slot, tiltedKey(slot, "generated"), nil, nil, function()
         return CoverPlaceholder.render(slot.flat_w, h, bd.title, bd.authors)
     end)
-    return entry and newTiltedCover(slot, entry)
+    return entry and newTiltedCover(slot, entry, true)
 end
 
 -- ---------------------------------------------------------------------------
@@ -657,9 +707,9 @@ end
 -- (slot.flat_w wide): { desc, x, y, key }, or nil when the slot carries none.
 -- Painted into the cover before the warp, it is squeezed and tilted with the
 -- artwork, text included.
-local function tiltBadge(SH, slot, bd, pfx, show_badge, on_peeks)
+local function tiltBadge(SH, slot, bd, id, pfx, show_badge, on_peeks)
     if slot.kind ~= "tilt" or not slotWantsBadge(slot, show_badge, on_peeks) then return nil end
-    local desc, margin = SH.coverBadgeDesc(bd, slot.flat_w, slot.h, progressBadgeOpts(slot, pfx))
+    local desc, margin = SH.coverBadgeDesc(bd, slot.flat_w, slot.h, progressBadgeOpts(slot, id, pfx))
     if not desc then return nil end
     local badge_w = CoverWidgets.progressBadgeSize(desc)
     return {
@@ -676,26 +726,32 @@ end
 -- A swipe rebuilds the module synchronously, so every cover it shows that is
 -- not cached yet costs time right then. After a build, the covers that a swipe
 -- to either neighbour would show are therefore made one per scheduler tick,
--- nearest first. A newer build or a reset drops what is still queued.
+-- nearest first. A newer build of the same deck or a reset drops what is
+-- still queued.
 
-local _warmup_step = nil   -- the pending scheduler callback
+local _warmup_steps = {}   -- deck id → its pending scheduler callback
 
-local function cancelWarmup()
-    if _warmup_step then
-        UIManager:unschedule(_warmup_step)
-        _warmup_step = nil
+local function cancelWarmup(id)
+    local step = _warmup_steps[id]
+    if step then
+        UIManager:unschedule(step)
+        _warmup_steps[id] = nil
     end
 end
 
+local function cancelAllWarmups()
+    for id in pairs(_warmup_steps) do cancelWarmup(id) end
+end
+
 -- Makes the cover `slot` shows, ready in its cache. `deck` is the build's
--- context: { SH, pfx, bookData, show_badge, on_peeks, ... }.
+-- context: { id, SH, pfx, bookData, show_badge, on_peeks, ... }.
 local function warmSlot(deck, slot)
     if slot.kind == "center" then
         Config.getStretchedCoverBB(slot.fp, slot.w, slot.h)
         return
     end
     local bd = deck.bookData(slot.fp)
-    slot.badge = tiltBadge(deck.SH, slot, bd, deck.pfx, deck.show_badge, deck.on_peeks)
+    slot.badge = tiltBadge(deck.SH, slot, bd, deck.id, deck.pfx, deck.show_badge, deck.on_peeks)
     if not tiltedCover(slot) and Config.isCoverMissing(slot.fp) then
         tiltedPlaceholder(slot, bd)
     end
@@ -705,7 +761,7 @@ end
 -- through them while `alive()` holds. Slots that are neither the centre nor
 -- tilted draw from caches that need no warming.
 local function scheduleWarmup(deck, cur, alive)
-    cancelWarmup()
+    cancelWarmup(deck.id)
     local queue, queued = {}, {}
     for _i, delta in ipairs(SWIPE_DELTAS) do
         local target = (cur - 1 + delta) % deck.count + 1
@@ -725,13 +781,13 @@ local function scheduleWarmup(deck, cur, alive)
         n = n + 1
         local slot = queue[n]
         if not (slot and alive()) then
-            _warmup_step = nil
+            _warmup_steps[deck.id] = nil
             return
         end
         warmSlot(deck, slot)
         UIManager:scheduleIn(WARMUP_TICK, step)
     end
-    _warmup_step = step
+    _warmup_steps[deck.id] = step
     UIManager:scheduleIn(WARMUP_DELAY, step)
 end
 
@@ -766,9 +822,8 @@ local function _prioritizeCurrent(fps, current_fp)
     return result
 end
 
-local function buildRecentFps(ctx)
+local function buildRecentFps(ctx, show_fin)
     local fps      = {}
-    local show_fin = showFinished(ctx.pfx or "")
     if ctx.current_fp then
         fps[1] = ctx.current_fp
     end
@@ -794,7 +849,7 @@ local function buildTBRFps(ctx)
     return _prioritizeCurrent(ctx._tbr_fps, ctx.current_fp)
 end
 
-local function buildCollectionFps(coll_name, ctx)
+local function buildCollectionFps(coll_name, ctx, show_fin)
     local ok_rc, rc = pcall(require, "readcollection")
     if not (ok_rc and rc) then return {} end
     -- Read the in-process singleton directly, without rc:_read(): that call
@@ -803,7 +858,6 @@ local function buildCollectionFps(coll_name, ctx)
     local coll = rc.coll and rc.coll[coll_name]
     if not coll then return {} end
 
-    local show_fin = showFinished(ctx.pfx or "")
     local list = {}
     local lfs = require("libs/libkoreader-lfs")
     for fp, info in pairs(coll) do
@@ -825,33 +879,34 @@ local function buildCollectionFps(coll_name, ctx)
     return _prioritizeCurrent(raw_fps, ctx.current_fp)
 end
 
-local function buildFavoritesFps(ctx)
+local function buildFavoritesFps(ctx, show_fin)
     local ok_rc, rc = pcall(require, "readcollection")
     local fav_name = (ok_rc and rc and rc.default_collection_name) or "favorites"
-    return buildCollectionFps(fav_name, ctx)
+    return buildCollectionFps(fav_name, ctx, show_fin)
 end
 
-local function getFps(source, ctx)
+-- show_fin: whether finished books stay in the list.
+local function getFps(source, ctx, show_fin)
     local fps
     if source == "tbr" then
         fps = buildTBRFps(ctx)
     elseif source == "favorites" then
-        fps = buildFavoritesFps(ctx)
+        fps = buildFavoritesFps(ctx, show_fin)
     elseif collectionNameOf(source) then
-        fps = buildCollectionFps(collectionNameOf(source), ctx)
+        fps = buildCollectionFps(collectionNameOf(source), ctx, show_fin)
     else
-        fps = buildRecentFps(ctx)
+        fps = buildRecentFps(ctx, show_fin)
     end
     -- Fallback: if chosen source is empty, cascade through the others.
     if not fps or #fps == 0 then
         if source ~= "recent" then
-            fps = buildRecentFps(ctx)
+            fps = buildRecentFps(ctx, show_fin)
         end
         if (not fps or #fps == 0) and source ~= "tbr" then
             fps = buildTBRFps(ctx)
         end
         if (not fps or #fps == 0) and source ~= "favorites" then
-            fps = buildFavoritesFps(ctx)
+            fps = buildFavoritesFps(ctx, show_fin)
         end
     end
     return fps
@@ -861,26 +916,45 @@ end
 -- Module API
 -- ---------------------------------------------------------------------------
 
-local M = {}
-
-M.id          = "coverdeck"
-M.name        = _("Cover Deck")
-M.category    = "books"
-M.label       = nil
-M.enabled_key = "coverdeck_enabled"
-M.default_on  = false
-M.has_covers  = true   -- activates e-ink dithering and cover poll
-M.is_book_mod = true   -- suppresses empty-state when active
-M.needs       = require("engines/sui_book_sources").get("recent").needs
+local BASE_ID = "coverdeck"
 
 -- Text elements with a user-selectable font family and size.
-M.text_elems  = { "title", "author", "info" }
+local TEXT_ELEMS = { "title", "author", "info" }
 
--- The title is bold until the user picks another variant.
-Config.declareTextVariants(M.id, { title = "bold" })
+-- Data the screen engine prepares for a deck: the recent books of the
+-- shared source, and the statistics DB when a DB-backed statistic is shown.
+local function makeNeeds(id)
+    local needs = {}
+    for k, v in pairs(require("engines/sui_book_sources").get("recent").needs) do needs[k] = v end
+    needs.db = function(pfx) return needsDb(id, pfx) end
+    return needs
+end
+
+-- Instanciable base (see modules/sui_moduleregistry.lua): the original deck
+-- is the bare instance BASE_ID, so its settings keys are those of a single
+-- module.
+local M = {}
+
+M.id            = BASE_ID
+M.name          = _("Cover Deck")
+M.category      = "books"
+M.instanciable  = true
+M.bare_instance = true
+M.instances_key = "simpleui_coverdeck_instances"
+M.text_elems    = TEXT_ELEMS
+
+-- Settings of a deck besides the ones every instance has.
+M.setting_suffixes = {
+    SETTING_SOURCE, SETTING_STYLE, SETTING_SHOW_FINISHED, STATS_ORDER_KEY, MAIN_ORDER_KEY,
+    SETTING_SHOW_PROGRESS_BADGE, SETTING_PROGRESS_BADGE_COLOR, SETTING_PROGRESS_BADGE_ON_PEEKS,
+    "_badge_scale", "_cover_hold_mode",
+}
+for _i, elem in ipairs(SHOW_ELEMS) do
+    M.setting_suffixes[#M.setting_suffixes + 1] = SETTING_SHOW_PREFIX .. elem
+end
 
 function M.reset()
-    cancelWarmup()
+    cancelAllWarmups()
     _SH = nil
     BookStats.invalidate()
     _tilt_cache:clear()
@@ -951,26 +1025,55 @@ local function fontSizes(scale, _lbl_scale, styles)
            fs(SUIStyle.FS_DETAIL,   7, styles.info)
 end
 
-function M.build(w, ctx)
+local getHeight
+
+-- D-pad stop ids of the covers next to the centre and of the centre cover.
+local FOCUS_IDS = { [-1] = "left", [0] = "book", [1] = "right" }
+
+-- Registers the deck's D-pad stops, left to right: a side cover next to the
+-- centre moves the deck as a tap on it does, the centre cover opens its book.
+-- Called again when covers are patched in, under the same ids.
+local function setFocusStops(id, ctx, slots, nav)
+    if not ctx.kbStops then return end
+    local stops = {}
+    for rel = -1, 1 do
+        for _i, slot in ipairs(slots) do
+            if slot.rel == rel then
+                local cover = slot.container[slot.idx]
+                if not cover._cd_focusable then
+                    cover._cd_focusable = true
+                    UI.makeFocusable(UI.trackDimen(cover), rel == 0 and function() nav:_openCurrent() end
+                        or function() nav:_navigateSide(rel) end)
+                end
+                stops[#stops + 1] = { id = FOCUS_IDS[rel], widget = cover }
+            end
+        end
+    end
+    ctx.kbStops(id, stops)
+end
+
+local function build(id, w, ctx)
     local pfx    = ctx.pfx
 
     -- Use pre-read settings bundle from ctx when available (normal HS path).
-    local c = ctx.cfg and ctx.cfg.coverdeck
-    local source = c and c.source or getSource(pfx)
+    local c = ctx.cfg and ctx.cfg[id]
+    local source = c and c.source or getSource(id, pfx)
 
     logger.dbg("coverdeck: build source=" .. tostring(source)
         .. " current_fp=" .. tostring(ctx.current_fp)
         .. " recent_fps=" .. tostring(ctx.recent_fps and #ctx.recent_fps or "nil"))
 
-    local fps = getFps(source, ctx)
+    local fps = getFps(source, ctx, showFinished(id, pfx))
     if not fps or #fps == 0 then
         logger.dbg(string.format("coverdeck: no books found (source=%s)", tostring(source)))
-        return _emptyPlaceholder(w, M.getHeight(ctx), ctx.text_alpha, ctx.ink)
+        if ctx.kbStops then ctx.kbStops(id, {}) end
+        return _emptyPlaceholder(w, getHeight(id, ctx), ctx.text_alpha, ctx.ink)
     end
 
     local SH = getSH()
     if not SH then
-        return _emptyPlaceholder(w, M.getHeight(ctx), ctx.text_alpha, ctx.ink)
+        if ctx.kbStops then ctx.kbStops(id, {}) end
+        return _emptyPlaceholder(w, getHeight(id, ctx), ctx.text_alpha, ctx.ink)
     end
 
     -- Content colours over the module fill.
@@ -981,34 +1084,34 @@ function M.build(w, ctx)
     -- Scales: c.scale/c.thumb_scale/c.lbl_scale (from ctx.cfg) are raw
     -- values; ctx.landscape_factor is applied on top here.
     local lf          = ctx.landscape_factor or 1
-    local scale       = (c and c.scale       or Config.getModuleScale("coverdeck", pfx)) * lf
-    local thumb_scale = (c and c.thumb_scale or Config.getThumbScale("coverdeck", pfx)) * lf
-    local lbl_scale   = (c and c.lbl_scale   or Config.getItemLabelScale("coverdeck", pfx)) * lf
+    local scale       = (c and c.scale       or Config.getModuleScale(id, pfx)) * lf
+    local thumb_scale = (c and c.thumb_scale or Config.getThumbScale(id, pfx)) * lf
+    local lbl_scale   = (c and c.lbl_scale   or Config.getItemLabelScale(id, pfx)) * lf
 
     -- Carousel geometry (center_w below) is a percentage of inner_w, which
     -- is already narrowed for landscape upstream. Applying `lf` on top of
     -- that would narrow it twice, so this uses the raw scale instead.
     -- scale/thumb_scale above (with lf) remain for fixed-pixel elements
     -- (fonts, bar height) that aren't width-derived.
-    local raw_scale       = c and c.scale       or Config.getModuleScaleRaw("coverdeck", pfx)
-    local raw_thumb_scale = c and c.thumb_scale or Config.getThumbScaleRaw("coverdeck", pfx)
+    local raw_scale       = c and c.scale       or Config.getModuleScaleRaw(id, pfx)
+    local raw_thumb_scale = c and c.thumb_scale or Config.getThumbScaleRaw(id, pfx)
     local cs              = raw_scale * raw_thumb_scale
 
     -- Visibility flags: uses the pre-read bundle when available, otherwise
     -- reads settings directly.
-    local vis = getVisibleElements(pfx, c)
+    local vis = getVisibleElements(id, pfx, c)
     local main_order      = vis.main_order
     local show_title      = vis.show_title
     local show_author     = vis.show_author
     local show_progress   = vis.progress
     local show_stats      = vis.show_stats
     local stats_order     = vis.stats_order
-    local show_progress_badge         = showProgressBadge(pfx)
-    local show_progress_badge_on_peeks = showProgressBadgeOnPeeks(pfx)
+    local show_progress_badge         = showProgressBadge(id, pfx)
+    local show_progress_badge_on_peeks = showProgressBadgeOnPeeks(id, pfx)
 
     -- Carousel dimensions: center_w is a percentage of inner_w (see
     -- _CENTER_W_PCT above), scaled by cs (raw scale * thumb_scale) on top.
-    local style    = getStyle(pfx, c)
+    local style    = getStyle(id, pfx, c)
     local inner_w  = w - PAD * 2
     local center_w = centerWidth(inner_w, cs)
     local center_h = math.floor(center_w * COVER_ASPECT)
@@ -1028,10 +1131,12 @@ function M.build(w, ctx)
 
     local count  = #fps
     -- The centre is always fps[1] by default. Swipe navigation is
-    -- session-scoped: stored in ctx, not persisted across sessions.
-    local curIdx = ctx.coverdeck_cur_idx or 1
+    -- session-scoped: stored in ctx per deck, not persisted across sessions.
+    local cur_by_id = ctx.coverdeck_cur_idx or {}
+    ctx.coverdeck_cur_idx = cur_by_id
+    local curIdx = cur_by_id[id] or 1
     if curIdx > count then curIdx = 1 end
-    ctx.coverdeck_cur_idx = curIdx
+    cur_by_id[id] = curIdx
 
     -- Book data is resolved once per book per build: the centre book is read
     -- by its cover and again for the text block below.
@@ -1059,10 +1164,10 @@ function M.build(w, ctx)
     }
     for _i, slot in ipairs(slots) do
         local bd = bookData(slot.fp)
-        slot.badge = tiltBadge(SH, slot, bd, pfx, show_progress_badge, show_progress_badge_on_peeks)
+        slot.badge = tiltBadge(SH, slot, bd, id, pfx, show_progress_badge, show_progress_badge_on_peeks)
         local cover = loadSlotCover(SH, slot) or placeholderCover(SH, slot, bd)
         if slotWantsBadgeWidget(slot, show_progress_badge, show_progress_badge_on_peeks) then
-            cover = applyProgressBadge(cover, bd, slot, pfx)
+            cover = applyProgressBadge(cover, bd, slot, id, pfx)
         end
         -- Fresh table per cover so OverlapGroup mutations never corrupt the
         -- slot's base coordinates used by updateCovers.
@@ -1096,7 +1201,7 @@ function M.build(w, ctx)
     -- Falls back to a full refresh when the surgical path is unavailable.
     local function _navigateRefresh(screen)
         if screen._refreshBookModSlot then
-            local ok = screen:_refreshBookModSlot("coverdeck")
+            local ok = screen:_refreshBookModSlot(id)
             if ok then return end
         end
         screen:_refreshImmediate(true)
@@ -1106,25 +1211,33 @@ function M.build(w, ctx)
     local function _navigateBy(self, delta)
         self._cur = (self._cur - 1 + delta) % self._count + 1
         if self._screen then
-            self._screen:_setCoverdeckIdx(self._cur)
+            self._screen:_setCoverdeckIdx(id, self._cur)
             _navigateRefresh(self._screen)
         end
     end
 
+    -- Moves the deck as a tap on the side cover `side` (-1 left, 1 right)
+    -- does: left is previous in LTR, next in RTL.
+    function tappable:_navigateSide(side)
+        _navigateBy(self, BD.mirroredUILayout() and -side or side)
+    end
+
+    function tappable:_openCurrent()
+        if self._open_fn then self._open_fn(self._fps[self._cur]) end
+    end
+
     function tappable:onTap(_, ges)
-        local x        = ges.pos.x - self.dimen.x
-        local mirrored = BD.mirroredUILayout()
-        local side
+        local x = ges.pos.x - self.dimen.x
         if x < self._mid - self._half_cw then
-            side = -1   -- left: previous in LTR, next in RTL
+            self:_navigateSide(-1)
         elseif x > self._mid + self._half_cw then
-            side = 1    -- right: next in LTR, previous in RTL
-        elseif self._open_fn then
-            self._open_fn(self._fps[self._cur])
+            self:_navigateSide(1)
+        else
+            self:_openCurrent()
         end
-        if side then _navigateBy(self, mirrored and -side or side) end
         return true
     end
+    setFocusStops(id, ctx, slots, tappable)
 
     function tappable:onSwipe(_, ges)
         local dir = ges.direction
@@ -1150,7 +1263,7 @@ function M.build(w, ctx)
     -- enabled via "Long press on cover". Holding on a side cover, or with
     -- the setting left at "settings", falls back to the module wrapper's
     -- own hold handling (settings screen).
-    if Config.getCoverHoldMode("coverdeck", ctx.pfx) == "book_dialog" then
+    if Config.getCoverHoldMode(id, ctx.pfx) == "book_dialog" then
         tappable.ges_events.HoldDeck = {
             GestureRange:new{ ges = "hold", range = function() return tappable.dimen end },
         }
@@ -1166,7 +1279,7 @@ function M.build(w, ctx)
         end
         function tappable:onHoldDeckRelease()
             if self._hold_on_center and ctx.hold_fn then
-                ctx.hold_fn(self._fps[self._cur], "coverdeck")
+                ctx.hold_fn(self._fps[self._cur], id)
             end
             return self._hold_on_center or nil
         end
@@ -1174,7 +1287,7 @@ function M.build(w, ctx)
 
     -- Book data for centre cover
     local bd        = bookData(fps[curIdx])
-    local styles    = Config.resolveTextStyles(ctx, M.id, M.text_elems)
+    local styles    = Config.resolveTextStyles(ctx, id, TEXT_ELEMS)
     local title_fs, author_fs, info_fs = fontSizes(scale, lbl_scale, styles)
     local bar_h     = math.max(1, math.floor(SUIStyle.PROGRESS_BAR_H * scale))
     local face_title, bold_title = SUIStyle.getTextFace(styles.title, title_fs)
@@ -1276,7 +1389,7 @@ function M.build(w, ctx)
         }
         local function _update(nb, nd)
             local line = BookStats.line(stats_order,
-                function(key) return _showElemFrom(c, pfx, key) end,
+                function(key) return _showElemFrom(c, id, pfx, key) end,
                 function(key) return BookStats.textFor(key, nb, nd) end)
             _updateColoredText(stats_w, truncateToWidth(line, face_info, stats_max_w), CLR_TEXT_SUB_EFF)
         end
@@ -1313,7 +1426,7 @@ function M.build(w, ctx)
     if count > 1 then
         local screen = ctx._screen_widget
         scheduleWarmup({
-            SH = SH, pfx = pfx, style = style, geometry = geometry, fps = fps, count = count,
+            id = id, SH = SH, pfx = pfx, style = style, geometry = geometry, fps = fps, count = count,
             bookData   = bookData,
             show_badge = show_progress_badge,
             on_peeks   = show_progress_badge_on_peeks,
@@ -1325,6 +1438,7 @@ function M.build(w, ctx)
         final_vg,
     }
     result._cover_slots     = slots
+    result._cd_nav          = tappable
     result._cd_update_funcs = _cd_update_funcs
     result._cd_bd_only_funcs = _cd_bd_only_funcs
     result._center_fp       = fps[curIdx]
@@ -1333,13 +1447,13 @@ end
 
 -- Patches in the covers that arrived since build(). Returns all_done (every
 -- slot resolved) and changed (a cover was patched in by this call).
-function M.updateCovers(widget, ctx)
+local function updateCovers(id, widget, ctx)
     if not widget or not widget._cover_slots then return true, false end
     local SH = getSH()
     if not SH then return true, false end
     local pfx = (ctx and ctx.pfx) or ""
-    local show_badge = showProgressBadge(pfx)
-    local on_peeks   = showProgressBadgeOnPeeks(pfx)
+    local show_badge = showProgressBadge(id, pfx)
+    local on_peeks   = showProgressBadgeOnPeeks(id, pfx)
     local all_done, changed = true, false
     for _, slot in ipairs(widget._cover_slots) do
         local new_cover = not slot.done and loadSlotCover(SH, slot)
@@ -1349,7 +1463,7 @@ function M.updateCovers(widget, ctx)
             -- strip it). A tilted cover brings its badge (slot.badge) along.
             if slotWantsBadgeWidget(slot, show_badge, on_peeks) then
                 local bd = SH.getBookData(slot.fp, ctx and ctx.prefetched and ctx.prefetched[slot.fp])
-                new_cover = applyProgressBadge(new_cover, bd, slot, pfx)
+                new_cover = applyProgressBadge(new_cover, bd, slot, id, pfx)
             end
             -- Fresh offset from the slot's base coordinates so a previous
             -- OverlapGroup paint cannot leave a mirrored value behind.
@@ -1360,10 +1474,11 @@ function M.updateCovers(widget, ctx)
             all_done = false
         end
     end
+    if changed and ctx then setFocusStops(id, ctx, widget._cover_slots, widget._cd_nav) end
     return all_done, changed
 end
 
-function M.updateStats(widget, ctx)
+local function updateStats(id, widget, ctx)
     local actual_widget = (widget._cd_update_funcs or widget._cd_bd_only_funcs) and widget
                           or (widget[1] and (widget[1]._cd_update_funcs or widget[1]._cd_bd_only_funcs) and widget[1])
     if not actual_widget then return false end
@@ -1378,11 +1493,11 @@ function M.updateStats(widget, ctx)
     -- fp build() would produce and bail on mismatch so we never patch the
     -- wrong book's numbers (list/order can change between renders).
     do
-        local c        = ctx.cfg and ctx.cfg.coverdeck
-        local source   = c and c.source or getSource(ctx.pfx)
-        local fps      = getFps(source, ctx)
+        local c        = ctx.cfg and ctx.cfg[id]
+        local source   = c and c.source or getSource(id, ctx.pfx)
+        local fps      = getFps(source, ctx, showFinished(id, ctx.pfx))
         local count    = fps and #fps or 0
-        local cur_idx  = ctx.coverdeck_cur_idx or 1
+        local cur_idx  = ctx.coverdeck_cur_idx and ctx.coverdeck_cur_idx[id] or 1
         if count > 0 and cur_idx > count then cur_idx = 1 end
         local expected_center_fp = count > 0 and fps[cur_idx] or nil
         if expected_center_fp ~= fp then return false end
@@ -1392,7 +1507,7 @@ function M.updateStats(widget, ctx)
     -- Percent/status changes on the badge require a full rebuild — same
     -- contract as GridRenderer.updateStats for progress_style "badge".
     local pfx = (ctx and ctx.pfx) or ""
-    if showProgressBadge(pfx) then return false end
+    if showProgressBadge(id, pfx) then return false end
 
     local bstats
     local pre = ctx.coverdeck_center_stats
@@ -1426,25 +1541,25 @@ function M.updateStats(widget, ctx)
     return true
 end
 
-function M.getHeight(ctx)
+function getHeight(id, ctx)
     local pfx = ctx and ctx.pfx or ""
     -- Uses the pre-read settings bundle from ctx when available. c.scale
     -- is raw; ctx.landscape_factor is applied on top here.
-    local c           = ctx and ctx.cfg and ctx.cfg.coverdeck
+    local c           = ctx and ctx.cfg and ctx.cfg[id]
     local lf          = (ctx and ctx.landscape_factor) or (UI.isLandscape() and UI.getLandscapeFactor() or 1)
-    local scale       = (c and c.scale       or Config.getModuleScale("coverdeck", pfx)) * lf
-    local lbl_scale   = (c and c.lbl_scale   or Config.getItemLabelScale("coverdeck", pfx)) * lf
+    local scale       = (c and c.scale       or Config.getModuleScale(id, pfx)) * lf
+    local lbl_scale   = (c and c.lbl_scale   or Config.getItemLabelScale(id, pfx)) * lf
 
     -- center_w mirrors build(): a percentage of inner_w, using the raw
     -- scale (no `lf`) since ctx.col_w is already narrowed for landscape.
     -- getHeight has no real widget width to work with, so estimate one.
-    local raw_scale       = c and c.scale       or Config.getModuleScaleRaw("coverdeck", pfx)
-    local raw_thumb_scale = c and c.thumb_scale or Config.getThumbScaleRaw("coverdeck", pfx)
+    local raw_scale       = c and c.scale       or Config.getModuleScaleRaw(id, pfx)
+    local raw_thumb_scale = c and c.thumb_scale or Config.getThumbScaleRaw(id, pfx)
     local w_estimate       = (ctx and (ctx.col_w or ctx.inner_w)) or UI.getInnerW()
     local inner_w_estimate = w_estimate - PAD * 2
 
     -- Visibility flags: uses the pre-read bundle when available, mirroring build().
-    local vis = getVisibleElements(pfx, c)
+    local vis = getVisibleElements(id, pfx, c)
     local show_title  = vis.show_title
     local show_author = vis.show_author
 
@@ -1454,7 +1569,7 @@ function M.getHeight(ctx)
 
     -- Must mirror the face sizes used in build(), or the reserved height
     -- undershoots the rendered text and it gets clipped by the module's frame.
-    local styles = Config.resolveTextStyles(ctx, M.id, M.text_elems)
+    local styles = Config.resolveTextStyles(ctx, id, TEXT_ELEMS)
     local title_fs, author_fs, info_fs = fontSizes(scale, lbl_scale, styles)
 
     if show_title then
@@ -1487,7 +1602,7 @@ end
 -- getMenuItems
 -- ---------------------------------------------------------------------------
 
-function M.getMenuItems(ctx_menu)
+local function getMenuItems(id, ctx_menu)
     local pfx        = ctx_menu.pfx
     local refresh    = ctx_menu.refresh
     local _lc        = ctx_menu._
@@ -1498,16 +1613,16 @@ function M.getMenuItems(ctx_menu)
             enabled_func = function() return not Config.isScaleLinked() end,
             title        = _lc("Scale"),
             info         = _lc("Scale for this module."),
-            get          = function() return Config.getModuleScalePct("coverdeck", pfx) end,
-            set          = function(v) Config.setModuleScale(v, "coverdeck", pfx) end,
+            get          = function() return Config.getModuleScalePct(id, pfx) end,
+            set          = function(v) Config.setModuleScale(v, id, pfx) end,
             refresh      = refresh,
         }),
         Config.makeScaleItem({
             text_func = function() return _lc("Cover Size") end,
             title     = _lc("Cover Size"),
             info      = _lc("Scale for the cover thumbnails only.\n100% is the default size."),
-            get       = function() return Config.getThumbScalePct("coverdeck", pfx) end,
-            set       = function(v) Config.setThumbScale(v, "coverdeck", pfx) end,
+            get       = function() return Config.getThumbScalePct(id, pfx) end,
+            set       = function(v) Config.setThumbScale(v, id, pfx) end,
             refresh   = refresh,
         }),
     }
@@ -1518,19 +1633,18 @@ function M.getMenuItems(ctx_menu)
             { value = "classic", label = _lc("Classic") },
             { value = "flow",    label = _lc("Flow") },
         },
-        get     = function() return getStyleId(pfx) end,
-        set     = function(value) SUISettings:saveSetting(pfx .. SETTING_STYLE, value) end,
+        get     = function() return getStyleId(id, pfx) end,
+        set     = function(value) SUISettings:saveSetting(key(id, pfx, SETTING_STYLE), value) end,
         refresh = refresh,
     }
 
-    local fixed_sources = {
-        { value = "recent",    label = _lc("Recent Books") },
-        { value = "tbr",       label = _lc("To Be Read") },
-        { value = "favorites", label = _lc("Favorites") },
-    }
+    local fixed_sources = {}
+    for _i, value in ipairs{ "recent", "tbr", "favorites" } do
+        fixed_sources[#fixed_sources + 1] = { value = value, label = sourceLabel(value, _lc) }
+    end
 
-    local function getSourceValue() return getSource(pfx) end
-    local function setSource(value) SUISettings:saveSetting(pfx .. SETTING_SOURCE, value) end
+    local function getSourceValue() return getSource(id, pfx) end
+    local function setSource(value) SUISettings:saveSetting(key(id, pfx, SETTING_SOURCE), value) end
 
     -- One option per collection, excluding favorites and TBR (they have
     -- dedicated top-level options).
@@ -1584,15 +1698,7 @@ function M.getMenuItems(ctx_menu)
             end
             return options
         end,
-        current_label = function()
-            local source = getSource(pfx)
-            local coll_name = collectionNameOf(source)
-            if coll_name then return coll_name end
-            for _i, option in ipairs(fixed_sources) do
-                if option.value == source then return option.label end
-            end
-            return source
-        end,
+        current_label = function() return sourceLabel(getSource(id, pfx), _lc) end,
         get     = getSourceValue,
         set     = setSource,
         refresh = refresh,
@@ -1601,19 +1707,19 @@ function M.getMenuItems(ctx_menu)
     -- Items and statistics share one visibility and order model. Changes also
     -- drop the settings snapshot the screens build from.
     local function refreshItems()
-        _invalidateCfgCache(pfx)
+        _invalidateCfgCache()
         refresh()
     end
     local function itemList(opts)
         opts.ctx         = ctx_menu
         opts.refresh     = refreshItems
-        opts.is_visible  = function(key) return _showElem(pfx, key) end
-        opts.set_visible = function(key, visible) _setElemVisible(pfx, key, visible) end
+        opts.is_visible  = function(key) return _showElem(id, pfx, key) end
+        opts.set_visible = function(key, visible) _setElemVisible(id, pfx, key, visible) end
         return Config.makeOrderedItems(opts)
     end
     local stats_list = itemList{
         ids        = STAT_IDS,
-        order_key  = pfx .. STATS_ORDER_KEY,
+        order_key  = key(id, pfx, STATS_ORDER_KEY),
         label      = BookStats.statLabel,
         title      = _lc("Statistics"),
         text       = _lc("Arrange Statistics"),
@@ -1622,7 +1728,7 @@ function M.getMenuItems(ctx_menu)
     local main_list = itemList{
         ids       = MAIN_IDS,
         anchors   = MAIN_ANCHORS,
-        order_key = pfx .. MAIN_ORDER_KEY,
+        order_key = key(id, pfx, MAIN_ORDER_KEY),
         label     = mainLabel,
         title     = _lc("Items"),
         text      = _lc("Arrange Items"),
@@ -1640,8 +1746,8 @@ function M.getMenuItems(ctx_menu)
     end
 
     local text_opts = {
-        mod_id  = M.id,
-        elems   = M.text_elems,
+        mod_id  = id,
+        elems   = TEXT_ELEMS,
         labels  = { title = _lc("Title"), author = _lc("Author"), info = _lc("Statistics") },
         info    = _lc("Size of this text.\n100% is the default size."),
         pfx     = pfx,
@@ -1651,39 +1757,39 @@ function M.getMenuItems(ctx_menu)
     local progress_badge_group = {
         Config.makeBadgeSizeItem{
             info         = _lc("Scale for the progress badge."),
-            enabled_func = function() return showProgressBadge(pfx) end,
-            get          = function() return Config.getBadgeScalePct("coverdeck", pfx) end,
-            set          = function(v) Config.setBadgeScale(v, "coverdeck", pfx) end,
+            enabled_func = function() return showProgressBadge(id, pfx) end,
+            get          = function() return Config.getBadgeScalePct(id, pfx) end,
+            set          = function(v) Config.setBadgeScale(v, id, pfx) end,
             refresh      = refresh,
             _lc          = _lc,
             separator    = true,
         },
         {
             text           = _lc("Progress Badge"),
-            checked_func   = function() return showProgressBadge(pfx) end,
+            checked_func   = function() return showProgressBadge(id, pfx) end,
             keep_menu_open = true,
             callback       = function()
-                SUISettings:saveSetting(pfx .. SETTING_SHOW_PROGRESS_BADGE, not showProgressBadge(pfx))
+                SUISettings:saveSetting(key(id, pfx, SETTING_SHOW_PROGRESS_BADGE), not showProgressBadge(id, pfx))
                 refresh()
             end,
         },
         {
             text           = _lc("On side covers too"),
-            enabled_func   = function() return showProgressBadge(pfx) end,
-            checked_func   = function() return showProgressBadgeOnPeeks(pfx) end,
+            enabled_func   = function() return showProgressBadge(id, pfx) end,
+            checked_func   = function() return showProgressBadgeOnPeeks(id, pfx) end,
             keep_menu_open = true,
             callback       = function()
-                SUISettings:saveSetting(pfx .. SETTING_PROGRESS_BADGE_ON_PEEKS,
-                    not showProgressBadgeOnPeeks(pfx))
+                SUISettings:saveSetting(key(id, pfx, SETTING_PROGRESS_BADGE_ON_PEEKS),
+                    not showProgressBadgeOnPeeks(id, pfx))
                 refresh()
             end,
         },
         Config.makeRadioSubmenuItem{
             text         = _lc("Progress Badge Color"),
-            enabled_func = function() return showProgressBadge(pfx) end,
+            enabled_func = function() return showProgressBadge(id, pfx) end,
             options      = SUIStyle.badgeColorOptions(_lc, _lc("Follow Style")),
-            get          = function() return SUIStyle.badgeChoiceShown(getProgressBadgeColorOverride(pfx)) end,
-            set          = function(v) setProgressBadgeColor(pfx, v) end,
+            get          = function() return SUIStyle.badgeChoiceShown(getProgressBadgeColorOverride(id, pfx)) end,
+            set          = function(v) setProgressBadgeColor(id, pfx, v) end,
             refresh      = refresh,
         },
     }
@@ -1693,10 +1799,10 @@ function M.getMenuItems(ctx_menu)
             source_item,
             {
                 text           = _lc("Show finished books"),
-                checked_func   = function() return showFinished(pfx) end,
+                checked_func   = function() return showFinished(id, pfx) end,
                 keep_menu_open = true,
                 callback       = function()
-                    SUISettings:saveSetting(pfx .. SETTING_SHOW_FINISHED, not showFinished(pfx))
+                    SUISettings:saveSetting(key(id, pfx, SETTING_SHOW_FINISHED), not showFinished(id, pfx))
                     refresh()
                 end,
             },
@@ -1707,7 +1813,7 @@ function M.getMenuItems(ctx_menu)
             extra = {
                 style_item,
                 Config.makeCoverHoldModeItem{
-                    mod_id  = "coverdeck",
+                    mod_id  = id,
                     pfx     = pfx,
                     refresh = refresh,
                     _lc     = _lc,
@@ -1718,7 +1824,7 @@ function M.getMenuItems(ctx_menu)
             {
                 text_func  = function() return _lc("Progress Badge") end,
                 value_func = function()
-                    return showProgressBadge(pfx) and _lc("On") or _lc("Off")
+                    return showProgressBadge(id, pfx) and _lc("On") or _lc("Off")
                 end,
                 sub_item_table = progress_badge_group,
             },
@@ -1747,6 +1853,40 @@ function M.getMenuItems(ctx_menu)
             },
         },
     }, ctx_menu)
+end
+
+-- ---------------------------------------------------------------------------
+-- Instances
+-- ---------------------------------------------------------------------------
+
+-- Descriptor of deck `inst_id` (see modules/sui_moduleregistry.lua).
+function M.makeInstance(inst_id)
+    -- The title is bold until the user picks another variant.
+    Config.declareTextVariants(inst_id, { title = "bold" })
+    local D = {
+        id          = inst_id,
+        name        = M.name,
+        category    = M.category,
+        label       = nil,
+        enabled_key = inst_id .. "_enabled",
+        default_on  = false,
+        has_covers  = true,   -- activates e-ink dithering and cover poll
+        is_book_mod = true,   -- suppresses empty-state when active
+        needs       = makeNeeds(inst_id),
+        text_elems  = TEXT_ELEMS,
+    }
+    function D.build(w, ctx) return build(inst_id, w, ctx) end
+    function D.getHeight(ctx) return getHeight(inst_id, ctx) end
+    function D.getMenuItems(ctx_menu) return getMenuItems(inst_id, ctx_menu) end
+    function D.updateStats(widget, ctx) return updateStats(inst_id, widget, ctx) end
+    function D.updateCovers(widget, ctx) return updateCovers(inst_id, widget, ctx) end
+    function D.readCfg(pfx) return readCfg(inst_id, pfx) end
+    return D
+end
+
+-- Layout-editor summary of a deck: its source.
+function M.getSummary(inst_id, pfx)
+    return sourceLabel(getSource(inst_id, pfx), _)
 end
 
 Memory.onReset(M.reset)

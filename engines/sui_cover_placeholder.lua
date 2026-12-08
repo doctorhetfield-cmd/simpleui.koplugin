@@ -200,12 +200,14 @@ function Placeholder.buildCropped(w, h, title, authors, align)
     slice:blitFrom(sheet, 0, 0, align == "right" and (full_w - w) or 0, 0, w, h)
     sheet:free()
 
+    -- Drawn in the theme's colors: night mode must not invert it back.
     return ImageWidget:new{
-        image            = slice,
-        image_disposable = true,
-        width            = w,
-        height           = h,
-        scale_factor     = 1,
+        image                 = slice,
+        image_disposable      = true,
+        width                 = w,
+        height                = h,
+        scale_factor          = 1,
+        original_in_nightmode = false,
     }
 end
 

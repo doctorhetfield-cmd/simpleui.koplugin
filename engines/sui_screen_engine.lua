@@ -1575,6 +1575,7 @@ function ScreenWidget:_buildCtx()
     -- The bundle is cached cross-instance and only cleared on settings change.
     -- scale/thumb_scale/lbl_scale below are RAW; sui_module_currently.lua and
     -- sui_module_coverdeck.lua apply ctx.landscape_factor at the point of use.
+    -- Modules that declare M.readCfg supply their own snapshot.
     local cfg = self._cfg_cache
     if not cfg then
         cfg = {
@@ -1602,41 +1603,23 @@ function ScreenWidget:_buildCtx()
                     book_remaining = SUISettings:nilOrTrue(self._pfx .. "currently_show_book_remaining"),
                 },
             },
-            coverdeck = {
-                scale         = Config.getModuleScale("coverdeck", self._pfx),
-                thumb_scale   = Config.getThumbScale("coverdeck", self._pfx),
-                lbl_scale     = Config.getItemLabelScale("coverdeck", self._pfx),
-                source        = SUISettings:readSetting(self._pfx .. "coverdeck_source") or "recent",
-                style         = SUISettings:readSetting(self._pfx .. "coverdeck_style"),
-                show_finished = SUISettings:readSetting(self._pfx .. "coverdeck_show_finished") == true,
-                main_order    = SUISettings:readSetting(self._pfx .. "coverdeck_main_order"),
-                show = {
-                    title    = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_title"),
-                    author   = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_author"),
-                    progress = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_progress"),
-                    stats    = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_stats"),
-                    percent  = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_percent"),
-                    book_days      = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_book_days"),
-                    book_time      = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_book_time"),
-                    book_remaining = SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_book_remaining"),
-                },
-                elem_order    = SUISettings:readSetting(self._pfx .. "coverdeck_stats_order"),
-            },
         }
-        -- Text styles of every enabled module that declares user-selectable
-        -- text elements (M.text_elems). This cache is dropped together with
-        -- the enabled-modules cache.
+        -- Settings snapshots (M.readCfg) and text styles (M.text_elems) of
+        -- every enabled module. This cache is dropped together with the
+        -- enabled-modules cache.
         for _i, mod in ipairs(Registry.list()) do
-            if Registry.isEnabled(mod, self._pfx) and mod.text_elems then
-                cfg[mod.id] = cfg[mod.id] or {}
-                cfg[mod.id].text = Config.readTextStyles(mod.id, mod.text_elems, self._pfx)
+            if Registry.isEnabled(mod, self._pfx) then
+                if mod.readCfg then cfg[mod.id] = mod.readCfg(self._pfx) end
+                if mod.text_elems then
+                    cfg[mod.id] = cfg[mod.id] or {}
+                    cfg[mod.id].text = Config.readTextStyles(mod.id, mod.text_elems, self._pfx)
+                end
             end
         end
         self._cfg_cache = cfg
     end
 
     local mod_c  = Registry.get("currently")
-    local mod_cd = Registry.get("coverdeck")
     local show_c = mod_c and Registry.isEnabled(mod_c, self._pfx)
     local show_r = Registry.getRecentDemand(self._pfx) > 0
 
@@ -1666,17 +1649,9 @@ function ScreenWidget:_buildCtx()
     local needs_db    = Registry.wantsData(self._pfx, "db")
     local wants_stats = rg_active or Registry.wantsData(self._pfx, "stats")
 
-    -- Determine whether the coverdeck needs DB access (i.e. at least one stat
-    -- beyond "percent" is visible).  "percent" comes from prefetched metadata
-    -- and never requires a DB query.
-    local cd_cfg = cfg and cfg.coverdeck
-    local coverdeck_needs_db = mod_cd and Registry.isEnabled(mod_cd, self._pfx) and (
-        (cd_cfg and cd_cfg.show and cd_cfg.show.stats ~= false and
-            (cd_cfg.show.book_days or cd_cfg.show.book_time or cd_cfg.show.book_remaining))
-        or (not (cd_cfg and cd_cfg.show) and (
-            SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_book_days") or
-            SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_book_time") or
-            SUISettings:nilOrTrue(self._pfx .. "coverdeck_show_book_remaining"))))
+    -- Whether an enabled Cover Deck shows a statistic backed by the
+    -- statistics DB (see its M.needs.db).
+    local coverdeck_needs_db = Registry.wantsData(self._pfx, "db", "coverdeck")
 
     -- "currently" always needs the DB when active (all its stats are DB-backed).
     -- The "recent" module shows no DB-backed stats, so it is excluded.
@@ -3209,9 +3184,12 @@ function ScreenWidget:_refresh(keep_cache, books_only, stats_only, page_turn)
     end)
 end
 
-function ScreenWidget:_setCoverdeckIdx(idx)
-    if self._ctx_cache then
-        self._ctx_cache.coverdeck_cur_idx = idx
+-- Centre cover of the Cover Deck `mod_id`, kept for the session.
+function ScreenWidget:_setCoverdeckIdx(mod_id, idx)
+    local cache = self._ctx_cache
+    if cache then
+        cache.coverdeck_cur_idx = cache.coverdeck_cur_idx or {}
+        cache.coverdeck_cur_idx[mod_id] = idx
     end
 end
 

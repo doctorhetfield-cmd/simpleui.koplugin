@@ -1214,7 +1214,6 @@ function SimpleUIPlugin:onCloseDocument()
     -- block re-deciding activity against a single hardcoded pfx.
     local mod_rg   = Registry.get("reading_goals")
     local mod_cr   = Registry.get("currently")
-    local mod_cd   = Registry.get("coverdeck")
 
     local stats_active_for     = {}
     local currently_active_for = {}
@@ -1232,7 +1231,7 @@ function SimpleUIPlugin:onCloseDocument()
         any_stats_active = any_stats_active or s_active
 
         local c_active  = mod_cr and Registry.isEnabled(mod_cr, pfx) or false
-        local cd_active = mod_cd and Registry.isEnabled(mod_cd, pfx) or false
+        local cd_active = Registry.isBaseEnabled("coverdeck", pfx)
         currently_active_for[id] = c_active
         coverdeck_active_for[id] = cd_active
         any_currently_active = any_currently_active or c_active

@@ -151,6 +151,45 @@ local function _clearHsKeys()
     for _i, k in ipairs(keys) do SUISettings:delNoFlush(k) end
 end
 
+-- Instance ids of each instance list that sit on a Custom Screen. The lists
+-- are global, but a Home Screen preset must leave those instances alone.
+local function _customScreenInstances()
+    local placed = {}
+    for _i, screen in ipairs(require("infra/sui_custom_screens").list()) do
+        local layout = SUISettings:get(screen.layout_key)
+        for _j, page in ipairs(type(layout) == "table" and layout.pages or {}) do
+            for _k, entry in ipairs(page.modules or {}) do
+                local mod_id = type(entry) == "table" and entry.id or entry
+                if mod_id then placed[mod_id] = true end
+            end
+        end
+    end
+    local kept = {}
+    for _i, key in ipairs(require("modules/sui_moduleregistry").getInstanceKeys()) do
+        for _j, iid in ipairs(SUISettings:get(key) or {}) do
+            if placed[iid] then
+                kept[key] = kept[key] or {}
+                table.insert(kept[key], iid)
+            end
+        end
+    end
+    return kept
+end
+
+-- Adds the instances kept by _customScreenInstances back to their lists.
+local function _restoreCustomScreenInstances(kept)
+    for key, ids in pairs(kept) do
+        local list = SUISettings:get(key)
+        list = type(list) == "table" and list or {}
+        local listed = {}
+        for _i, iid in ipairs(list) do listed[iid] = true end
+        for _i, iid in ipairs(ids) do
+            if not listed[iid] then list[#list + 1] = iid end
+        end
+        SUISettings:setNoFlush(key, list)
+    end
+end
+
 local function _countKeys(t)
     local n = 0
     for _ in pairs(t) do n = n + 1 end
@@ -419,11 +458,13 @@ function SUIPresets.apply(name)
         logger.warn("simpleui/presets: apply() — preset '", name, "' not found")
         return false
     end
+    local kept = _customScreenInstances()
     _clearHsKeys()
     -- Copies, so editing the live settings never alters the stored preset.
     for k, v in pairs(snapshot) do
         if _hsMatchesKey(k) then SUISettings:setNoFlush(k, deepCopy(v)) end
     end
+    _restoreCustomScreenInstances(kept)
     -- The saved instance lists may differ from the ones the registry loaded.
     require("modules/sui_moduleregistry").invalidate()
     SUISettings:flush()
@@ -446,6 +487,7 @@ function SUIPresets.applyBuiltin(id)
     -- it only fills what was just cleared. Any module-owned key with no
     -- entry there simply reads back as nil, and per-module getters already
     -- fall back to their own local default in that case.
+    local kept = _customScreenInstances()
     _clearHsKeys()
     require("infra/sui_config").applyFirstRunDefaults()
 
@@ -460,6 +502,7 @@ function SUIPresets.applyBuiltin(id)
             SUISettings:setNoFlush(k, deepCopy(v))
         end
     end
+    _restoreCustomScreenInstances(kept)
 
     local active_set = {}
     local function entry_id(entry)
