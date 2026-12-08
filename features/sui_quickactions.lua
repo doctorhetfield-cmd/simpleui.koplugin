@@ -669,9 +669,8 @@ local function _registerBuiltins()
                 local plugin = ctx.plugin or _simpleui_plugin()
                 local ok_hs, HS = pcall(require, "screens/sui_homescreen")
                 if ok_hs and HS and type(HS.show) == "function" then
-                    if ctx.already_active then
-                        package.loaded["engines/sui_screen_engine"].setSavedPage("hs", 1)
-                    end
+                    -- Arriving through the action always starts at page 1.
+                    package.loaded["engines/sui_screen_engine"].setSavedPage("hs", 1)
                     if plugin then
                         local ok_bb, BB = pcall(require, "screens/sui_bottombar")
                         if ok_bb and BB and BB.setActiveAndRefreshFM then
@@ -683,7 +682,7 @@ local function _registerBuiltins()
                     end
                     if plugin then
                         local ok_rr, ReaderReturn = pcall(require, "infra/patches/sui_reader_return_patches")
-                        if ok_rr and ReaderReturn and ReaderReturn.raiseParkedScreen(plugin) then
+                        if ok_rr and ReaderReturn and ReaderReturn.raiseParkedScreen(plugin, nil, 1) then
                             return
                         end
                     end
