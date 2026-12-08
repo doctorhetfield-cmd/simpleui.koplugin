@@ -509,6 +509,24 @@ function M.leaveReaderFor(plugin, action_id)
 end
 
 
+-- Closes the windows open over `reader` (its menus and dialogs), topmost
+-- first; the screensaver stays.
+local function _closeWindowsOverReader(reader)
+    local stack = UI.getWindowStack()
+    local idx = WindowStack.indexOf(stack, reader)
+    if not idx then return end
+    local Screensaver = package.loaded["ui/screensaver"]
+    local over = {}
+    for i = #stack, idx + 1, -1 do
+        local w = stack[i].widget
+        if not (Screensaver and (w == Screensaver.screensaver_widget
+                or w == Screensaver.screensaver_lock_widget)) then
+            over[#over + 1] = w
+        end
+    end
+    for _, w in ipairs(over) do UIManager:close(w) end
+end
+
 -- ---------------------------------------------------------------------------
 -- showHSAfterResume
 -- Opens the homescreen after the device wakes from suspend.
@@ -536,7 +554,9 @@ function M.showHSAfterResume(plugin, force)
         -- Forced path: the reader is open on wakeup but the user wants the
         -- Homescreen regardless. closeReaderToHomescreen() already performs
         -- onClose(false) + showFileManager() + raising/showing the HS, so
-        -- there is nothing left to do here once it has been scheduled.
+        -- there is nothing left to do here once it has been scheduled. The
+        -- reader's open menus and dialogs close with it.
+        _closeWindowsOverReader(RUI.instance)
         M.closeReaderToHomescreen(plugin, false)
         return
     end
@@ -577,6 +597,8 @@ function M.showHSAfterResume(plugin, force)
 
         local fm = liveFM()
         if not fm then return end
+        -- A menu or dialog left open over the Library stays on top.
+        if NavState.windowOverFileManager(fm) then return end
 
         local HS = liveHS() or (function()
             local ok, HS = pcall(require, "screens/sui_homescreen"); return ok and HS

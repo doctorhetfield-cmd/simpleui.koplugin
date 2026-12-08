@@ -132,6 +132,20 @@ local function _fileManagerCovered(fm)
     return false
 end
 
+-- True when a window opened over the file manager (a menu, a dialog, another
+-- view) is on the stack; screens and auto-dismissing notices do not count.
+local function _windowOverFileManager(fm)
+    local SE = liveEngine()
+    local stack = UI.getWindowStack()
+    for i = #stack, 1, -1 do
+        local w = stack[i].widget
+        if w == fm then return false end
+        local is_screen = SE and type(w._id) == "string" and SE.alive(w._id) == w
+        if not (w.toast or is_screen or _isTransientToast(w)) then return true end
+    end
+    return false
+end
+
 -- Lists the live file manager's folder when its listing was deferred. A
 -- hidden list queues no repaint: the display would refresh unchanged pixels,
 -- and the list is repainted whole once exposed.
@@ -268,6 +282,7 @@ M.isAppExiting = isAppExiting
 M.isTransientToast = _isTransientToast
 M.closeOrphanedPopups = _closeOrphanedPopups
 M.liveFM = liveFM
+M.windowOverFileManager = _windowOverFileManager
 M.liveHS = liveHS
 M.liveEngine = liveEngine
 M.scheduleIdleLibraryWarm = _scheduleIdleLibraryWarm
