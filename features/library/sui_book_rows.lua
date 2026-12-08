@@ -117,7 +117,7 @@ function M.fileInfoText(filetype, size, annotated, no_provider)
 end
 
 function M.seriesLine(series, index)
-    local text = series:upper()
+    local text = require("features/sui_label_style").upper(series)
     if index then
         local n = tonumber(index)
         text = text .. " - " .. ((n and n == math.floor(n)) and tostring(math.floor(n)) or tostring(index))
