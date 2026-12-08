@@ -1756,7 +1756,7 @@ function QA.sui_build_qa_icons(plugin, ctx_menu, ctx)
 
         if #defaults > 0 then
             rows[#rows + 1] = {
-                text = _("System Actions"):upper(),
+                text = Text.upper(_("System Actions")),
                 is_divider = true,
                 sui_build = function(ctx)
                     return require("engines/sui_window").SectionLabel{ text = _("System Actions"), inner_w = ctx.inner_w }
@@ -1766,7 +1766,7 @@ function QA.sui_build_qa_icons(plugin, ctx_menu, ctx)
         end
         if #customs > 0 then
             rows[#rows + 1] = {
-                text = _("Custom Actions"):upper(),
+                text = Text.upper(_("Custom Actions")),
                 is_divider = true,
                 sui_build = function(ctx)
                     return require("engines/sui_window").SectionLabel{ text = _("Custom Actions"), inner_w = ctx.inner_w }
@@ -1776,7 +1776,7 @@ function QA.sui_build_qa_icons(plugin, ctx_menu, ctx)
         end
         if #screens > 0 then
             rows[#rows + 1] = {
-                text = _("Custom Screens"):upper(),
+                text = Text.upper(_("Custom Screens")),
                 is_divider = true,
                 sui_build = function(ctx)
                     return require("engines/sui_window").SectionLabel{ text = _("Custom Screens"), inner_w = ctx.inner_w }

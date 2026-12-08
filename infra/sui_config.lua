@@ -2255,7 +2255,7 @@ function M.makeOrderedItems(opts)
         for _i, id in ipairs(order()) do
             local entry = { text = opts.label(id), orig_item = id }
             if anchors[id] then
-                entry.text       = require("features/sui_label_style").upper(entry.text)
+                entry.text       = Text.upper(entry.text)
                 entry.is_divider = true
             elseif decorate then
                 entry = decorate(entry, id)

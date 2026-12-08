@@ -31,29 +31,10 @@ local Config   = require("infra/sui_config")
 local SUIStyle = require("features/sui_style")
 local SUISettings = require("infra/sui_store")
 local UI       = require("infra/sui_core")
+local Text     = require("infra/sui_text")
 local util     = require("util")
 
 local M = {}
-
--- ---------------------------------------------------------------------------
--- Upper-casing that survives accents (Lua's string.upper is ASCII-only, which
--- would leave "ações" as "AçõES"): every code point goes through the Unicode
--- case mapping of the UTF-8 library KOReader ships.
--- ---------------------------------------------------------------------------
-
-local ok_utf8, Utf8Proc = pcall(require, "ffi/utf8proc")
-
---- `text` in capitals, accent-aware. "ß" is spelled out as "SS", the usual
---- capital form, before the library maps the remaining code points.
-function M.upper(text)
-    if not text or text == "" then return text or "" end
-    if ok_utf8 then
-        local spelled = util.fixUtf8(text, "?"):gsub("ß", "SS")
-        local ok, res = pcall(Utf8Proc.uppercase_dumb, spelled)
-        if ok and type(res) == "string" then return res end
-    end
-    return text:upper()
-end
 
 -- ---------------------------------------------------------------------------
 -- Settings
@@ -239,7 +220,7 @@ function M.makeText(opts)
         }
     end
 
-    local text  = M.upper(opts.text)
+    local text  = Text.upper(opts.text)
     local track = math.floor(face.size * M.getTrackingPct() / 100 + 0.5)
 
     local group = trackedText(text, face, bold, opts.fgcolor, track, opts.max_width, opts.native_color)
@@ -261,7 +242,7 @@ function M.makeFixedCapsText(opts)
     local size = math.max(8, math.floor((opts.base or BASE_CAPS) * (opts.scale or 1)))
     local face = Font:getFace(SUIStyle.FACE_REGULAR, size)
     local bold = true
-    local text  = M.upper(opts.text)
+    local text  = Text.upper(opts.text)
     local track = math.floor(size * M.TRACK_DEF / 100 + 0.5)
 
     local group = trackedText(text, face, bold, opts.fgcolor, track, opts.max_width, opts.native_color)

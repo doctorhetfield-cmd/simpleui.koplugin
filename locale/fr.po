@@ -3792,7 +3792,7 @@ msgstr "Laisse-le là où il est."
 
 #: infra/sui_config.lua:2145 modules/critter/menu.lua:100 modules/module_quick_actions.lua:602 screens/sui_menu.lua:667 screens/sui_menu.lua:876 screens/sui_menu.lua:1295 screens/sui_menu.lua:1502
 msgid "Left"
-msgstr "Restant"
+msgstr "Gauche"
 
 #: modules/critter/dialog.lua:629
 msgid "Left. No, not that left."

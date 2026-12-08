@@ -31,6 +31,7 @@ local Accent    = require("infra/sui_accent")
 local Bottombar = require("screens/sui_bottombar")
 local SUISettings = require("infra/sui_store")
 local Backdrop    = require("infra/sui_backdrop")
+local Text        = require("infra/sui_text")
 
 -- Asks for the top bar custom text; `on_set(text)` runs once it is stored.
 local function promptCustomText(on_set)
@@ -662,19 +663,19 @@ SimpleUIPlugin._buildMenus = function(self)
                 local SEP_CENTER = "__sep_center__"
                 local SEP_RIGHT  = "__sep_right__"
                 local sort_items = {}
-                sort_items[#sort_items + 1] = { text = _("Left"):upper(), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
+                sort_items[#sort_items + 1] = { text = Text.upper(_("Left")), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
                 for _i, key in ipairs(cfg.order_left) do
                     if cfg.side[key] ~= "hidden" then
                         sort_items[#sort_items + 1] = { text = TOPBAR_ITEM_LABEL(key), orig_item = key }
                     end
                 end
-                sort_items[#sort_items + 1] = { text = _("Center"):upper(), orig_item = SEP_CENTER, is_divider = true }
+                sort_items[#sort_items + 1] = { text = Text.upper(_("Center")), orig_item = SEP_CENTER, is_divider = true }
                 for _i, key in ipairs(cfg.order_center) do
                     if cfg.side[key] == "center" then
                         sort_items[#sort_items + 1] = { text = TOPBAR_ITEM_LABEL(key), orig_item = key }
                     end
                 end
-                sort_items[#sort_items + 1] = { text = _("Right"):upper(), orig_item = SEP_RIGHT, is_divider = true }
+                sort_items[#sort_items + 1] = { text = Text.upper(_("Right")), orig_item = SEP_RIGHT, is_divider = true }
                 for _i, key in ipairs(cfg.order_right) do
                     if cfg.side[key] ~= "hidden" then
                         sort_items[#sort_items + 1] = { text = TOPBAR_ITEM_LABEL(key), orig_item = key }
@@ -871,15 +872,15 @@ SimpleUIPlugin._buildMenus = function(self)
                                 }
                             end
                             
-                            sort_items[#sort_items + 1] = { text = _("Left"):upper(), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
+                            sort_items[#sort_items + 1] = { text = Text.upper(_("Left")), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
                             for _, key in ipairs(cfg.order_left) do
                                 if (cfg.side[key] or "hidden") ~= "hidden" then add_item(key) end
                             end
-                            sort_items[#sort_items + 1] = { text = _("Center"):upper(), orig_item = SEP_CENTER, is_divider = true }
+                            sort_items[#sort_items + 1] = { text = Text.upper(_("Center")), orig_item = SEP_CENTER, is_divider = true }
                             for _, key in ipairs(cfg.order_center) do
                                 if (cfg.side[key] or "hidden") == "center" then add_item(key) end
                             end
-                            sort_items[#sort_items + 1] = { text = _("Right"):upper(), orig_item = SEP_RIGHT, is_divider = true }
+                            sort_items[#sort_items + 1] = { text = Text.upper(_("Right")), orig_item = SEP_RIGHT, is_divider = true }
                             for _, key in ipairs(cfg.order_right) do
                                 if (cfg.side[key] or "hidden") == "right" then add_item(key) end
                             end
@@ -1285,7 +1286,7 @@ SimpleUIPlugin._buildMenus = function(self)
         local sort_items = {}
 
         sort_items[#sort_items + 1] = {
-            text = _("Left"):upper(), orig_item = SEP_LEFT, is_divider = true, pin_top = true,
+            text = Text.upper(_("Left")), orig_item = SEP_LEFT, is_divider = true, pin_top = true,
         }
         -- Only list currently visible items here. Hidden items are preserved
         -- separately by the "preserve hidden items" step in on_save() below,
@@ -1300,7 +1301,7 @@ SimpleUIPlugin._buildMenus = function(self)
             end
         end
         sort_items[#sort_items + 1] = {
-            text = _("Right"):upper(), orig_item = SEP_RIGHT, is_divider = true,
+            text = Text.upper(_("Right")), orig_item = SEP_RIGHT, is_divider = true,
         }
         for _i, id in ipairs(cfg.order_right) do
             if labels[id] and Titlebar.isItemVisible(id) then
@@ -1490,13 +1491,13 @@ SimpleUIPlugin._buildMenus = function(self)
 
                                 local cfg = cfg_getter()
                                 local sort_items = {}
-                                sort_items[#sort_items + 1] = { text = _("Left"):upper(), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
+                                sort_items[#sort_items + 1] = { text = Text.upper(_("Left")), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
                                 for _i, key in ipairs(cfg.order_left) do
                                     if Titlebar.isItemVisible(key) and labels[key] then
                                         sort_items[#sort_items + 1] = { text = labels[key](), orig_item = key }
                                     end
                                 end
-                                sort_items[#sort_items + 1] = { text = _("Right"):upper(), orig_item = SEP_RIGHT, is_divider = true }
+                                sort_items[#sort_items + 1] = { text = Text.upper(_("Right")), orig_item = SEP_RIGHT, is_divider = true }
                                 for _i, key in ipairs(cfg.order_right) do
                                     if Titlebar.isItemVisible(key) and labels[key] then
                                         sort_items[#sort_items + 1] = { text = labels[key](), orig_item = key }

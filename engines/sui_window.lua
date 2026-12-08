@@ -364,33 +364,40 @@ function SUIWindow.defaultHeight()
     return math.floor((select(2, UI.getPortraitDims())) * 23 / 30)
 end
 
+-- Sizes `win` for the current screen: a window `width` x `height` portrait
+-- pixels (nil: the defaults), shrunk by the landscape factor.
+--
+-- In landscape, shrink the modal by the same factor the home screen uses
+-- to fit its two-column spread (single source of truth: UI.getLandscapeFactor),
+-- so a window opened while rotated looks proportionate to one instead of
+-- stretching across almost the entire long axis of the screen.
+--
+-- The base size that factor gets applied to must be the *notional
+-- portrait* size, not the current (possibly rotated) sw/sh: in landscape,
+-- sw is the long axis and sh is the short axis, swapped relative to
+-- portrait. Deriving modal_w/modal_h straight from sw/sh applies the
+-- shrink on top of an already-swapped axis, squashing height instead of
+-- scaling both axes down uniformly. opts.width/opts.height, when passed
+-- explicitly by callers, are likewise expected to be portrait-based.
+local function _applyGeometry(win, width, height)
+    local landscape_factor = UI.getLandscapeFactor()
+    win._scale         = landscape_factor
+    win._base_w, win._modal_w, win._pad_h, win._inner_w = _frameWidths(width)
+    win._modal_h       = math.floor((height or SUIWindow.defaultHeight()) * landscape_factor)
+    win._screen_w      = Screen:getWidth()
+    win._screen_h      = Screen:getHeight()
+    win._pad_v         = math.floor(Size.padding.large * landscape_factor)
+end
+
 function SUIWindow:new(opts)
     assert(type(opts.screens) == "table" and type(opts.screens.__root__) == "function",
         "SUIWindow:new — opts.screens.__root__ (function) is required")
 
     local o = setmetatable({}, SUIWindow)
 
-    local sw = Screen:getWidth()
-    local sh = Screen:getHeight()
-    -- In landscape, shrink the modal by the same factor the home screen uses
-    -- to fit its two-column spread (single source of truth: UI.getLandscapeFactor),
-    -- so a window opened while rotated looks proportionate to one instead of
-    -- stretching across almost the entire long axis of the screen.
-    --
-    -- The base size that factor gets applied to must be the *notional
-    -- portrait* size, not the current (possibly rotated) sw/sh: in landscape,
-    -- sw is the long axis and sh is the short axis, swapped relative to
-    -- portrait. Deriving modal_w/modal_h straight from sw/sh applies the
-    -- shrink on top of an already-swapped axis, squashing height instead of
-    -- scaling both axes down uniformly. opts.width/opts.height, when passed
-    -- explicitly by callers, are likewise expected to be portrait-based.
-    local landscape_factor = UI.getLandscapeFactor()
-    o._scale         = landscape_factor
-    o._base_w, o._modal_w, o._pad_h, o._inner_w = _frameWidths(opts.width)
-    o._modal_h       = math.floor((opts.height or SUIWindow.defaultHeight()) * landscape_factor)
-    o._screen_w      = sw
-    o._screen_h      = sh
-    o._pad_v         = math.floor(Size.padding.large   * landscape_factor)
+    o._opt_width     = opts.width
+    o._opt_height    = opts.height
+    _applyGeometry(o, opts.width, opts.height)
     o._navpager_mode = opts.navpager_mode == true
     o._bottom_inset  = opts.bottom_inset or 0
     -- When true, the window shrinks to fit page 1's content instead of
@@ -559,7 +566,12 @@ function SUIWindow:show()
             if region then
                 UIManager:setDirty(nil, function() return "ui", region end)
             end
-            if not win._closed then win:close() end
+            if not win._closed and not win._reorienting then win:close() end
+        end
+        -- A rotation is applied after this event has gone down the stack,
+        -- and may reopen screens over this window.
+        function self._wrapper:onSetRotationMode()
+            SUIWindow._scheduleReorient()
         end
     end
 
@@ -841,6 +853,37 @@ function SUIWindow.closeAll()
         local window = instances[i]
         if window and window._dismissable then window:close() end
     end
+end
+
+--- Lays the window out again for the current screen size and shows it on
+--- top, on the same screen and page. No-op when the size has not changed.
+function SUIWindow:_reorient()
+    if self._closed or not self._wrapper then return end
+    if Screen:getWidth() == self._screen_w and Screen:getHeight() == self._screen_h then return end
+    self._reorienting = true
+    UIManager:close(self._wrapper)
+    self._reorienting = nil
+    local instances = SUIWindow._open_instances
+    for i = #instances, 1, -1 do
+        if instances[i] == self then table.remove(instances, i); break end
+    end
+    _applyGeometry(self, self._opt_width, self._opt_height)
+    self._first_paint_done   = false
+    self._last_fit_screen_id = nil
+    self:show()
+end
+
+--- Once the rotation in progress is applied, lays every open window out
+--- again, in the order they were opened, so they keep their stacking.
+function SUIWindow._scheduleReorient()
+    if SUIWindow._reorient_pending then return end
+    SUIWindow._reorient_pending = true
+    UIManager:nextTick(function()
+        SUIWindow._reorient_pending = nil
+        local instances = {}
+        for i, window in ipairs(SUIWindow._open_instances) do instances[i] = window end
+        for _, window in ipairs(instances) do window:_reorient() end
+    end)
 end
 
 --- Closes the window.

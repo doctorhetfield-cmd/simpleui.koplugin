@@ -416,7 +416,7 @@ end
 
 -- First characters of a name, whole UTF-8 characters.
 local function initialsOf(name)
-    return require("features/sui_label_style").upper(Text.cut(name or "", INITIALS_LENGTH))
+    return Text.cut(Text.upper(name or ""), INITIALS_LENGTH)
 end
 
 -- The name label laid over the cover, or nil while the name is under it.

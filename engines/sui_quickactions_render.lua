@@ -229,7 +229,7 @@ function QARenderer.buildIcon(entry, size, fgcolor, opts)
             icon_widget = CenterContainer():new{
                 dimen = Geom():new{ w = container_w, h = container_h },
                 ui.makeColoredText{
-                    text    = (entry.label and Text.cut(entry.label, 1):upper()) or "?",
+                    text    = (entry.label and Text.cut(Text.upper(entry.label), 1)) or "?",
                     face    = style.letterFace(size, opts.fallback_face),
                     fgcolor = ink,
                     padding = 0,

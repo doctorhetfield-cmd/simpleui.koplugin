@@ -16,11 +16,14 @@
 --       name when it holds one, "Name et al." when it holds several
 --   Text.formatDuration(secs, opts)  -> "3h 5m" / "3h" / "12m" / "0m"; with
 --       opts.seconds, "3h 05m" / "1m 05s" / "45s" / "0s"
+--   Text.upper(s)                    -> `s` in capitals, accent-aware
 --
 -- Nil and empty strings are returned unchanged by the length helpers.
 
 local util = require("util")
 local _    = require("infra/sui_i18n").translate
+
+local ok_utf8, Utf8Proc = pcall(require, "ffi/utf8proc")
 
 local Text = {}
 
@@ -123,6 +126,19 @@ function Text.formatDuration(secs, opts)
     if h > 0 and m > 0 then return formatUnits("%dh %dm", _("%dh %dm"), h, m) end
     if h > 0 then return formatUnits("%dh", _("%dh"), h) end
     return formatUnits("%dm", _("%dm"), m)
+end
+
+-- Lua's string.upper is ASCII-only ("ações" would become "AçõES"), so every
+-- code point goes through the Unicode case mapping of the UTF-8 library
+-- KOReader ships. "ß" is spelled out as "SS", its usual capital form.
+function Text.upper(s)
+    if not s or s == "" then return s or "" end
+    if ok_utf8 then
+        local spelled = util.fixUtf8(s, "?"):gsub("ß", "SS")
+        local ok, res = pcall(Utf8Proc.uppercase_dumb, spelled)
+        if ok and type(res) == "string" then return res end
+    end
+    return s:upper()
 end
 
 return Text

@@ -93,6 +93,7 @@ local UI              = require("infra/sui_core")
 local AAPaint         = require("infra/sui_aa_paint")
 local RasterCache     = require("infra/sui_raster_cache")
 local Backdrop        = require("infra/sui_backdrop")
+local Text            = require("infra/sui_text")
 local CoverShadow     = require("engines/sui_cover_shadow")
 
 local CoverWidgets = {}
@@ -792,7 +793,10 @@ function CoverWidgets.buildFolderNameWidget(item, available_w, font_size, fgcolo
     if not item._fc_display_text then
         local text = item.text
         if text:match("/$") then text = text:sub(1, -2) end
-        text = text:gsub("(%S+)", function(w) return w:sub(1,1):upper() .. w:sub(2) end)
+        text = text:gsub("(%S+)", function(w)
+            local first = Text.cut(w, 1)
+            return Text.upper(first) .. w:sub(#first + 1)
+        end)
         item._fc_display_text = BD.directory(text)
     end
     local face, bold = Font:getFace(SUIStyle.FACE_REGULAR, font_size), true

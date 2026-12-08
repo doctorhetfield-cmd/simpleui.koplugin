@@ -15,6 +15,7 @@
 local _ = require("infra/sui_i18n").translate
 local N_ = require("infra/sui_i18n").ngettext
 local T = require("ffi/util").template
+local Text = require("infra/sui_text")
 
 local M = {}
 
@@ -117,7 +118,7 @@ function M.fileInfoText(filetype, size, annotated, no_provider)
 end
 
 function M.seriesLine(series, index)
-    local text = require("features/sui_label_style").upper(series)
+    local text = Text.upper(series)
     if index then
         local n = tonumber(index)
         text = text .. " - " .. ((n and n == math.floor(n)) and tostring(math.floor(n)) or tostring(index))

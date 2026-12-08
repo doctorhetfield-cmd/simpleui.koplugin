@@ -1161,7 +1161,7 @@ function M.sui_build_system_icons(plugin, ctx_menu, ctx)
                 if slot.group == group_id then
                     if not added_title then
                         rows[#rows + 1] = {
-                            text = require("features/sui_label_style").upper(group_name),
+                            text = Text.upper(group_name),
                             is_divider = true,
                             sui_build = function(ctx)
                                 return require("engines/sui_window").SectionLabel{
@@ -1761,7 +1761,7 @@ function M.buildIconPreview(size, opts)
 
     if not content then
         content = TextWidget:new{
-            text    = opts.label and Text.cut(opts.label, 1):upper() or "?",
+            text    = opts.label and Text.cut(Text.upper(opts.label), 1) or "?",
             face    = M.letterFace(icon_size),
             fgcolor = M.COLOR.text_primary,
         }
