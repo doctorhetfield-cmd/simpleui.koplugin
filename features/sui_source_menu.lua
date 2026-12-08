@@ -22,11 +22,14 @@
 --       "Hide Currently Reading" row; empty while that module is not enabled
 --       on the screen.
 --   SourceMenu.hiddenHistoryItems(ctx_menu)
---       "Hidden books" submenu: one checkable row per book hidden from the
---       reading history; not shown while no book is hidden.
+--       "Hidden books" and "Hidden folders" submenus: one checkable row per
+--       book or folder hidden from the reading history; each disabled while
+--       nothing of its kind is hidden.
 --   SourceMenu.keyedState(key)       -> { get, set }
 --       Sort state stored under a settings key.
 
+local BD                = require("ui/bidi")
+local filemanagerutil   = require("apps/filemanager/filemanagerutil")
 local GridRenderer      = require("engines/sui_book_grid")
 local CollectionArrange = require("features/sui_collection_arrange")
 local SH                = require("modules/sui_module_books_shared")
@@ -135,10 +138,29 @@ function SourceMenu.hiddenHistoryItems(ctx_menu)
                     local title = ok and data and data.title ~= "" and data.title or entry.text
                     items[#items + 1] = {
                         text           = title or entry.file,
-                        checked_func   = function() return SH.isHiddenEntry(entry) end,
+                        checked_func   = function() return SH.isHiddenBook(entry) end,
                         keep_menu_open = true,
                         callback       = function()
-                            SH.setHidden(entry, not SH.isHiddenEntry(entry))
+                            SH.setHidden(entry, not SH.isHiddenBook(entry))
+                            ctx_menu.refresh()
+                        end,
+                    }
+                end
+                return items
+            end,
+        },
+        {
+            text                = _lc("Hidden folders"),
+            enabled_func        = function() return #SH.hiddenFolders() > 0 end,
+            sub_item_table_func = function()
+                local items = {}
+                for _i, folder in ipairs(SH.hiddenFolders()) do
+                    items[#items + 1] = {
+                        text           = BD.dirpath(filemanagerutil.abbreviate(folder)),
+                        checked_func   = function() return SH.isHiddenFolder(folder) end,
+                        keep_menu_open = true,
+                        callback       = function()
+                            SH.setHiddenFolder(folder, not SH.isHiddenFolder(folder))
                             ctx_menu.refresh()
                         end,
                     }

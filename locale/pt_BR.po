@@ -3876,6 +3876,10 @@ msgstr "Oculto"
 msgid "Hidden books"
 msgstr "Livros ocultos"
 
+#: features/sui_source_menu.lua:153
+msgid "Hidden folders"
+msgstr "Pastas ocultas"
+
 #: features/library/sui_finished_books.lua:66
 msgid "Hide"
 msgstr "Ocultar"
@@ -3904,6 +3908,10 @@ msgstr "Ocultar Sublinhado de Seleção"
 #: screens/sui_menu.lua:1001
 msgid "Hide Wi-Fi Icon When Off"
 msgstr "Ocultar Ícone Wi-Fi Quando Desligado"
+
+#: features/library/sui_history_patches.lua:51
+msgid "Hide folder from history"
+msgstr "Ocultar pasta do histórico"
 
 #: features/sui_menu_hide.lua:617
 msgid ""
@@ -8099,6 +8107,10 @@ msgstr "Mostrar novamente todos os itens de menu ocultos?"
 #: modules/module_recent.lua:50
 msgid "Show finished books"
 msgstr "Mostrar livros concluídos"
+
+#: features/library/sui_history_patches.lua:51
+msgid "Show folder in history"
+msgstr "Mostrar pasta no histórico"
 
 #: modules/reading_stats/module_reading_stats.lua:1748
 msgid "Show icons"

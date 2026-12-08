@@ -842,9 +842,13 @@ end
 -- included (see patchHiddenHistory in features/library/sui_history_patches.lua). The history file
 -- itself is left untouched. Stored as { [file] = true }, keyed by the history
 -- entry's file; a book stays hidden until it is shown again.
+-- Whole folders can be hidden too: every book under one of them counts as
+-- hidden. Stored as a list of real folder paths.
 -- ---------------------------------------------------------------------------
-local HIDDEN_KEY = "simpleui_hidden_history"
-local _hidden    = nil
+local HIDDEN_KEY         = "simpleui_hidden_history"
+local HIDDEN_FOLDERS_KEY = "simpleui_hidden_history_folders"
+local _hidden            = nil
+local _hidden_folders    = nil
 
 local function _hiddenSet()
     if not _hidden then
@@ -865,9 +869,43 @@ local function _readHistory()
     return ok and ReadHistory and ReadHistory.hist or {}
 end
 
---- Whether a ReadHistory entry is hidden.
-function SH.isHiddenEntry(entry)
+local function _hiddenFolders()
+    if not _hidden_folders then
+        local store = _getSUIStore()
+        local v = store and store:readSetting(HIDDEN_FOLDERS_KEY)
+        _hidden_folders = type(v) == "table" and v or {}
+    end
+    return _hidden_folders
+end
+
+-- Whether file is inside one of the hidden folders, at any depth.
+local function _inHiddenFolder(file)
+    for _i, folder in ipairs(_hiddenFolders()) do
+        local prefix = folder:sub(-1) == "/" and folder or folder .. "/"
+        if file:sub(1, #prefix) == prefix then return true end
+    end
+    return false
+end
+
+-- Drops the cached book lists so every screen rebuilds them from history.
+local function _invalidateBookLists()
+    -- The stale snapshot may still list a hidden book.
+    _last_books_state      = nil
+    _disk_books_load_tried = true
+    local store = _getSUIStore()
+    if store and store.delNoFlush then pcall(store.delNoFlush, store, _STALE_BOOKS_SETTING_KEY) end
+    local ScreenEngine = package.loaded["engines/sui_screen_engine"]
+    if ScreenEngine then ScreenEngine.markAllStale() end
+end
+
+--- Whether a ReadHistory entry is hidden by itself, not by its folder.
+function SH.isHiddenBook(entry)
     return entry ~= nil and entry.file ~= nil and _hiddenSet()[entry.file] ~= nil
+end
+
+--- Whether a ReadHistory entry is hidden, by itself or by its folder.
+function SH.isHiddenEntry(entry)
+    return SH.isHiddenBook(entry) or (entry ~= nil and entry.file ~= nil and _inHiddenFolder(entry.file))
 end
 
 --- The ReadHistory entry of fp (real or virtual path), or nil.
@@ -887,21 +925,45 @@ function SH.setHidden(entry, hidden)
     if not (entry and entry.file) then return end
     _hiddenSet()[entry.file] = hidden or nil
     _saveHidden()
-    -- The stale snapshot may still list a hidden book.
-    _last_books_state      = nil
-    _disk_books_load_tried = true
-    local store = _getSUIStore()
-    if store and store.delNoFlush then pcall(store.delNoFlush, store, _STALE_BOOKS_SETTING_KEY) end
-    local ScreenEngine = package.loaded["engines/sui_screen_engine"]
-    if ScreenEngine then ScreenEngine.markAllStale() end
+    _invalidateBookLists()
 end
 
---- Hidden ReadHistory entries, in history order.
+--- Whether folder (a real path) is hidden from the history.
+function SH.isHiddenFolder(folder)
+    for _i, f in ipairs(_hiddenFolders()) do
+        if f == folder then return true end
+    end
+    return false
+end
+
+--- Hides or shows a folder (a real path) and every book under it, then marks
+--- every screen stale.
+function SH.setHiddenFolder(folder, hidden)
+    if not folder or SH.isHiddenFolder(folder) == (hidden == true) then return end
+    local folders = _hiddenFolders()
+    if hidden then
+        folders[#folders + 1] = folder
+    else
+        for i = #folders, 1, -1 do
+            if folders[i] == folder then table.remove(folders, i) end
+        end
+    end
+    local store = _getSUIStore()
+    if store then store:saveSetting(HIDDEN_FOLDERS_KEY, #folders > 0 and folders or nil) end
+    _invalidateBookLists()
+end
+
+--- Hidden folders, in the order they were hidden.
+function SH.hiddenFolders()
+    return _hiddenFolders()
+end
+
+--- ReadHistory entries hidden by themselves, in history order.
 function SH.hiddenEntries()
     local entries = {}
     if not next(_hiddenSet()) then return entries end
     for _i, entry in ipairs(_readHistory()) do
-        if SH.isHiddenEntry(entry) then entries[#entries + 1] = entry end
+        if SH.isHiddenBook(entry) then entries[#entries + 1] = entry end
     end
     return entries
 end

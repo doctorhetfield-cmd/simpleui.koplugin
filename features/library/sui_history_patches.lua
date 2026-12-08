@@ -1,10 +1,12 @@
 -- sui_history_patches.lua — SimpleUI
--- Hooks on the file manager history: books hidden from it and the hold
+-- Hooks on the file manager history: books and folders hidden from it and the hold
 -- dialog.
 
-local UIManager = require("ui/uimanager")
-local _         = require("infra/sui_i18n").translate
-local HookState = require("infra/sui_hook_state")
+local UIManager   = require("ui/uimanager")
+local ffiUtil     = require("ffi/util")
+local _           = require("infra/sui_i18n").translate
+local HookState   = require("infra/sui_hook_state")
+local VirtualPath = require("features/library/sui_virtual_path")
 
 local M = {}
 
@@ -17,6 +19,7 @@ local HIDDEN_HISTORY_STATE = "_simpleui_hidden_history"
 local HISTORY_MODULE       = "apps/filemanager/filemanagerhistory"
 
 local HIDE_HISTORY_ROW     = "sui_hide_history"
+local HIDE_FOLDER_ROW      = "sui_hide_history_folder"
 
 -- Long-press row of the History list: hides the book and updates the list.
 local function _hideHistoryRow(FMH, SH)
@@ -31,6 +34,29 @@ local function _hideHistoryRow(FMH, SH)
                 if not menu then return end
                 if menu.file_dialog then UIManager:close(menu.file_dialog) end
                 if menu._manager then menu._manager:updateItemTable() end
+            end,
+        }}
+    end
+end
+
+-- Long-press row of a real folder of the file browser: hides or shows the
+-- folder's books in the history.
+local function _hideFolderRow(SH)
+    return function(file, is_file, _book_props, close)
+        if is_file or not file or VirtualPath.isVirtual(file) then return nil end
+        local folder = ffiUtil.realpath(file)
+        if not folder then return nil end
+        local hidden = SH.isHiddenFolder(folder)
+        return {{
+            text     = hidden and _("Show folder in history") or _("Hide folder from history"),
+            sui_icon = hidden and "show" or "hide",
+            callback = function()
+                SH.setHiddenFolder(folder, not hidden)
+                if close then return close() end
+                -- KOReader's own dialog passes no close callback.
+                local FileManager = package.loaded["apps/filemanager/filemanager"]
+                local fc = FileManager and FileManager.instance and FileManager.instance.file_chooser
+                if fc and fc.file_dialog then UIManager:close(fc.file_dialog) end
             end,
         }}
     end
@@ -61,6 +87,7 @@ function M.patchHiddenHistory(plugin)
     local ok_fm, FileManager = pcall(require, "apps/filemanager/filemanager")
     if ok_fm and FileManager then
         FileManager.addFileDialogButtons(FMH, HIDE_HISTORY_ROW, _hideHistoryRow(FMH, SH))
+        FileManager:addFileDialogButtons(HIDE_FOLDER_ROW, _hideFolderRow(SH))
     end
 end
 
@@ -68,7 +95,10 @@ function M.unpatchHiddenHistory(plugin)
     local FMH = package.loaded[HISTORY_MODULE]
     if not (FMH and HookState.release(FMH, HIDDEN_HISTORY_STATE, plugin, true)) then return end
     local FileManager = package.loaded["apps/filemanager/filemanager"]
-    if FileManager then FileManager.removeFileDialogButtons(FMH, HIDE_HISTORY_ROW) end
+    if FileManager then
+        FileManager.removeFileDialogButtons(FMH, HIDE_HISTORY_ROW)
+        FileManager:removeFileDialogButtons(HIDE_FOLDER_ROW)
+    end
 end
 
 -- patchHistoryMenuHold
