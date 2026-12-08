@@ -2940,9 +2940,6 @@ SimpleUIPlugin._buildMenus = function(self)
                     keep_menu_open = true,
                     callback       = function()
                         FC.setSubfolderCover(not FC.getSubfolderCover())
-                        if not FC.getSubfolderCover() then
-                            FC.setRecursiveCover(false)
-                        end
                         FC.invalidateCache()
                         _refreshFC()
                     end,
@@ -2950,7 +2947,6 @@ SimpleUIPlugin._buildMenus = function(self)
                 rows[#rows + 1] = {
                     text           = _("Scan Subfolders for Covers"),
                     checked_func   = function() return FC.getRecursiveCover() end,
-                    enabled_func   = function() return FC.getSubfolderCover() end,
                     keep_menu_open = true,
                     callback       = function()
                         FC.setRecursiveCover(not FC.getRecursiveCover())

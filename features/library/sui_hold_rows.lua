@@ -92,7 +92,8 @@ end
 
 --- Creates the context of a sheet for `path`.
 --- Fields: path, opts, file_manager, file_chooser, item, sheet (set once
---- shown) and the callbacks close, refresh, closeAndRefresh, closeAndNavigate.
+--- shown), flow (set by sheets that show pages, before their rows are built)
+--- and the callbacks close, refresh, closeAndRefresh, closeAndNavigate.
 function M.newContext(path, opts)
     local ctx = {
         path         = path,
@@ -171,11 +172,12 @@ end
 -- Makes every item of `row` call `close` after its own callback. The file
 -- browser's dialog closes after each action and redraws its list; registered
 -- rows do that on the browser's widgets only, so outside the browser the sheet
--- has to be closed and its caller refreshed here.
+-- has to be closed and its caller refreshed here. Items that show a page
+-- (`keep_open`) leave the sheet open.
 local function closeAfterAction(row, close)
     for _i, item in ipairs(row) do
         local run = item.callback
-        if run then
+        if run and not item.keep_open then
             item.callback = function(...)
                 run(...)
                 close()
@@ -188,12 +190,19 @@ end
 local GRID_COLUMNS = 2
 
 --- Appends the rows registered through FileManager:addFileDialogButtons.
---- Each row function receives (path, is_file, book_props, close_callback).
+--- Each row function receives (path, is_file, book_props, close_callback,
+--- show_page). `show_page(spec)` shows `spec` as a page of the sheet (see
+--- ActionSheet's window:showPage) and returns the sheet; it is nil when the
+--- sheet cannot show pages.
 function M.appendRegisteredRows(ctx, rows, is_file, book_props)
+    local show_page = ctx.flow and function(spec)
+        ctx.sheet:showPage(spec)
+        return ctx.sheet
+    end or nil
     for _i, row in ipairs(registeredRows(ctx.file_manager)) do
         local navigates = M.NAVIGATING_ROW_IDS[row.id]
         local close = navigates and ctx.closeAndNavigate or once(ctx.closeAndRefresh)
-        local ok, built = pcall(row.func, ctx.path, is_file, book_props, close)
+        local ok, built = pcall(row.func, ctx.path, is_file, book_props, close, show_page)
         if ok and built ~= nil then
             if not (navigates or ctx.file_chooser) then closeAfterAction(built, close) end
             for first = 1, #built, GRID_COLUMNS do

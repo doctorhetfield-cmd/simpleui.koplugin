@@ -41,8 +41,17 @@ msgstr "Navegação, capas e pastas"
 msgid "Captions"
 msgstr "Legendas"
 
+msgid "Choose a book"
+msgstr "Escolher um livro"
+
+msgid "Choose cover image…"
+msgstr "Escolher imagem da capa…"
+
 msgid "Colors, fonts and icons"
 msgstr "Cores, fontes e ícones"
+
+msgid "Could not copy the image to this folder."
+msgstr "Não foi possível copiar a imagem para esta pasta."
 
 msgid "Covers in List View"
 msgstr "Capas na Visualização em Lista"
@@ -148,8 +157,17 @@ msgstr "Progresso e Detalhes"
 msgid "Progress in List"
 msgstr "Progresso na Lista"
 
+msgid "Remove cover image"
+msgstr "Remover imagem da capa"
+
+msgid "Remove this folder's cover image?"
+msgstr "Remover a imagem da capa desta pasta?"
+
 msgid "Reverse Sorting"
 msgstr "Inverter Ordenação"
+
+msgid "Search all subfolders"
+msgstr "Pesquisar em todas as subpastas"
 
 msgid "Series in List"
 msgstr "Séries na Lista"

@@ -16,11 +16,15 @@
 -- Public API
 -- ----------
 --   CoverFinder.findDotCover(dir_path) -> filepath | nil
+--   CoverFinder.forgetDotCover(dir_path)  -- drops the cached lookup after a change
+--   CoverFinder.dotCoverCacheable(dir_path) -> bool  -- false once changed this session
+--   CoverFinder.DOT_COVER_EXTS             -- extensions a `.cover.*` file may have
 --   CoverFinder.getDirSummary(menu, dir_path, full) -> { books = {path, ...}, dirs = {path, ...},
 --       more_books, more_dirs } -- cached listings hold a prefix unless `full`; the flags mark a cut
 --   CoverFinder.entriesWithNoFilter(menu, dir_path) -> entries | nil
---   CoverFinder.listCandidates(paths, lead) / .dirCandidates(menu, dir_path, max_depth, lead)
---       -- iterators over the books a cover may be taken from, in cover order
+--   CoverFinder.listCandidates(paths, lead) / .dirCandidates(menu, dir_path, max_depth, lead, visited)
+--       -- iterators over the books a cover may be taken from, in cover order;
+--       `visited` (optional array) receives every directory entered
 --   CoverFinder.countBooks(menu, dir_path, max_depth, limit) -> n
 --   CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs, known)
 --       -> { covers = {{path,data,w,h} | {path,known=true}...}, requests = {path...}, complete, seen }
@@ -30,6 +34,7 @@
 --   CoverFinder.listingSignature(fc) / CoverFinder.statusFilterSignature(fc)
 --       -- strings identifying the chooser state a listing depends on
 --   CoverFinder.clearListings()  -- drops cached folder listings and the misses derived from them
+--   CoverFinder.newListing()     -- the chooser listed a folder: misses are checked against disk again
 --   CoverFinder.clearCache()     -- call from M.invalidateCache()
 
 local lfs          = require("libs/libkoreader-lfs")
@@ -68,7 +73,7 @@ local _DIR_CACHE_MAX = 300
 local _LISTING_PREFIX = 16
 local _dot_covers = newLru(_DIR_CACHE_MAX) -- [dir] = { mtime=, file= }
 local _summaries  = newLru(64)             -- [dir] = { key=, books=, dirs= }
-local _misses     = newLru(_DIR_CACHE_MAX) -- [dir .. "\0" .. tag] = stamp
+local _misses     = newLru(_DIR_CACHE_MAX) -- [dir .. "\0" .. depth] = { stamp, dirs, mtimes, seen, listing }
 
 function CoverFinder.clearListings()
     _summaries.clear()
@@ -124,6 +129,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local _COVER_EXTS = { ".jpg", ".jpeg", ".png", ".webp", ".gif" }
+CoverFinder.DOT_COVER_EXTS = _COVER_EXTS
 
 -- Returns the path to a .cover.* file in dir_path, or nil.
 function CoverFinder.findDotCover(dir_path)
@@ -141,6 +147,23 @@ function CoverFinder.findDotCover(dir_path)
     end
     _dot_covers.set(dir_path, { mtime = mtime, file = found })
     return found or nil
+end
+
+-- Folders whose `.cover.*` changed this session. KOReader's image cache is
+-- keyed by file path, so a replaced image would keep showing the old one;
+-- these folders read their image without that cache.
+local _changed_dots = {}
+
+-- Drops the cached `.cover.*` lookup of dir_path (a replacement within the
+-- same second keeps the directory mtime).
+function CoverFinder.forgetDotCover(dir_path)
+    _dot_covers.set(dir_path, false)
+    _changed_dots[dir_path] = true
+end
+
+-- Whether the `.cover.*` of dir_path may go through KOReader's image cache.
+function CoverFinder.dotCoverCacheable(dir_path)
+    return not _changed_dots[dir_path]
 end
 
 -- ---------------------------------------------------------------------------
@@ -190,12 +213,15 @@ end
 -- listed). Cached per directory and validated by its mtime; the cache keeps
 -- the first _LISTING_PREFIX books and subfolders (more_books/more_dirs mark
 -- the cut) until a caller asks for the `full` listing, which then replaces it.
--- Paths with no mtime (virtual folders) and access-time ordering, which
--- changes without touching the mtime, are listed whole and afresh every call.
+-- Paths with no mtime (virtual folders), folders modified in the last second
+-- (their mtime may not move on a further change) and access-time ordering,
+-- which changes without touching the mtime, are listed whole and afresh
+-- every call.
 -- The returned tables are shared — callers must not mutate them.
 function CoverFinder.getDirSummary(menu, dir_path, full)
     local mtime = lfs.attributes(dir_path, "modification")
-    if not mtime or G_reader_settings:readSetting("collate") == "access" then
+    if not mtime or mtime >= os.time() - 1
+            or G_reader_settings:readSetting("collate") == "access" then
         return buildSummary(menu, dir_path)
     end
     local key    = mtime .. "\0" .. CoverFinder.listingSignature(menu)
@@ -262,9 +288,11 @@ end
 -- `max_depth` levels, the books of its subfolders (depth-first). Listings are
 -- read lazily, so a consumer that stops early never lists the rest; a cached
 -- prefix is swapped for the full listing only once the iteration passes it.
-function CoverFinder.dirCandidates(menu, dir_path, max_depth, lead)
+-- Every directory entered is appended to `visited` when given.
+function CoverFinder.dirCandidates(menu, dir_path, max_depth, lead, visited)
     local stack = {}
     local function enter(path, depth)
+        if visited then visited[#visited + 1] = path end
         stack[#stack + 1] = {
             summary = CoverFinder.getDirSummary(menu, path),
             path = path, depth = depth, book = 0, dir = 0,
@@ -352,13 +380,19 @@ function CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs, kn
 end
 
 -- A plan that found no cover anywhere is remembered per (directory, depth) and
--- skipped until the book-info database, the directory or the finished-books
--- mode changes, or the listings are cleared — covers can only appear through
--- one of those. Virtual folders have no mtime to validate against and are
--- never remembered.
-local function missStamp(dir_path)
-    local mtime = lfs.attributes(dir_path, "modification")
-    return mtime and (mtime .. "\0" .. (BimStamp.get() or "") .. "\0" .. finishedKey())
+-- skipped until the book-info database, any directory it searched or the
+-- finished-books mode changes, or the listings are cleared — covers can only
+-- appear through one of those. The searched directories are checked once per
+-- chooser listing, not on every repaint. Searches that enter a folder with no
+-- mtime (virtual folders) are never remembered.
+local _listing = 0
+
+function CoverFinder.newListing()
+    _listing = _listing + 1
+end
+
+local function missStamp()
+    return (BimStamp.get() or "") .. "\0" .. finishedKey()
 end
 
 local function emptyKey(dir_path, max_depth)
@@ -366,16 +400,27 @@ local function emptyKey(dir_path, max_depth)
 end
 
 local function knownEmpty(dir_path, max_depth)
-    local stamp = missStamp(dir_path)
-    local known = stamp and _misses.get(emptyKey(dir_path, max_depth))
-    if known and known.stamp == stamp then return known end
+    local known = _misses.get(emptyKey(dir_path, max_depth))
+    if not (known and known.stamp == missStamp()) then return nil end
+    if known.listing ~= _listing then
+        for i, path in ipairs(known.dirs) do
+            if lfs.attributes(path, "modification") ~= known.mtimes[i] then return nil end
+        end
+        known.listing = _listing
+    end
+    return known
 end
 
-local function recordEmpty(dir_path, max_depth, seen)
-    local stamp = missStamp(dir_path)
-    if stamp then
-        _misses.set(emptyKey(dir_path, max_depth), { stamp = stamp, seen = seen })
+-- A folder modified in the last second may change again without its mtime
+-- moving (one-second resolution), so such a search is not remembered.
+local function recordEmpty(dir_path, max_depth, seen, visited)
+    local mtimes, settled = {}, os.time() - 1
+    for i, path in ipairs(visited) do
+        mtimes[i] = lfs.attributes(path, "modification")
+        if not mtimes[i] or mtimes[i] >= settled then return end
     end
+    _misses.set(emptyKey(dir_path, max_depth),
+        { stamp = missStamp(), dirs = visited, mtimes = mtimes, seen = seen, listing = _listing })
 end
 
 -- Plan for a real directory. `lead` (a book path) is tried first and, being
@@ -387,11 +432,12 @@ function CoverFinder.planDir(menu, dir_path, slots, max_depth, BookInfoManager, 
             return { covers = {}, requests = {}, complete = true, seen = empty.seen }
         end
     end
+    local visited = {}
     local plan = CoverFinder.plan(
-        CoverFinder.dirCandidates(menu, dir_path, max_depth, lead),
+        CoverFinder.dirCandidates(menu, dir_path, max_depth, lead, visited),
         slots, BookInfoManager, menu.cover_specs, known)
     if not lead and plan.complete and #plan.covers == 0 then
-        recordEmpty(dir_path, max_depth, plan.seen)
+        recordEmpty(dir_path, max_depth, plan.seen, visited)
     end
     return plan
 end

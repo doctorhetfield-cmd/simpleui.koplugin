@@ -98,6 +98,8 @@ end
 function M.show(folder, opts)
     opts = opts or {}
     local ctx = Rows.newContext(folder, opts)
+    -- Registered rows may show their options as a page of the sheet.
+    ctx.flow = true
 
     local sections = {}
     local clipboard = Rows.clipboardItems(ctx, false)
@@ -118,6 +120,7 @@ function M.show(folder, opts)
         title    = opts.title or BD.directory(folder:match("([^/]+)$") or folder),
         icon     = "folder",
         sections = sections,
+        flow     = ctx.flow,
     })
 end
 

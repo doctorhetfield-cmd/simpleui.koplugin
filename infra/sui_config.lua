@@ -3295,6 +3295,7 @@ function M.applyFirstRunDefaults()
     def("simpleui_style_folder_type",   "auto")
     def("simpleui_fc_cover_mode",       "2_3")
     def("simpleui_fc_subfolder_cover",  true)
+    def("simpleui_fc_recursive_cover",  true)
     def("simpleui_browsemeta_enabled",  true)
     def("simpleui_browsemeta_show_empty", false)
 

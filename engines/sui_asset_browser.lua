@@ -28,6 +28,12 @@
 --     show_thumbnails = true (default).
 --   screens/sui_menu.lua — the "Install pack from ZIP" submenu's
 --     "Browse…" entry, extensions = {zip=true}, show_thumbnails = false.
+--   features/library/cover_editor/sui_cover_window.lua — "Choose from
+--     device" of the Book cover window, extensions = DocumentRegistry.image_ext.
+--   features/library/sui_foldercovers.lua — "Choose cover image…" of the
+--     Folder cover page, extensions = FolderCoverImage.EXTENSIONS.
+--   features/sui_backup.lua — restoring a backup, extensions = {sui=true},
+--     show_thumbnails = false.
 --
 -- IMPLEMENTATION NOTE — thumbnail injection is not public PathChooser API:
 -- PathChooser/Menu do not expose a supported way to render a thumbnail next

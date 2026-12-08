@@ -60,6 +60,7 @@ local SK = {
     series_grouping   = "simpleui_fc_series_grouping",
     subfolder_cover   = "simpleui_fc_subfolder_cover",
     recursive_cover   = "simpleui_fc_recursive_cover",
+    deep_folders      = "simpleui_fc_deep_folders",
     captions_show     = "simpleui_fc_captions_show",
     captions_content  = "simpleui_fc_captions_content",
     legacy_title_strip  = "simpleui_fc_show_title_strip",
@@ -132,6 +133,37 @@ function M.setSubfolderCover(v) _setFlag(SK.subfolder_cover, v)               en
 -- Scan up to 3 subfolder levels for a cached cover.
 function M.getRecursiveCover()  return SUISettings:isTrue(SK.recursive_cover) end
 function M.setRecursiveCover(v) _setFlag(SK.recursive_cover, v)               end
+
+-- Folders that search every subfolder level for a cover: { [dir_path] = true },
+-- loaded lazily, mutated in place, saved on every write.
+local _deep_folders
+local function _deepFolders()
+    if not _deep_folders then
+        _deep_folders = SUISettings:readSetting(SK.deep_folders) or {}
+    end
+    return _deep_folders
+end
+function M.getDeepSearch(dir_path) return _deepFolders()[dir_path] == true end
+function M.setDeepSearch(dir_path, on)
+    _deepFolders()[dir_path] = on and true or nil
+    SUISettings:saveSetting(SK.deep_folders, _deep_folders)
+end
+
+-- Moves the deep-search flags of `path` and its subfolders to `new_path`, or
+-- drops them when `new_path` is nil (folder deleted).
+local function _moveDeepSearch(path, new_path)
+    local folders, moved = _deepFolders(), {}
+    local prefix = path .. "/"
+    for dir in pairs(folders) do
+        if dir == path or dir:sub(1, #prefix) == prefix then moved[#moved + 1] = dir end
+    end
+    if #moved == 0 then return end
+    for _, dir in ipairs(moved) do
+        folders[dir] = nil
+        if new_path then folders[new_path .. dir:sub(#path + 1)] = true end
+    end
+    SUISettings:saveSetting(SK.deep_folders, folders)
+end
 
 -- Library captions: the title (and author) strip below mosaic covers.
 -- "title_author" is the default content. A restart applies a change, since
@@ -287,6 +319,22 @@ local function _installItemCache()
         end)
     end
 
+    -- Deep-search flags follow folders renamed, moved or deleted in the file
+    -- manager, which reports those through the collections' path updates.
+    local ok_rc, ReadCollection = pcall(require, "readcollection")
+    if ok_rc and ReadCollection then
+        local orig_update = ReadCollection.updateItemsByPath
+        HookState.add(state, ReadCollection, "updateItemsByPath", function(rc, path, new_path)
+            _moveDeepSearch(path, new_path)
+            return orig_update(rc, path, new_path)
+        end)
+        local orig_remove = ReadCollection.removeItemsByPath
+        HookState.add(state, ReadCollection, "removeItemsByPath", function(rc, path)
+            _moveDeepSearch(path, nil)
+            return orig_remove(rc, path)
+        end)
+    end
+
     local _orig_genItemTableFromPath = FileChooser.genItemTableFromPath
 
     HookState.add(state, FileChooser, "genItemTableFromPath", function(fc, path)
@@ -294,6 +342,7 @@ local function _installItemCache()
         if fc._dummy or fc.name ~= "filemanager" then
             return _orig_genItemTableFromPath(fc, path)
         end
+        CoverFinder.newListing()
         -- access-time collate: mtime never changes on read — disable the cache.
         if (G_reader_settings:readSetting("collate") or "strcoll") == "access" then
             _itc = nil
@@ -359,8 +408,10 @@ end
 
 -- Books a quad folder cover is made of.
 local _QUAD_SLOTS = GroupCell.QUAD_SLOTS
--- Levels of subfolders a folder cover may be taken from.
-local _MAX_COVER_DEPTH = 3
+-- Levels of subfolders a folder cover may be taken from, and the bound for
+-- folders set to search every level.
+local _MAX_COVER_DEPTH  = 3
+local _DEEP_COVER_DEPTH = 10
 
 -- Requests are gathered per menu pass and handed to the book info store
 -- together, so a page of folders starts a single extraction job.
@@ -446,11 +497,10 @@ local function _virtualCoverPaths(entry, dir_path)
     end
 end
 
--- Subfolder depth a cover of `style` is searched in.
-local function _coverDepth(style)
-    local recursive = M.getRecursiveCover()
-        and (style == "quad" or M.getSubfolderCover())
-    return recursive and _MAX_COVER_DEPTH or 0
+-- Subfolder depth the cover of dir_path is searched in.
+local function _coverDepth(dir_path)
+    if dir_path and M.getDeepSearch(dir_path) then return _DEEP_COVER_DEPTH end
+    return M.getRecursiveCover() and _MAX_COVER_DEPTH or 0
 end
 
 -- Cover plan of a folder cell: the books that make up the cover it shows
@@ -489,19 +539,24 @@ local function _fanCards(plan, cardKey)
     return cards
 end
 
--- The static `.cover.*` image of a real folder as { file, w, h }, or nil.
+-- The static `.cover.*` image of a real folder as { file, w, h, cache }, or
+-- nil; `cache` false when the image must skip KOReader's image cache.
 local function _dotCoverImage(dir_path)
     local cover_file = CoverFinder.findDotCover(dir_path)
     if not cover_file then return nil end
     local ok, w, h = pcall(function()
-        local tmp = ImageWidget:new{ file = cover_file, scale_factor = 1 }
+        local tmp = ImageWidget:new{ file = cover_file, scale_factor = 1,
+            file_do_cache = CoverFinder.dotCoverCacheable(dir_path) }
         tmp:_render()
         local ow = tmp:getOriginalWidth()
         local oh = tmp:getOriginalHeight()
         tmp:free()
         return ow, oh
     end)
-    if ok and w and h then return { file = cover_file, w = w, h = h } end
+    if ok and w and h then
+        return { file = cover_file, w = w, h = h,
+                 cache = CoverFinder.dotCoverCacheable(dir_path) }
+    end
 end
 
 -- The static `.cover.*` image of a real folder as a cover record
@@ -510,7 +565,8 @@ local function _dotCoverInfo(dir_path)
     local cover_file = CoverFinder.findDotCover(dir_path)
     if not cover_file then return nil end
     local ok, img = pcall(function()
-        local iw = ImageWidget:new{ file = cover_file, scale_factor = 1 }
+        local iw = ImageWidget:new{ file = cover_file, scale_factor = 1,
+            file_do_cache = CoverFinder.dotCoverCacheable(dir_path) }
         iw:_render()
         local bb = iw._bb and iw._bb:copy()
         local ow = iw:getOriginalWidth()
@@ -538,7 +594,7 @@ local function _resolveStyle(menu, dir_path, entry)
         book_count = #paths
     else
         book_count = CoverFinder.countBooks(
-            menu, dir_path, _coverDepth("quad"), _QUAD_SLOTS)
+            menu, dir_path, _coverDepth(dir_path), _QUAD_SLOTS)
     end
     return GroupCell.resolveStyle(style, book_count)
 end
@@ -584,11 +640,10 @@ end
 -- do the same thing via the shared sui_group_actions.lua dialog instead of
 -- a second copy of it.
 
--- Cover picker for real filesystem folders.
-local function _openFolderCoverPicker(dir_path, menu, BookInfoManager)
+-- Cover picker for real filesystem folders; a page of `parent` when given.
+local function _openFolderCoverPicker(dir_path, menu, BookInfoManager, parent)
     local books     = {}
-    local max_depth = M.getRecursiveCover() and 3 or 1
-    _collectBooks(menu, dir_path, 1, max_depth, books)
+    _collectBooks(menu, dir_path, 0, _coverDepth(dir_path), books)
 
     local items = {}
     for _, entry in ipairs(books) do
@@ -611,17 +666,103 @@ local function _openFolderCoverPicker(dir_path, menu, BookInfoManager)
         items         = items,
         menu          = menu,
         empty_message = _("No books found in this folder."),
+        parent        = parent,
     }
 end
 
--- Adds "Set folder cover" and "Create collection" buttons to the FM file dialog.
+-- What sets a real folder's cover: a book of the folder (not in quad grid
+-- cells, which show several books), an image file, and whether every
+-- subfolder level is searched. `show_page(spec)` shows it as a page of the
+-- open sheet and returns that sheet; without it the options get a sheet of
+-- their own.
+local function _showFolderCoverOptions(file, fc, BookInfoManager, show_page)
+    local ActionSheet      = require("engines/sui_action_sheet")
+    local FolderCoverImage = require("features/library/sui_folder_cover_image")
+    local sheet
+
+    local function changed()
+        M.invalidateCache()
+        CoverOverrides.invalidateGridItem(fc, file)
+    end
+
+    local function chooseImage()
+        sheet:close()
+        local AssetBrowser = require("engines/sui_asset_browser")
+        UIManager:show(AssetBrowser:new{
+            path       = file,
+            extensions = FolderCoverImage.EXTENSIONS,
+            title      = _("Choose cover image"),
+            onConfirm  = function(path)
+                if not FolderCoverImage.set(file, path) then
+                    require("infra/sui_core").Notify.toast(
+                        _("Could not copy the image to this folder."))
+                    return
+                end
+                CoverOverrides.clear(file)
+                changed()
+            end,
+        })
+    end
+
+    local function removeImage()
+        sheet:close()
+        require("features/dialogs/sui_dialogs").confirm{
+            text        = _("Remove this folder's cover image?"),
+            ok_text     = _("Remove"),
+            ok_callback = function()
+                FolderCoverImage.remove(file)
+                changed()
+            end,
+        }
+    end
+
+    local function sections()
+        local rows = {}
+        if not (_resolveStyle(fc, file) == "quad" and fc.display_mode_type ~= "list") then
+            rows[#rows + 1] = {
+                text      = _("Choose a book"),
+                chevron   = true,
+                keep_open = true,
+                callback  = function() _openFolderCoverPicker(file, fc, BookInfoManager, sheet) end,
+            }
+        end
+        rows[#rows + 1] = { text = _("Choose cover image…"), callback = chooseImage }
+        if CoverFinder.findDotCover(file) then
+            rows[#rows + 1] = { text = _("Remove cover image"), callback = removeImage }
+        end
+        local deep = M.getDeepSearch(file)
+        rows[#rows + 1] = {
+            text      = _("Search all subfolders"),
+            toggle    = deep,
+            keep_open = true,
+            callback  = function()
+                M.setDeepSearch(file, not deep)
+                changed()
+                sheet:update{ sections = sections() }
+            end,
+        }
+        return { ActionSheet.list(rows) }
+    end
+
+    local page = { title = _("Folder cover"), icon = "cover", sections = sections() }
+    sheet = show_page and show_page(page)
+    if not sheet then
+        if fc.file_dialog then UIManager:close(fc.file_dialog) end
+        page.name = "sui_win_folder_cover"
+        page.flow = true
+        sheet = ActionSheet.show(page)
+    end
+end
+
+-- Adds the folder cover and "Create collection" buttons to the FM file dialog.
 local function _installFileDialogButton(BookInfoManager)
     local ok_fm, FileManager = pcall(require, "apps/filemanager/filemanager")
     if not ok_fm or not FileManager then return end
 
-    -- "Set folder cover" — hidden in quad mode (auto-selected) and for files.
+    -- Real folders: "Folder cover", a page of cover options. Series groups and
+    -- virtual leaves: "Set folder cover", hidden in quad mode (auto-selected).
     FileManager:addFileDialogButtons("simpleui_fc_cover",
-        function(file, is_file, _book_props)
+        function(file, is_file, _book_props, _close, show_page)
             if is_file then return nil end
             if not M.isEnabled() then return nil end
 
@@ -637,6 +778,19 @@ local function _installFileDialogButton(BookInfoManager)
             local is_virtual_series = (item_entry and item_entry.is_series_group)
                                    or (SG and SG.hasGroup(file))
             local is_virtual_meta   = item_entry and item_entry.is_virtual_meta_leaf
+
+            if not (is_virtual_series or is_virtual_meta) then
+                if not fc then return nil end
+                return {{
+                    text      = _("Folder cover"),
+                    sui_icon  = "cover",
+                    chevron   = true,
+                    keep_open = true,
+                    callback  = function()
+                        _showFolderCoverOptions(file, fc, BookInfoManager, show_page)
+                    end,
+                }}
+            end
 
             local effective_style = _resolveStyle(fc, file, item_entry)
             local in_list_view    = fc and fc.display_mode_type == "list"
@@ -655,8 +809,6 @@ local function _installFileDialogButton(BookInfoManager)
                         if ok_lb and LibraryBrowse and LibraryBrowse.openVirtualCoverPicker then
                             LibraryBrowse.openVirtualCoverPicker(file, fc)
                         end
-                    else
-                        _openFolderCoverPicker(file, fc, BookInfoManager)
                     end
                 end,
             }}
@@ -1469,12 +1621,12 @@ function M.install()
 
         self:_applyCoverPlan(
             _planFolderCover(self, BookInfoManager, quad and _QUAD_SLOTS or 1,
-                _coverDepth(folder_style), lead),
+                _coverDepth(dir_path), lead),
             quad, display)
     end -- MosaicMenuItem:update
 
     -- Builds and installs a single-image cover widget.
-    -- `img` = { file=path } or { data=blitbuffer, w=n, h=n }
+    -- `img` = { file=path, cache=bool } or { data=blitbuffer, w=n, h=n }
     function MosaicMenuItem:_setFolderCover(img, display, complete)
         -- `display` is optional; when omitted it is read from the settings so
         -- the rest of the pipeline never receives a nil table.
@@ -1482,7 +1634,10 @@ function M.install()
         local border, backing, max_img_w, max_img_h = CoverWidgets.computeCellGeometry(self, not CE.isShown("stack"))
 
         local img_options = {}
-        if img.file then img_options.file  = img.file end
+        if img.file then
+            img_options.file          = img.file
+            img_options.file_do_cache = img.cache ~= false
+        end
         if img.data then
             img_options.image             = img.data
             -- img.data is always BookInfoManager's own persistent cover_bb
@@ -1927,11 +2082,11 @@ function M.install()
                 local box_w, box_h = FolderFan.coverBox(fan)
                 FanCards.sync()
                 local function cardKey(path) return FanCards.key(path, box_w, box_h, fan.uniform) end
-                local plan = _planFolderCover(self, BookInfoManager, slots, _coverDepth("quad"), lead,
+                local plan = _planFolderCover(self, BookInfoManager, slots, _coverDepth(dir_path), lead,
                     function(path) return FanCards.has(cardKey(path)) end)
                 local book_cards = plan.complete and _fanCards(plan, cardKey)
                 if plan.complete and not book_cards then
-                    plan = _planFolderCover(self, BookInfoManager, slots, _coverDepth("quad"), lead)
+                    plan = _planFolderCover(self, BookInfoManager, slots, _coverDepth(dir_path), lead)
                     book_cards = plan.complete and _fanCards(plan, cardKey)
                 end
                 if not plan.complete then
@@ -1954,7 +2109,7 @@ function M.install()
             end
 
             local plan = _planFolderCover(
-                self, BookInfoManager, 1, _coverDepth("single"), lead)
+                self, BookInfoManager, 1, _coverDepth(dir_path), lead)
             local cover = plan.covers[1]
             if cover then
                 self:_setListFolderCover({
