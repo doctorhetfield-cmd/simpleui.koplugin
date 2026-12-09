@@ -22,6 +22,9 @@ function M.install()
     -- Finished-books mode for the file browser — also independent of the toggle.
     local ok_fb, FB = pcall(require, "features/library/sui_finished_books")
     if ok_fb and FB then pcall(FB.install) end
+    -- Optional hiding of shell scripts in the file browser.
+    local ok_hsc, HSC = pcall(require, "features/library/sui_hide_scripts_patches")
+    if ok_hsc and HSC then pcall(HSC.install) end
     -- Series grouping (books grouped inline inside a real folder) is a
     -- separate module from folder covers — installed unconditionally;
     -- it checks SG.isEnabled() internally before doing anything.
@@ -51,6 +54,8 @@ function M.uninstallLayers()
     if BM then pcall(BM.uninstall) end
     local SG = package.loaded["features/library/sui_series_grouping"]
     if SG then pcall(SG.uninstall) end
+    local HSC = package.loaded["features/library/sui_hide_scripts_patches"]
+    if HSC then pcall(HSC.uninstall) end
     local FB = package.loaded["features/library/sui_finished_books"]
     if FB then pcall(FB.uninstall) end
     local FC = package.loaded["features/library/sui_foldercovers"]

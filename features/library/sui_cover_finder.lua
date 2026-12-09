@@ -41,6 +41,7 @@ local lfs          = require("libs/libkoreader-lfs")
 local FileChooser  = require("ui/widget/filechooser")
 local BimStamp     = require("features/library/sui_bim_stamp")
 local Finished     = require("features/library/sui_finished_books")
+local HideScripts  = require("features/library/sui_hide_scripts_patches")
 
 local CoverFinder = {}
 
@@ -91,9 +92,9 @@ end
 -- ---------------------------------------------------------------------------
 
 -- Key fragment for anything whose content depends on whether finished books
--- are left out of listings.
-local function finishedKey()
-    return tostring(Finished.isHidden())
+-- or shell scripts are left out of listings.
+local function hiddenFilesKey()
+    return tostring(Finished.isHidden()) .. "\1" .. tostring(HideScripts.isEnabled())
 end
 
 -- Settings that decide the order and content of a folder listing.
@@ -121,7 +122,7 @@ function CoverFinder.statusFilterSignature(fc)
     else
         selection = tostring(raw or "")
     end
-    return selection .. "\0" .. finishedKey()
+    return selection .. "\0" .. hiddenFilesKey()
 end
 
 -- ---------------------------------------------------------------------------
@@ -225,7 +226,7 @@ function CoverFinder.getDirSummary(menu, dir_path, full)
         return buildSummary(menu, dir_path)
     end
     local key    = mtime .. "\0" .. CoverFinder.listingSignature(menu)
-        .. "\0" .. finishedKey()
+        .. "\0" .. hiddenFilesKey()
     local cached = _summaries.get(dir_path)
     if cached and cached.key == key
             and not (full and (cached.more_books or cached.more_dirs)) then
@@ -392,7 +393,7 @@ function CoverFinder.newListing()
 end
 
 local function missStamp()
-    return (BimStamp.get() or "") .. "\0" .. finishedKey()
+    return (BimStamp.get() or "") .. "\0" .. hiddenFilesKey()
 end
 
 local function emptyKey(dir_path, max_depth)

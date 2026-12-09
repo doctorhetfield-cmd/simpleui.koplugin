@@ -3271,6 +3271,19 @@ SimpleUIPlugin._buildMenus = function(self)
                         makeSeriesGroupingItem(FC),
                         makeFinishedBooksItem(FC),
                         {
+                            text           = _("Hide Shell Scripts"),
+                            help_text      = _("Leaves .sh files, such as the KOReader launcher on Kindle, out of the library folders."),
+                            keep_menu_open = true,
+                            checked_func   = function()
+                                return require("features/library/sui_hide_scripts_patches").isEnabled()
+                            end,
+                            callback       = function()
+                                local HideScripts = require("features/library/sui_hide_scripts_patches")
+                                HideScripts.setEnabled(not HideScripts.isEnabled())
+                                _refreshFC()
+                            end,
+                        },
+                        {
                             text           = _("Show Uncategorized Books"),
                             help_text      = _("Lists books without an author, series or tag as a separate group in the Authors, Series and Tags views."),
                             keep_menu_open = true,
