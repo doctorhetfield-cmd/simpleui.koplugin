@@ -252,6 +252,13 @@ function M.getTopbarInfo()
         end
     end)
 
+    -- Warmth: native-scale value, shown only on devices with natural light.
+    pcall(function()
+        if not Device:hasNaturalLight() then return end
+        local pd = Device:getPowerDevice()
+        info.warmth = pd:toNativeWarmth(pd:frontlightWarmth())
+    end)
+
     pcall(function()
         local now = os.time()
         -- TTL of 5s: /proc/self/statm is a kernel in-memory read (~microseconds),
@@ -341,6 +348,13 @@ local function resolveBar()
                 return SUIStyle.icon("brightness"), " Off", true
             end
             return nil, nil
+        end,
+        warmth = function()
+            if type(info.warmth) ~= "number" then return nil, nil end
+            if info.brightness_off then
+                return SUIStyle.icon("warmth"), " Off", true
+            end
+            return SUIStyle.icon("warmth"), " " .. info.warmth, true
         end,
         battery = function()
             if not info.battery then return nil, nil end
