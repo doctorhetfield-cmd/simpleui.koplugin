@@ -8179,6 +8179,10 @@ msgstr ""
 msgid "Shows the Calibre tags of each book."
 msgstr "Mostra as etiquetas do Calibre de cada livro."
 
+#: screens/sui_menu.lua:619
+msgid "Shows the current and total pages (e.g. 3/12) in the title bar when browsing the library, history or collections."
+msgstr "Mostra a página atual e o total de páginas (ex.: 3/12) na barra de título ao navegar na biblioteca, no histórico ou nas coleções."
+
 #: screens/sui_menu.lua:3117
 msgid "Shows the file type and size of each book."
 msgstr "Mostra o tipo e o tamanho do ficheiro de cada livro."

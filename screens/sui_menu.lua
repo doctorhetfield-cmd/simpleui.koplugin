@@ -384,6 +384,19 @@ SimpleUIPlugin._buildMenus = function(self)
         }
     end
 
+    -- Forward-declare _reapplyAllTitlebars here so it is in scope for every
+    -- closure below that calls it (visibility toggles, arrange on_save, etc).
+    -- A closure captures only the locals in scope where it is defined.
+    local _reapplyAllTitlebars
+    _reapplyAllTitlebars = function()
+        local Titlebar = require("screens/sui_titlebar")
+        local FM = package.loaded["apps/filemanager/filemanager"]
+        local fm = FM and FM.instance
+        local stack = require("infra/sui_core").getWindowStack()
+        Titlebar.reapplyAll(fm, stack)
+        if fm then UIManager:setDirty(fm[1], "ui") end
+    end
+
     -- -----------------------------------------------------------------------
     -- Pagination bar menu builder
     -- -----------------------------------------------------------------------
@@ -581,8 +594,8 @@ SimpleUIPlugin._buildMenus = function(self)
         }
 
         -- ── Number of pages in the title bar ─────────────────────────────────
-        -- The page count lives in the title bar subtitle, which only the classic
-        -- style has.
+        -- The classic style shows the page count in the title bar subtitle;
+        -- the tabs style at the right end of its bar.
         local Titlebar = require("screens/sui_titlebar")
         if Titlebar.getStyle() == Titlebar.STYLE_CLASSIC then
             items[#items + 1] = {
@@ -595,6 +608,18 @@ SimpleUIPlugin._buildMenus = function(self)
                     local on = SUISettings:isTrue("simpleui_bar_pagination_show_subtitle")
                     SUISettings:saveSetting("simpleui_bar_pagination_show_subtitle", not on)
                     plugin:_scheduleRebuild()
+                end,
+                keep_menu_open = true,
+            }
+        else
+            local page_id = Titlebar.PAGE_ID
+            items[#items + 1] = {
+                text         = _("Show Page Count in Title Bar"),
+                checked_func = function() return Titlebar.isItemVisible(page_id) end,
+                help_text    = _("Shows the current and total pages (e.g. 3/12) in the title bar when browsing the library, history or collections."),
+                callback     = function()
+                    Titlebar.setItemVisible(page_id, not Titlebar.isItemVisible(page_id))
+                    _reapplyAllTitlebars()
                 end,
                 keep_menu_open = true,
             }
@@ -1226,19 +1251,6 @@ SimpleUIPlugin._buildMenus = function(self)
     -- -----------------------------------------------------------------------
     -- Title Bar menu builder
     -- -----------------------------------------------------------------------
-
-    -- Forward-declare _reapplyAllTitlebars here so it is in scope for every
-    -- closure below that calls it (visibility toggles, arrange on_save, etc).
-    -- A closure captures only the locals in scope where it is defined.
-    local _reapplyAllTitlebars
-    _reapplyAllTitlebars = function()
-        local Titlebar = require("screens/sui_titlebar")
-        local FM = package.loaded["apps/filemanager/filemanager"]
-        local fm = FM and FM.instance
-        local stack = require("infra/sui_core").getWindowStack()
-        Titlebar.reapplyAll(fm, stack)
-        if fm then UIManager:setDirty(fm[1], "ui") end
-    end
 
     -- Builds a visibility toggle list for one context ("fm" or "sub").
     local function makeTitleBarItemsForCtx(ctx)

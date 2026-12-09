@@ -962,6 +962,12 @@ function M.patchMenuForNavpager(plugin)
     local function updatePageInfo(menu_self, select_number)
         orig_updatePageInfo(menu_self, select_number)
 
+        -- A tabs-style title bar with a page count (see sui_titlebar) follows
+        -- every page change of the menu it belongs to.
+        local tb = menu_self.title_bar
+        local page_count = tb and tb._sui_page_count
+        if page_count then page_count:sync(menu_self.page or 0, menu_self.page_num or 0) end
+
         -- Only the file chooser and the widgets that carry the bar get the page
         -- subtitle and drive the bar arrows. Menus owned by anything else keep
         -- their own title bar and must not trigger a bar refresh that overlaps

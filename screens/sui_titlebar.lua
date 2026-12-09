@@ -79,9 +79,11 @@ local STYLE_KEY   = "simpleui_tb_style"
 local TABS_ORDER_KEY = "simpleui_tb_tabs_order"
 local SEARCH_ID   = "fm_search"
 local COLL_ID     = "collections"
+local PAGE_ID     = "page_count"
 
 M.STYLE_CLASSIC = "classic"
 M.STYLE_TABS    = "tabs"
+M.PAGE_ID       = PAGE_ID
 
 local _VIS_DEFAULTS = {
     fm_menu       = true,
@@ -93,6 +95,11 @@ local _VIS_DEFAULTS = {
     sub_close     = false,
     sub_back      = true,
     [COLL_ID]     = false,
+    -- Shown by default where the pagination bar no longer shows the page.
+    [PAGE_ID]     = function()
+        return SUISettings:isTrue("simpleui_bar_navpager_enabled")
+            or SUISettings:isTrue("simpleui_bar_pagination_show_subtitle")
+    end,
 }
 
 -- Default side/order configs for FM and injected widgets.
@@ -133,7 +140,11 @@ local function _visKey(id) return "simpleui_tb_item_" .. id end
 
 function M.isItemVisible(id)
     local v = SUISettings:readSetting(_visKey(id))
-    if v == nil then return _VIS_DEFAULTS[id] ~= false end
+    if v == nil then
+        local default = _VIS_DEFAULTS[id]
+        if type(default) == "function" then return default() end
+        return default ~= false
+    end
     return v == true
 end
 function M.setItemVisible(id, v) SUISettings:saveSetting(_visKey(id), v) end
@@ -1229,6 +1240,83 @@ local function _padTapArea(btn, m)
     btn:update()
 end
 
+-- Page count ("3/12") of a tabs-style bar `tb`, added to it as a child at the
+-- right end of the strip; hidden on a single page. `dirty_widget` is the
+-- window repainted when only its text changes.
+--   pc:sync(page, page_num)  -- from Menu.updatePageInfo (see sui_menus_patches);
+--                            -- calls pc.relayout() when its width changed
+--   pc:place(right_x)        -- from the owner's layout: its right edge
+--   pc.w                     -- width it takes; 0 while hidden
+local function _newPageCount(tb, m, dirty_widget)
+    local UI             = require("infra/sui_core")
+    local Geom           = require("ui/geometry")
+    local LeftContainer  = require("ui/widget/container/leftcontainer")
+    local TextWidget     = require("ui/widget/textwidget")
+    local UIManager      = require("ui/uimanager")
+
+    local function ink() return (_barInk()) or SUIStyle().COLOR.text_primary end
+
+    local label = UI.makeColoredText{ text = "", face = m.face, padding = 0, fgcolor = ink() }
+    local box   = LeftContainer:new{ dimen = Geom:new{ w = 0, h = tb:getHeight() }, label }
+    box.overlap_offset = { _hideOffset(m.sw), 0 }
+    local painted_x, painted_y
+    function box:paintTo(bb, x, y)
+        if self.dimen.w == 0 then return end
+        painted_x, painted_y = x, y
+        label._fg = ink()
+        LeftContainer.paintTo(self, bb, x, y)
+    end
+    table.insert(tb, box)
+
+    local pc = { w = 0, box = box }
+    local text, page_num_w, measured_num
+
+    function pc:sync(page, page_num)
+        local w = 0
+        if page_num > 1 then
+            local new_text = page .. "/" .. page_num
+            if new_text ~= text then
+                text = new_text
+                UI.updateColoredText(label, text)
+            end
+            -- Room for the widest count of this page_num.
+            if page_num ~= measured_num then
+                measured_num = page_num
+                local probe = TextWidget:new{ text = page_num .. "/" .. page_num, face = m.face, padding = 0 }
+                page_num_w = probe:getSize().w
+                probe:free()
+            end
+            w = page_num_w
+        end
+        if w ~= self.w then
+            self.w      = w
+            box.dimen.w = w
+            if self.relayout then self.relayout() end
+        elseif w > 0 and painted_x then
+            UIManager:setDirty(dirty_widget, "ui",
+                Geom:new{ x = painted_x, y = painted_y, w = w, h = box.dimen.h })
+        end
+    end
+
+    function pc:place(right_x)
+        box.overlap_offset = { self.w > 0 and right_x - self.w or _hideOffset(m.sw), 0 }
+    end
+
+    tb._sui_page_count = pc
+    return pc
+end
+
+-- Removes the page count of `tb`, if any, from it.
+local function _removePageCount(tb)
+    local pc = tb._sui_page_count
+    if not pc then return end
+    for i = #tb, 1, -1 do
+        if tb[i] == pc.box then table.remove(tb, i); break end
+    end
+    pc.box:free()
+    tb._sui_page_count = nil
+end
+
 -- Browse modes the strip offers: the filesystem view plus every browse
 -- dimension; only the filesystem view when browsing by metadata is disabled.
 local function _availableModes()
@@ -1430,12 +1518,24 @@ local function _applyTabs(fm_self, tb)
     table.insert(tb, strip)
     fm_self._titlebar_tab_strip = strip
 
-    -- Library root: tabs with the current mode highlighted. Inner view: its name.
-    _installBackController(fm_self, up_x, function(_, view, back_visible)
+    local page_count = M.isItemVisible(PAGE_ID) and _newPageCount(tb, m, fm_self) or nil
+
+    -- Library root: tabs with the current mode highlighted. Inner view: its
+    -- name. The page count ends the strip, in place of the menu button where
+    -- that is hidden.
+    local last_view, last_back_visible
+    local function layout(view, back_visible)
         local x = back_visible and strip_x_back or strip_x_flush
-        strip:setSpan(x, menu_x - x)
-        setMenuVisible(_isFilesystemView(view) or _isFlatView(view))
-        if _isLibraryRoot(view) then
+        local menu_visible = _isFilesystemView(view) or _isFlatView(view)
+        local root = _isLibraryRoot(view)
+        local count_right = menu_visible and menu_x or (sw - m.margin)
+        local strip_end = menu_x
+        if page_count and page_count.w > 0 then
+            strip_end = math.min(menu_x, count_right - page_count.w - m.back_gap)
+        end
+        strip:setSpan(x, strip_end - x)
+        setMenuVisible(menu_visible)
+        if root then
             local BM = _BrowseMeta()
             strip:setActive(BM and BM.getPathMode(view.path) or "normal")
         else
@@ -1447,9 +1547,25 @@ local function _applyTabs(fm_self, tb)
             search_btn.overlap_offset = {
                 cell_x and (x + cell_x - m.tap_pad_h) or _hideOffset(sw), 0 }
         end
+        if page_count then page_count:place(count_right) end
+    end
+
+    if page_count then
+        page_count.relayout = function()
+            if not last_view then return end
+            layout(last_view, last_back_visible)
+            require("ui/uimanager"):setDirty(fm_self, "ui", tb.dimen)
+        end
+    end
+
+    _installBackController(fm_self, up_x, function(_, view, back_visible)
+        last_view, last_back_visible = view, back_visible
+        layout(view, back_visible)
     end)
 
     _refreshBackState(fm_self)
+    local fc = fm_self.file_chooser
+    if page_count and fc then page_count:sync(fc.page or 0, fc.page_num or 0) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1550,6 +1666,7 @@ function M.restore(fm_self)
             fm_self[key] = nil
         end
     end
+    _removePageCount(tb)
     fm_self._simpleui_browse_x_compact  = nil
     fm_self._titlebar_browse_gen_hooked = nil
 
@@ -1794,7 +1911,7 @@ function M.applyToSub(widget)
 
     -- Title strip (tabs style): the page title as a bold left-aligned label,
     -- flush left while the back button is hidden and right of it while shown.
-    local strip, strip_x_flush, strip_x_back, search_btn
+    local strip, strip_x_flush, strip_x_back, search_btn, page_count
     if tabs_m then
         strip_x_flush = tabs_m.margin
         strip_x_back  = tabs_m.margin + iw + tabs_m.back_gap
@@ -1851,6 +1968,7 @@ function M.applyToSub(widget)
         if lib_tabs then strip:setActive(COLL_ID) else strip:setLabel(widget._titlebar_sub_title) end
         table.insert(tb, strip)
         widget._titlebar_sub_strip = strip
+        if M.isItemVisible(PAGE_ID) then page_count = _newPageCount(tb, tabs_m, widget) end
         if tb.setTitle then pcall(tb.setTitle, tb, "", true) end
 
         -- The host updates the title through the title bar; route it to the
@@ -1930,7 +2048,12 @@ function M.applyToSub(widget)
                     end
                     if strip then
                         local x = visible and strip_x_back or strip_x_flush
-                        strip:setSpan(x, menu_x - x)
+                        -- The page count ends the strip.
+                        local strip_end = menu_x
+                        if page_count and page_count.w > 0 then
+                            strip_end = menu_x - page_count.w - tabs_m.back_gap
+                        end
+                        strip:setSpan(x, strip_end - x)
                         if lib_tabs then
                             strip:setActive(COLL_ID)
                         else
@@ -1942,6 +2065,7 @@ function M.applyToSub(widget)
                             search_btn.overlap_offset = {
                                 cell_x and (x + cell_x - tabs_m.tap_pad_h) or _hideOffset(sw), 0 }
                         end
+                        if page_count then page_count:place(menu_x) end
                     end
                     if w_self.title_bar then
                         require("ui/uimanager"):setDirty(w_self.title_bar.show_parent or w_self, "ui", w_self.title_bar.dimen)
@@ -1949,6 +2073,12 @@ function M.applyToSub(widget)
                 end
 
                 _applySubBackButtonState(widget, widget.page or 1)
+                if page_count then
+                    page_count.relayout = function()
+                        _applySubBackButtonState(widget, widget.page or 1)
+                    end
+                    page_count:sync(widget.page or 0, widget.page_num or 0)
+                end
                 
                 local orig_updatePageInfo = rawget(widget, "updatePageInfo")
                 widget._titlebar_sub_orig_updatePageInfo = orig_updatePageInfo or false
@@ -1995,6 +2125,7 @@ function M.restoreSub(widget)
         end
         pcall(strip.free, strip)
         widget._titlebar_sub_strip = nil
+        _removePageCount(tb)
         widget._titlebar_sub_title = nil
     end
     if widget._titlebar_sub_search_btn then
