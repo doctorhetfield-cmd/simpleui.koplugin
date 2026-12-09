@@ -4324,10 +4324,7 @@ SimpleUIPlugin._buildMenus = function(self)
     local function makeAboutMenuItems(ctx_menu)
         local _plugin_dir = require("infra/sui_paths").getPluginDirNoSlash()
         local ok, Meta = pcall(dofile, _plugin_dir .. "/_meta.lua")
-        if not ok or type(Meta) ~= "table" or Meta.name ~= "simpleui" then
-            local rok, rmeta = pcall(require, "_meta")
-            Meta = (rok and type(rmeta) == "table" and rmeta.name == "simpleui" and rmeta) or {}
-        end
+        if not ok or type(Meta) ~= "table" then Meta = {} end
         return {
             {
                 text           = string.format(_("Version: %s"), Meta.version or "?"),

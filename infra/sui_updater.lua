@@ -68,13 +68,10 @@ end
 -- ---------------------------------------------------------------------------
 
 local function _currentVersion()
-    -- Use dofile with the absolute path to guarantee we read *this* plugin's
-    -- _meta.lua, not a stale cached entry from another plugin (require caches
-    -- by module name, so require("_meta") may return the wrong table).
+    -- dofile with the absolute path reads this plugin's _meta.lua; require
+    -- would share one cache entry across every plugin's "_meta".
     local ok, meta = pcall(dofile, _plugin_dir .. "/_meta.lua")
-    if ok and type(meta) == "table" and meta.name == "simpleui" and meta.version then return meta.version end
-    local rok, rmeta = pcall(require, "_meta")
-    if rok and type(rmeta) == "table" and rmeta.name == "simpleui" and rmeta.version then return rmeta.version end
+    if ok and type(meta) == "table" and meta.version then return meta.version end
     return "0.0.0"
 end
 

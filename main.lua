@@ -186,13 +186,7 @@ function SimpleUIPlugin:init()
         local p_root = src:match("^@?(.+)/[^/]+$")
         if p_root then
             local ok, meta = pcall(dofile, p_root .. "/_meta.lua")
-            if ok and type(meta) == "table" and meta.name == "simpleui" then
-                current_version = meta.version
-            end
-        end
-        if not current_version then
-            local meta_ok, meta = pcall(require, "_meta")
-            if meta_ok and type(meta) == "table" and meta.name == "simpleui" then
+            if ok and type(meta) == "table" then
                 current_version = meta.version
             end
         end
