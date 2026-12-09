@@ -28,10 +28,10 @@ local M = {}
 
 local BOOKINFO_NAV_STATE = "_simpleui_bookinfo_nav"
 
-function M.patchBookInfoNavigation(plugin)
+function M.patchBookInfoNavigation()
     local ok_util, fmutil = pcall(require, "apps/filemanager/filemanagerutil")
     if not ok_util or not fmutil then return end
-    local state = HookState.acquire(fmutil, BOOKINFO_NAV_STATE, plugin)
+    local state = HookState.acquire(fmutil, BOOKINFO_NAV_STATE)
     if not state then return end
 
     local orig_gen = fmutil.genBookInformationButton
@@ -74,11 +74,6 @@ function M.patchBookInfoNavigation(plugin)
         return btn
     end
     HookState.track(state, { { fmutil, "genBookInformationButton", orig_gen } })
-end
-
-function M.unpatchBookInfoNavigation(plugin)
-    local fmutil = package.loaded["apps/filemanager/filemanagerutil"]
-    if fmutil then HookState.release(fmutil, BOOKINFO_NAV_STATE, plugin, true) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -126,10 +121,10 @@ end
 
 local STATUS_BUTTONS_STATE = "_simpleui_status_buttons"
 
-function M.patchStatusButtons(plugin)
+function M.patchStatusButtons()
     local ok_util, fmutil = pcall(require, "apps/filemanager/filemanagerutil")
     if not ok_util or not fmutil then return end
-    local state = HookState.acquire(fmutil, STATUS_BUTTONS_STATE, plugin)
+    local state = HookState.acquire(fmutil, STATUS_BUTTONS_STATE)
     if not state then return end
 
     -- ── genStatusButtonsRow ────────────────────────────────────────────────
@@ -186,11 +181,6 @@ function M.patchStatusButtons(plugin)
     })
 end
 
-function M.unpatchStatusButtons(plugin)
-    local target = package.loaded["apps/filemanager/filemanagerutil"]
-    if target then HookState.release(target, STATUS_BUTTONS_STATE, plugin, true) end
-end
-
 -- ---------------------------------------------------------------------------
 -- Reuse _onStatusChanged for the two status-change paths that live inside
 -- the reader itself, so the ledger update and TBR auto-removal apply there
@@ -208,10 +198,10 @@ end
 
 local MARKBOOK_STATE = "_simpleui_markbook"
 
-function M.patchReaderMarkBook(plugin)
+function M.patchReaderMarkBook()
     local ok_rs, ReaderStatus = pcall(require, "apps/reader/modules/readerstatus")
     if not ok_rs or not ReaderStatus then return end
-    local state = HookState.acquire(ReaderStatus, MARKBOOK_STATE, plugin)
+    local state = HookState.acquire(ReaderStatus, MARKBOOK_STATE)
     if not state then return end
 
     local orig_mark_book = ReaderStatus.markBook
@@ -227,17 +217,12 @@ function M.patchReaderMarkBook(plugin)
     HookState.track(state, { { ReaderStatus, "markBook", orig_mark_book } })
 end
 
-function M.unpatchReaderMarkBook(plugin)
-    local target = package.loaded["apps/reader/modules/readerstatus"]
-    if target then HookState.release(target, MARKBOOK_STATE, plugin, true) end
-end
-
 local BOOKSTATUS_CLOSE_STATE = "_simpleui_bookstatus_close"
 
-function M.patchBookStatusWidget(plugin)
+function M.patchBookStatusWidget()
     local ok_bsw, BookStatusWidget = pcall(require, "ui/widget/bookstatuswidget")
     if not ok_bsw or not BookStatusWidget then return end
-    local state = HookState.acquire(BookStatusWidget, BOOKSTATUS_CLOSE_STATE, plugin)
+    local state = HookState.acquire(BookStatusWidget, BOOKSTATUS_CLOSE_STATE)
     if not state then return end
 
     local orig_on_close = BookStatusWidget.onClose
@@ -268,11 +253,6 @@ function M.patchBookStatusWidget(plugin)
     HookState.track(state, { { BookStatusWidget, "onClose", orig_on_close } })
 end
 
-function M.unpatchBookStatusWidget(plugin)
-    local target = package.loaded["ui/widget/bookstatuswidget"]
-    if target then HookState.release(target, BOOKSTATUS_CLOSE_STATE, plugin, true) end
-end
-
 -- ---------------------------------------------------------------------------
 -- Reset: wrap filemanagerutil.genResetSettingsButton (and
 -- genMultipleResetSettingsButton) so that resetting a document's settings
@@ -286,10 +266,10 @@ end
 -- ---------------------------------------------------------------------------
 local RESET_BUTTON_STATE = "_simpleui_reset_button"
 
-function M.patchResetSettingsButton(plugin)
+function M.patchResetSettingsButton()
     local ok_util, fmutil = pcall(require, "apps/filemanager/filemanagerutil")
     if not ok_util or not fmutil then return end
-    local state = HookState.acquire(fmutil, RESET_BUTTON_STATE, plugin)
+    local state = HookState.acquire(fmutil, RESET_BUTTON_STATE)
     if not state then return end
 
     -- ── genResetSettingsButton ──────────────────────────────────────────────
@@ -339,11 +319,6 @@ function M.patchResetSettingsButton(plugin)
     })
 end
 
-function M.unpatchResetSettingsButton(plugin)
-    local target = package.loaded["apps/filemanager/filemanagerutil"]
-    if target then HookState.release(target, RESET_BUTTON_STATE, plugin, true) end
-end
-
 -- Finished books outlive their file. Before a deletion the sidecar state of
 -- the affected books is recorded in the ledger (the sidecar is unrecoverable
 -- once purged), and afterwards the books are flagged as gone. Covers the
@@ -369,8 +344,8 @@ end
 
 local DELETEFILE_STATE = "_simpleui_deletefile"
 
-function M.patchDeleteFile(FileManager, plugin)
-    local state = HookState.acquire(FileManager, DELETEFILE_STATE, plugin)
+function M.patchDeleteFile(FileManager)
+    local state = HookState.acquire(FileManager, DELETEFILE_STATE)
     if not state then return end
 
     local orig_deleteFile          = FileManager.deleteFile
@@ -424,22 +399,12 @@ function M.patchDeleteFile(FileManager, plugin)
 end
 function M.install(plugin)
     local ok_fm, FileManager = pcall(require, "apps/filemanager/filemanager")
-    if ok_fm and FileManager then M.patchDeleteFile(FileManager, plugin) end
-    M.patchBookInfoNavigation(plugin)
-    M.patchStatusButtons(plugin)
-    M.patchReaderMarkBook(plugin)
-    M.patchBookStatusWidget(plugin)
-    M.patchResetSettingsButton(plugin)
-end
-
-function M.uninstall(plugin)
-    M.unpatchResetSettingsButton(plugin)
-    M.unpatchBookStatusWidget(plugin)
-    M.unpatchReaderMarkBook(plugin)
-    M.unpatchStatusButtons(plugin)
-    M.unpatchBookInfoNavigation(plugin)
-    local FileManager = package.loaded["apps/filemanager/filemanager"]
-    if FileManager then HookState.release(FileManager, DELETEFILE_STATE, plugin, true) end
+    if ok_fm and FileManager then M.patchDeleteFile(FileManager) end
+    M.patchBookInfoNavigation()
+    M.patchStatusButtons()
+    M.patchReaderMarkBook()
+    M.patchBookStatusWidget()
+    M.patchResetSettingsButton()
 end
 
 return M

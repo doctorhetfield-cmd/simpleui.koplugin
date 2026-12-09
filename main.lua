@@ -24,12 +24,11 @@ local FMPatches    = require("infra/patches/sui_filemanager_patches")
 local CoverTransition = require("features/sui_cover_transition")
 local HookState    = require("infra/sui_hook_state")
 local WindowHooks  = require("infra/sui_window_hooks")
-local Memory       = require("infra/sui_memory")
 local Text         = require("infra/sui_text")
 local SUISettings  = require("infra/sui_store")
 
 -- Installer of the settings menu builders, loaded on first use by
--- _ensureMenus and dropped on teardown so a hot update loads the new one.
+-- _ensureMenus.
 local _menu_installer
 
 -- Hook state of the statistics sync patch on ReaderStatistics.
@@ -323,7 +322,7 @@ function SimpleUIPlugin:init()
                 -- mirroring what close_dialog_callback does natively.
                 local ok_fs, FS = pcall(require, "apps/filemanager/filemanagerfilesearcher")
                 if ok_fs and FS then
-                    FMPatches.patchFileSearcherHold(self)
+                    FMPatches.patchFileSearcherHold()
 
                     -- Register the TBR row_func on the FileSearcher class.
                     -- Note: row_func here accepts an optional 4th arg (close_cb)
@@ -487,7 +486,7 @@ function SimpleUIPlugin:init()
             do
                 local RS = _requireStatistics()
                 local state = RS and RS.onSyncBookStats
-                    and HookState.acquire(RS, STATS_SYNC_STATE, self)
+                    and HookState.acquire(RS, STATS_SYNC_STATE)
                 if state then
                     local orig_onSyncBookStats = RS.onSyncBookStats
                     HookState.add(state, RS, "onSyncBookStats", function(self_rs, ...)
@@ -697,70 +696,6 @@ function SimpleUIPlugin:onCloseWidget()
     end
 end
 
--- Removes the file-dialog button `id` from the file manager and from the
--- file searcher's shared button table, keeping that table's index consistent.
-local function _removeFileDialogButton(id, FM, FS)
-    if FM and FM.instance and FM.instance.removeFileDialogButtons then
-        pcall(function() FM.instance:removeFileDialogButtons(id) end)
-    end
-    local buttons = FS and FS.file_dialog_added_buttons
-    local idx = buttons and buttons.index and buttons.index[id]
-    if not idx then return end
-    pcall(function()
-        table.remove(buttons, idx)
-        buttons.index[id] = nil
-        for other, i in pairs(buttons.index) do
-            if i > idx then buttons.index[other] = i - 1 end
-        end
-        if #buttons == 0 then FS.file_dialog_added_buttons = nil end
-    end)
-end
-
-function SimpleUIPlugin:onTeardown()
-    -- Flush the plugin settings store so any in-memory writes are persisted
-    -- before the plugin is unloaded or KOReader exits.
-    SUISettings:flush()
-    if self._stats_prewarm then
-        UIManager:unschedule(self._stats_prewarm)
-        self._stats_prewarm = nil
-    end
-    if self._topbar_timer then
-        UIManager:unschedule(self._topbar_timer)
-        self._topbar_timer = nil
-    end
-    Patches.teardownAll(self)
-    -- Hand the UI font slots back to the system font before the module cache
-    -- is cleared.
-    local style = package.loaded["features/sui_style"]
-    if style and style.restoreUIFont then pcall(style.restoreUIFont) end
-    pcall(function() QSBar.uninstall() end)
-    -- Give modules with internal caches and scheduled work a chance to
-    -- release them before their package.loaded entry is cleared, so the GC
-    -- can collect the old tables right away.
-    Memory.reset()
-    local FM = package.loaded["apps/filemanager/filemanager"]
-    local FS = package.loaded["apps/filemanager/filemanagerfilesearcher"]
-    for _, button_id in ipairs({ "sui_tbr", "sui_browse_author", "sui_book_stats" }) do
-        _removeFileDialogButton(button_id, FM, FS)
-    end
-    -- Evict all plugin modules from the Lua module cache so that a hot update
-    -- (files replaced on disk without restarting KOReader) picks up new code
-    -- on the next plugin load, instead of reusing the old in-memory versions.
-    _menu_installer = nil
-    -- Restore ReaderStatistics:onSyncBookStats and clear any in-flight
-    -- stats-sync guard so a hot reload cannot leave openStatsDB blocked.
-    local RS = _requireStatistics()
-    if RS then HookState.release(RS, STATS_SYNC_STATE, self, true) end
-    local ok_cfg, Cfg = pcall(require, "infra/sui_config")
-    if ok_cfg and Cfg and Cfg.endStatsSyncGuard then
-        Cfg.endStatsSyncGuard()
-    end
-    require("infra/sui_paths").unloadModules()
-    -- Reclaim the unloaded plugin's heap and native buffers before the reader
-    -- starts allocating.
-    collectgarbage("collect")
-end
-
 -- ---------------------------------------------------------------------------
 -- System events
 -- ---------------------------------------------------------------------------
@@ -831,6 +766,12 @@ function SimpleUIPlugin:onSuspend()
     -- safe, low-cost point to make those writes durable across a full
     -- KOReader process restart.
     pcall(function() SUISettings:flush() end)
+end
+
+-- KOReader asks every widget to save on exit, before suspend and for USB
+-- mass storage: writes left in memory by setNoFlush go to disk here.
+function SimpleUIPlugin:onFlushSettings()
+    SUISettings:flushPending()
 end
 
 function SimpleUIPlugin:onResume()

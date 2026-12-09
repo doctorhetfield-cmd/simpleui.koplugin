@@ -77,6 +77,4 @@ function FanCards.clear()
     _cards:clear()
 end
 
-Memory.onReset(FanCards.clear)
-
 return FanCards

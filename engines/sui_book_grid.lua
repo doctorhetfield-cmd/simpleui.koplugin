@@ -34,7 +34,6 @@
 --   show_text, show_overlay, badge_progress, badge_new (→ progress_style/
 --   badge_new_mode — see _migrateProgressStyle/getBadgeNewMode).
 
-local Memory          = require("infra/sui_memory")
 local T               = require("ffi/util").template
 local util            = require("util")
 local FrameContainer  = require("ui/widget/container/framecontainer")
@@ -118,16 +117,6 @@ end
 -- separate concern — see showBadgePages/Series/getBadgeNewMode and
 -- GridRenderer.getProgressStyle below.
 local CoverElements = require("features/sui_cover_elements")
-
--- Drops cached module references so the GC can collect them as soon as
--- package.loaded is cleared, instead of waiting on the upvalue. Called on
--- plugin teardown.
-function GridRenderer.reset()
-    _SH = nil
-    _CoverWidgets = nil
-    local ok, SH = pcall(require, "modules/sui_module_books_shared")
-    if ok and SH and SH.invalidateSeriesCache then SH.invalidateSeriesCache() end
-end
 
 -- ---------------------------------------------------------------------------
 -- Settings accessors — generic, namespaced by opts.id
@@ -1680,8 +1669,6 @@ end
 --       (e.g. it uses spec.renderCell) and still wants a working fast path;
 --       renderCell-based modules (e.g. Collections) get a correct, safe
 --       default of "always fall back to build()" without setting this.
---   reset         function? — exposed as M.reset (cleanup of the module's
---       internal caches; called on plugin teardown)
 --   enabled_key   string?  (default id.."_enabled")
 --   isEnabled     function? (pfx) -> bool — replaces enabled_key/default_on
 --   grid          bool?    (default false) — when true, exposes "Rows"
@@ -1726,10 +1713,6 @@ function GridRenderer.makeModule(spec)
     if spec.is_book_mod then M.is_book_mod = true end
     if spec.needs        then M.needs        = spec.needs end
     if spec.isEnabled    then M.isEnabled    = spec.isEnabled end
-    if spec.reset then
-        M.reset = spec.reset
-        Memory.onReset(spec.reset)
-    end
 
     local row_opts = {
         id            = id,

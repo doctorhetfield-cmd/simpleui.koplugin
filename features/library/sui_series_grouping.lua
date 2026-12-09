@@ -348,7 +348,7 @@ end
 local STATE = "_simpleui_series_grouping"
 
 function SeriesGrouping.install()
-    local state = HookState.acquire(FileChooser, STATE, SeriesGrouping)
+    local state = HookState.acquire(FileChooser, STATE)
     if not state then return end
 
     local _sg_orig_switchItemTable = FileChooser.switchItemTable
@@ -506,7 +506,7 @@ function SeriesGrouping.install()
 end
 
 function SeriesGrouping.uninstall()
-    if not HookState.release(FileChooser, STATE, SeriesGrouping, true) then return end
+    if not HookState.release(FileChooser, STATE) then return end
     _sg_current           = nil
     _sg_items_cache       = {}
     _sg_last_evicted_path = nil

@@ -157,36 +157,38 @@ msgmerge --update locale/<lang>.po locale/simpleui.pot
 
 KOReader creates a plugin instance for each host UI (file manager and reader)
 and recreates them whenever a book is opened or closed. Each instance runs
-`Patches.installAll` and later `Patches.teardownAll`, in an order the plugin
-does not control. Patches must be safe against repeated installs and
-out-of-order teardowns, otherwise wrappers stack up and their effect grows
-with every book opened (for example, layout insets applied once per wrapper).
+`Patches.installAll`; KOReader never unloads a plugin without a restart, so
+nothing runs when an instance is dropped. Patches must be safe against
+repeated installs, otherwise wrappers stack up and their effect grows with
+every book opened (for example, layout insets applied once per wrapper).
 
-Each patch lives in its own file that exports `install(plugin)` and
-`uninstall(plugin)`: next to its feature when it serves only one, or in
-`infra/patches/` when it is part of the navigation core. Core patches are
-listed in `PATCHES` in `infra/sui_patches.lua`, which installs them in that
-order and uninstalls them in reverse; the library features, the file chooser
-hooks of the first layout and the wallpaper are layered on top. A patch file
-never requires `infra/sui_patches`.
+Each patch lives in its own file that exports an idempotent `install(plugin)`,
+and `uninstall(plugin)` only when the patch can be turned off at runtime:
+next to its feature when it serves only one, or in `infra/patches/` when it
+is part of the navigation core. Core patches are listed in `PATCHES` in
+`infra/sui_patches.lua`, which installs them in that order; the library
+features, the file chooser hooks of the first layout and the wallpaper are
+layered on top, and `Patches.relayerLibrary` takes those layers down and puts
+them back when a library feature is turned on or off. A patch file never
+requires `infra/sui_patches`.
 
 Use the shared hook helpers in `infra/sui_hook_state.lua`:
 
 | Helper | Purpose |
 |---|---|
-| `acquire(target, key, owner)` | Registers the plugin as a user. Returns a state to fill when hooks must be installed, `nil` when they already exist. |
+| `acquire(target, key)` | Returns a state to fill when hooks must be installed, `nil` when they already exist. |
 | `add(state, target, key, wrapped)` | Replaces `target[key]` and records the original. Returns the original. |
 | `track(state, entries)` | Records functions already assigned in place, as `{ target, key, orig }`. |
-| `release(target, key, owner, force)` | Unregisters the plugin and restores the originals once no user is left, or at once with `force` (used by `uninstall`). |
+| `release(target, key)` | Restores the originals and clears the state (used by `uninstall`). |
 
 Rules:
 
 1. Never assign to a class function without `acquire`. A plain
    `Class.fn = function ... end` runs once per instance.
-2. Store hook state on the patched class, not on the plugin instance or in a
-   module local; instances and modules are recreated, classes are not.
-3. Release in `uninstall` in the reverse order of installation. A wrapper is
-   restored only while it is still the outermost one.
+2. Store hook state on the patched class, not on the plugin instance;
+   instances are recreated, classes are not.
+3. Release in `uninstall`, when the patch has one, in the reverse order of
+   installation. A wrapper is restored only while it is still the outermost one.
 4. Inside wrappers, resolve the plugin through `NavState.live_plugin`
    (`infra/patches/sui_nav_state.lua`); the instance captured at install time may
    be stale.
@@ -198,7 +200,8 @@ Checklist before merging a patch:
 
 - Open and close a book several times: layout, margins and widgets must stay
   identical between cycles.
-- Disable and re-enable the plugin: no wrapper may remain after disabling.
+- Turn a library feature off and on (folder covers, author/series browser):
+  the list must look and behave as before, with no wrapper stacked.
 - Rotate the screen with the file manager and with the homescreen on top.
 
 ### User data directories

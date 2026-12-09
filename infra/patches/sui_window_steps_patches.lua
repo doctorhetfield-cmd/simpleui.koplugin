@@ -940,8 +940,4 @@ function M.install(plugin)
     M.patchWindowHooks(plugin)
 end
 
-function M.uninstall(plugin)
-    WindowHooks.uninstall(plugin)
-end
-
 return M

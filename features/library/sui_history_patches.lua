@@ -62,9 +62,9 @@ local function _hideFolderRow(SH)
     end
 end
 
-function M.patchHiddenHistory(plugin)
+function M.patchHiddenHistory()
     local ok, FMH = pcall(require, HISTORY_MODULE)
-    local state = ok and FMH and HookState.acquire(FMH, HIDDEN_HISTORY_STATE, plugin)
+    local state = ok and FMH and HookState.acquire(FMH, HIDDEN_HISTORY_STATE)
     if not state then return end
     local SH = require("modules/sui_module_books_shared")
 
@@ -91,16 +91,6 @@ function M.patchHiddenHistory(plugin)
     end
 end
 
-function M.unpatchHiddenHistory(plugin)
-    local FMH = package.loaded[HISTORY_MODULE]
-    if not (FMH and HookState.release(FMH, HIDDEN_HISTORY_STATE, plugin, true)) then return end
-    local FileManager = package.loaded["apps/filemanager/filemanager"]
-    if FileManager then
-        FileManager.removeFileDialogButtons(FMH, HIDE_HISTORY_ROW)
-        FileManager:removeFileDialogButtons(HIDE_FOLDER_ROW)
-    end
-end
-
 -- patchHistoryMenuHold
 -- Wraps FileManagerHistory.onMenuHold so that CoverBrowser's injected
 -- "Refresh cached book information" (and sibling) buttons do not crash when
@@ -117,13 +107,13 @@ end
 -- that captures `self` (= booklist_menu, valid at hold time) and temporarily
 -- replaces getMenuInstance with a closure over that reference for the duration
 -- of the dialog's lifetime.  The original is restored when the dialog closes.
--- Applied once and reversed in teardownAll.
+-- Installed once; later installs find it in place.
 local HISTORY_HOLD_STATE = "_simpleui_history_hold"
 
-function M.patchHistoryMenuHold(plugin)
+function M.patchHistoryMenuHold()
     local ok, FMH = pcall(require, "apps/filemanager/filemanagerhistory")
     if not (ok and FMH) then return end
-    local state = HookState.acquire(FMH, HISTORY_HOLD_STATE, plugin)
+    local state = HookState.acquire(FMH, HISTORY_HOLD_STATE)
     if not state then return end
 
     local orig_getMenuInstance = FMH.getMenuInstance
@@ -167,14 +157,8 @@ function M.patchHistoryMenuHold(plugin)
     end)
 end
 function M.install(plugin)
-    M.patchHistoryMenuHold(plugin)
-    M.patchHiddenHistory(plugin)
-end
-
-function M.uninstall(plugin)
-    M.unpatchHiddenHistory(plugin)
-    local FMH = package.loaded["apps/filemanager/filemanagerhistory"]
-    if FMH then HookState.release(FMH, HISTORY_HOLD_STATE, plugin, true) end
+    M.patchHistoryMenuHold()
+    M.patchHiddenHistory()
 end
 
 return M

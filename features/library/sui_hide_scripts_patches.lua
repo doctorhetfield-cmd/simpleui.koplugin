@@ -34,7 +34,7 @@ end
 
 -- Hides .sh files from the file manager's listings while the option is on.
 function HideScripts.install()
-    local state = HookState.acquire(FileChooser, STATE, HideScripts)
+    local state = HookState.acquire(FileChooser, STATE)
     if not state then return end
     local orig_show_file = FileChooser.show_file
 
@@ -46,7 +46,7 @@ function HideScripts.install()
 end
 
 function HideScripts.uninstall()
-    HookState.release(FileChooser, STATE, HideScripts, true)
+    HookState.release(FileChooser, STATE)
 end
 
 return HideScripts

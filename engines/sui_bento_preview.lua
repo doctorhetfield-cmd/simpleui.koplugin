@@ -33,7 +33,6 @@ function BentoPreview.build(ctx, row, row_text, notice)
         return TextWidget:new{
             text      = text,
             face      = face,
-            fgcolor   = SUIStyle.COLOR.text,
             max_width = max_width,
         }
     end

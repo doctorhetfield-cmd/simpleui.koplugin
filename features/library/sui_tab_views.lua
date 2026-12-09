@@ -353,7 +353,7 @@ local STATE = "_simpleui_tab_views"
 
 function M.install()
     local FileChooser = require("ui/widget/filechooser")
-    local state = HookState.acquire(FileChooser, STATE, M)
+    local state = HookState.acquire(FileChooser, STATE)
     if not state then return end
     local orig = FileChooser.refreshPath
     HookState.add(state, FileChooser, "refreshPath", function(fc, ...)
@@ -364,7 +364,7 @@ end
 
 function M.uninstall()
     local FileChooser = require("ui/widget/filechooser")
-    HookState.release(FileChooser, STATE, M, true)
+    HookState.release(FileChooser, STATE)
     local known = next(_wrapped_cbs)
     for wrapped in pairs(_wrapped_cbs) do
         wrapped.setDisplayMode = nil

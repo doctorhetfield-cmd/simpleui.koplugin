@@ -3,7 +3,6 @@
 --
 -- PUBLIC API
 --   QSBar.install()          — called from main.lua:onInit  (once per session)
---   QSBar.uninstall()        — called from main.lua:onTeardown
 --   QSBar.makeMenuItems(ctx_menu) → KOReader item table for Bars → Quick Settings Bar
 --
 -- HOW IT WORKS
@@ -1209,7 +1208,7 @@ local TOUCHMENU_STATE = "_simpleui_quicksettings"
 local function patchTouchMenu()
     local ok, TouchMenu = pcall(require, "ui/widget/touchmenu")
     if not ok or not TouchMenu then return end
-    local state = HookState.acquire(TouchMenu, TOUCHMENU_STATE, QSBar)
+    local state = HookState.acquire(TouchMenu, TOUCHMENU_STATE)
     if not state then return end
 
     local FocusManager = require("ui/widget/focusmanager")
@@ -1339,11 +1338,6 @@ local function patchTouchMenu()
     end)
 end
 
-local function unpatchTouchMenu()
-    local TM = package.loaded["ui/widget/touchmenu"]
-    if TM then HookState.release(TM, TOUCHMENU_STATE, QSBar, true) end
-end
-
 -- ---------------------------------------------------------------------------
 -- Panel tab (shared by the reader and file-browser menus)
 -- ---------------------------------------------------------------------------
@@ -1439,12 +1433,6 @@ function QSBar.install()
         prepare = injectPanelTab,
         resolve = resolveOpeningTab,
     }
-end
-
--- QSBar.uninstall()
--- Called from SimpleUIPlugin:onTeardown.
-function QSBar.uninstall()
-    unpatchTouchMenu()
 end
 
 _showQSBarSettingsWindow = function(touch_menu)

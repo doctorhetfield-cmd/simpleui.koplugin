@@ -65,14 +65,4 @@ function M.uninstallLayers()
     end
 end
 
--- Undoes the whole layer: the features, the browser state and the metadata
--- providers.
-function M.uninstall()
-    M.uninstallLayers()
-    local BM = package.loaded["features/library/sui_library_browse"]
-    if BM then pcall(BM.reset) end
-    local MP = package.loaded["features/library/sui_metadata_providers"]
-    if MP then pcall(MP.uninstall) end
-end
-
 return M

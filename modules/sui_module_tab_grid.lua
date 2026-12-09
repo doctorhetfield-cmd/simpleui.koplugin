@@ -973,7 +973,6 @@ local function makeInstance(inst_id)
         default_rows = GRID_ROWS,
         default_cols = GRID_COLS,
 
-        reset = function() GridRenderer.reset() end,
     }
 
     mod.owns_chrome = true

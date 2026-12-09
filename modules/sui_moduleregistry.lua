@@ -149,7 +149,7 @@
 --       Registry.register(MyModule)           -- already-loaded table
 --       -- or Registry.register("myplugin/module_foo")  -- require-able path
 --   end
---   -- On plugin teardown:
+--   -- To remove it:
 --   if Registry then Registry.unregister("myplugin_foo_id") end
 --
 -- NOTE: module_header is intentionally absent — it has been split into

@@ -51,7 +51,6 @@ local recent_module = GridRenderer.makeModule{
     -- Only listed when Currently Reading is enabled on this screen.
     extra_menu_items_after = Sources.get("recent").menu_items,
 
-    reset = function() GridRenderer.reset() end,
 }
 
 return recent_module

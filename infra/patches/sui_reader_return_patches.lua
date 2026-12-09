@@ -338,10 +338,10 @@ end
 -- ---------------------------------------------------------------------------
 local SHOW_COROUTINE_STATE = "_simpleui_show_coroutine"
 
-function M.patchReaderShowCoroutine(plugin)
+function M.patchReaderShowCoroutine()
     local ok, ReaderUI = pcall(require, "apps/reader/readerui")
     if not ok or not ReaderUI then return end
-    local state = HookState.acquire(ReaderUI, SHOW_COROUTINE_STATE, plugin)
+    local state = HookState.acquire(ReaderUI, SHOW_COROUTINE_STATE)
     if not state then return end
 
     local orig = ReaderUI.showReaderCoroutine
@@ -631,10 +631,10 @@ end
 
 local DISPATCHER_STATE = "_simpleui_dispatcher"
 
-function M.patchDispatcher(plugin)
+function M.patchDispatcher()
     local ok, Dispatcher = pcall(require, "dispatcher")
     if not (ok and Dispatcher) then return end
-    local state = HookState.acquire(Dispatcher, DISPATCHER_STATE, plugin)
+    local state = HookState.acquire(Dispatcher, DISPATCHER_STATE)
     if state then
         local orig_execute = Dispatcher.execute
 
@@ -697,16 +697,8 @@ end
 M.showHSCold = _showHSCold
 
 function M.install(plugin)
-    M.patchDispatcher(plugin)
-    M.patchReaderShowCoroutine(plugin)
-end
-
-function M.uninstall(plugin)
-    local ReaderUI = package.loaded["apps/reader/readerui"]
-    if ReaderUI then HookState.release(ReaderUI, SHOW_COROUTINE_STATE, plugin, true) end
-
-    local Dispatcher = package.loaded["dispatcher"]
-    if Dispatcher then HookState.release(Dispatcher, DISPATCHER_STATE, plugin, true) end
+    M.patchDispatcher()
+    M.patchReaderShowCoroutine()
 end
 
 return M

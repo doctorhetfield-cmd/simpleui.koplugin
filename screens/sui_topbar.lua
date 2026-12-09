@@ -149,7 +149,7 @@ function M.invalidateDimCache()
     _topbar_disk_text = nil
     _topbar_disk_time = 0
     -- Hardware capability flags are session-stable, but reset them here so that
-    -- a plugin teardown+re-enable cycle (or device state change) gets a fresh read.
+    -- a device state change gets a fresh read.
     _hw_has_battery = nil
     Bluetooth.reset()
 end

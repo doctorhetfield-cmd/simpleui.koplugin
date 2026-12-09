@@ -302,11 +302,6 @@ local mod = GridRenderer.makeModule{
     grid          = true,
     default_rows  = 1,
     default_cols  = MAX_ITEMS,
-
-    reset = function()
-        GridRenderer.reset()
-        resetCaches()
-    end,
 }
 
 -- Exposed for completeness/tests — not called internally by this file.

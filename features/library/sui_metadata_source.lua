@@ -41,6 +41,10 @@
 --       -> { [filename] = {series=, series_index=}, ... } | nil
 --   MetadataSource.getSeriesByPath(bim, base_dir)
 --       -> { [fullpath] = {series=, series_index=}, ... }  (books with a series, one read for the subtree)
+--   MetadataSource.getCalibreKeywords(base_dir, path)
+--       -> the book's tags in base_dir's metadata.calibre, joined by "\n" | nil
+--   MetadataSource.getBookKeywords(path, file_keywords)
+--       -> file_keywords, or the book's Calibre tags under the home folder | nil
 --   MetadataSource.sortFiles(files, active_dimension)  -- mutates in place
 --   MetadataSource.clearListings(base_dir)  -- drops what depends on the files on disk
 --   MetadataSource.clearCache(base_dir)  -- base_dir == nil clears everything
@@ -205,6 +209,19 @@ local function loadCalibreIndex(dir, stamp)
     index = next(index) and index or false
     _calibre_index_cache:put(dir, { index = index, stamp = stamp })
     return index
+end
+
+function MetadataSource.getCalibreKeywords(base_dir, path)
+    if path:sub(1, #base_dir + 1) ~= base_dir .. "/" then return nil end
+    local index = loadCalibreIndex(base_dir, calibreStamp(base_dir))
+    if not index or not index[path] then return nil end
+    return index[path].keywords
+end
+
+function MetadataSource.getBookKeywords(path, file_keywords)
+    if file_keywords and file_keywords ~= "" then return file_keywords end
+    local home = require("engines/sui_library_scan").resolveHomeDir()
+    return home and MetadataSource.getCalibreKeywords(home, path)
 end
 
 -- ---------------------------------------------------------------------------

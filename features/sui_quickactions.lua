@@ -27,7 +27,7 @@
 --
 -- EXTERNAL PLUGIN API:
 --   QA.register(descriptor)   — add an action to the registry
---   QA.unregister(id)         — remove an action (call on plugin unload)
+--   QA.unregister(id)         — remove an action
 --   QA.performResetAllQAIcons(plugin)
 --   QA.sui_build_qa_icons(plugin, ctx_menu, ctx)
 --
@@ -1876,8 +1876,6 @@ function QA.afterDispatch(settings)
         if _DISPATCHER_STATE[name] then return QA.refreshStates() end
     end
 end
-
-require("infra/sui_memory").onReset(function() UIManager:unschedule(_syncStates) end)
 
 function QA.getEntry(id)
     -- Custom QA

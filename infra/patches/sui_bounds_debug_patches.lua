@@ -1,6 +1,7 @@
 -- sui_bounds_debug_patches.lua — SimpleUI
 -- Debug overlay that outlines every button's tap target.
 
+local HookState   = require("infra/sui_hook_state")
 local SUISettings = require("infra/sui_store")
 local SUIStyle    = require("features/sui_style")
 
@@ -13,64 +14,42 @@ local M = {}
 -- the actual tap target real estate on device.
 -- ---------------------------------------------------------------------------
 
-function M.installButtonBoundsDebug(plugin)
+local REQUIRE_STATE = "_simpleui_bounds_require"
+local PAINT_STATE   = "_simpleui_bounds_paint"
+
+function M.installButtonBoundsDebug()
     local Button = package.loaded["ui/widget/button"]
-    if not Button then
-        -- Button not loaded yet; defer until first use via a lazy wrapper on
-        -- the Button module loader — we hook require instead.
-        local orig_require = _G.require
-        plugin._orig_require_for_bounds = orig_require
-        _G.require = function(modname, ...)
-            local result = orig_require(modname, ...)
-            if modname == "ui/widget/button" and not result._simpleui_bounds_patched then
-                M._wrapButtonPaintTo(plugin, result)
-            end
-            return result
+    if Button then return M._wrapButtonPaintTo(Button) end
+    -- Button is not loaded yet: wrap its paintTo when require first loads it.
+    local state = HookState.acquire(_G, REQUIRE_STATE)
+    if not state then return end
+    local orig_require = _G.require
+    HookState.add(state, _G, "require", function(modname, ...)
+        local result = orig_require(modname, ...)
+        if modname == "ui/widget/button" and type(result) == "table" then
+            M._wrapButtonPaintTo(result)
         end
-        return
-    end
-    if not Button._simpleui_bounds_patched then
-        M._wrapButtonPaintTo(plugin, Button)
-    end
+        return result
+    end)
 end
 
-function M._wrapButtonPaintTo(plugin, Button)
-    local Blitbuffer = require("ffi/blitbuffer")
+function M._wrapButtonPaintTo(Button)
+    local state = HookState.acquire(Button, PAINT_STATE)
+    if not state then return end
     local orig_paintTo = Button.paintTo
-    plugin._orig_button_paintTo = orig_paintTo
-    Button._simpleui_bounds_patched = true
-
-    Button.paintTo = function(btn_self, bb, x, y)
+    HookState.add(state, Button, "paintTo", function(btn_self, bb, x, y)
         orig_paintTo(btn_self, bb, x, y)
         if not SUISettings:isTrue("simpleui_debug_button_bounds") then return end
         local dimen = btn_self:getSize()
         if not dimen then return end
         bb:paintBorder(x, y, dimen.w, dimen.h, 2, SUIStyle.COLOR.debug)
-    end
+    end)
 end
 
-function M.uninstallButtonBoundsDebug(plugin)
-    -- Restore the require hook if we set one.
-    if plugin._orig_require_for_bounds then
-        _G.require = plugin._orig_require_for_bounds
-        plugin._orig_require_for_bounds = nil
-    end
-    -- Restore Button:paintTo if Button was already loaded when we patched it.
-    local Button = package.loaded["ui/widget/button"]
-    if Button and plugin._orig_button_paintTo then
-        Button.paintTo = plugin._orig_button_paintTo
-        plugin._orig_button_paintTo     = nil
-        Button._simpleui_bounds_patched = nil
-    end
-end
 function M.install(plugin)
     if SUISettings:isTrue("simpleui_debug_button_bounds") then
-        M.installButtonBoundsDebug(plugin)
+        M.installButtonBoundsDebug()
     end
-end
-
-function M.uninstall(plugin)
-    M.uninstallButtonBoundsDebug(plugin)
 end
 
 return M

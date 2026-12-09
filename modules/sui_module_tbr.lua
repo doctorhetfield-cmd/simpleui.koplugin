@@ -396,7 +396,6 @@ local tbr_module = GridRenderer.makeModule{
     -- doc comment).
     badges = { pages = "off", series = "off", new = "locked_off" },
 
-    reset = function() GridRenderer.reset() end,
 }
 -- Merge TBR's data/API functions (getDisplayName, getTBRList, addTBR, ...,
 -- all defined above onto the local M) into tbr_module itself, and return

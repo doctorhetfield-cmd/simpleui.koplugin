@@ -739,10 +739,6 @@ local function cancelWarmup(id)
     end
 end
 
-local function cancelAllWarmups()
-    for id in pairs(_warmup_steps) do cancelWarmup(id) end
-end
-
 -- Makes the cover `slot` shows, ready in its cache. `deck` is the build's
 -- context: { id, SH, pfx, bookData, show_badge, on_peeks, ... }.
 local function warmSlot(deck, slot)
@@ -951,13 +947,6 @@ M.setting_suffixes = {
 }
 for _i, elem in ipairs(SHOW_ELEMS) do
     M.setting_suffixes[#M.setting_suffixes + 1] = SETTING_SHOW_PREFIX .. elem
-end
-
-function M.reset()
-    cancelAllWarmups()
-    _SH = nil
-    BookStats.invalidate()
-    _tilt_cache:clear()
 end
 
 -- No-op: called from main.lua:onCloseDocument as a fallback when the closed
@@ -1888,7 +1877,5 @@ end
 function M.getSummary(inst_id, pfx)
     return sourceLabel(getSource(inst_id, pfx), _)
 end
-
-Memory.onReset(M.reset)
 
 return M

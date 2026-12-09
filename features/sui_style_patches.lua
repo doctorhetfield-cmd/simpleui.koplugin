@@ -33,12 +33,12 @@ local M = {}
 
 local FONT_GETFACE_STATE = "_simpleui_getface"
 
-function M.patchFontGetFace(plugin)
+function M.patchFontGetFace()
     local Font = require("ui/font")
     local scale = Config.getFontScalePct() / 100
     if scale == 1 then return end  -- default: leave getFace fully untouched
 
-    local state = HookState.acquire(Font, FONT_GETFACE_STATE, plugin)
+    local state = HookState.acquire(Font, FONT_GETFACE_STATE)
     if not state then return end
 
     local orig_getFace = Font.getFace
@@ -106,13 +106,6 @@ function M.patchFontGetFace(plugin)
     HookState.track(state, { { Font, "getFace", orig_getFace } })
 end
 
-function M.unpatchFontGetFace(plugin)
-    local Font = package.loaded["ui/font"]
-    if Font and HookState.release(Font, FONT_GETFACE_STATE, plugin, true) then
-        Font._simpleui_native_getface = nil
-    end
-end
-
 -- ---------------------------------------------------------------------------
 -- Icon colours in night mode (Style ▸ Icons ▸ Don't Invert Colored Icons in Night Mode)
 -- Night mode inverts the whole frame, which also flips the hues of coloured
@@ -129,9 +122,9 @@ local _ICON_COLOR_SPREAD_MIN = 32
 
 local ICON_NIGHT_STATE = "_simpleui_icon_night_colors"
 
-function M.patchIconNightColors(plugin)
+function M.patchIconNightColors()
     local ImageWidget = require("ui/widget/imagewidget")
-    local state = HookState.acquire(ImageWidget, ICON_NIGHT_STATE, plugin)
+    local state = HookState.acquire(ImageWidget, ICON_NIGHT_STATE)
     if not state then return end
 
     local Blitbuffer = require("ffi/blitbuffer")
@@ -197,11 +190,6 @@ function M.patchIconNightColors(plugin)
     HookState.track(state, { { ImageWidget, "paintTo", orig_paintTo } })
 end
 
-function M.unpatchIconNightColors(plugin)
-    local ImageWidget = package.loaded["ui/widget/imagewidget"]
-    if ImageWidget then HookState.release(ImageWidget, ICON_NIGHT_STATE, plugin, true) end
-end
-
 -- ---------------------------------------------------------------------------
 -- Night mode change
 -- UIManager:ToggleNightMode runs once per change, after the screen has
@@ -222,10 +210,10 @@ local function _navbarShowsNightMode()
     return false
 end
 
-function M.patchNightMode(plugin)
+function M.patchNightMode()
     local orig = rawget(UIManager, "ToggleNightMode")
     if not orig then return end
-    local state = HookState.acquire(UIManager, NIGHT_MODE_STATE, plugin)
+    local state = HookState.acquire(UIManager, NIGHT_MODE_STATE)
     if not state then return end
 
     local Accent = require("infra/sui_accent")
@@ -248,19 +236,10 @@ function M.patchNightMode(plugin)
     HookState.track(state, { { UIManager, "ToggleNightMode", orig } })
 end
 
-function M.unpatchNightMode(plugin)
-    HookState.release(UIManager, NIGHT_MODE_STATE, plugin, true)
-end
 function M.install(plugin)
-    M.patchFontGetFace(plugin)
-    M.patchIconNightColors(plugin)
-    M.patchNightMode(plugin)
-end
-
-function M.uninstall(plugin)
-    M.unpatchNightMode(plugin)
-    M.unpatchIconNightColors(plugin)
-    M.unpatchFontGetFace(plugin)
+    M.patchFontGetFace()
+    M.patchIconNightColors()
+    M.patchNightMode()
 end
 
 return M

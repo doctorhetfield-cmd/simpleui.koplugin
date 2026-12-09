@@ -21,7 +21,6 @@
 -- metadata does not depend on an external binary.
 --
 -- Public API: Providers.install()  -- idempotent
---             Providers.uninstall()
 
 local FFIUtil   = require("ffi/util")
 local logger    = require("logger")
@@ -574,7 +573,7 @@ local function getChapterArchiveProvider(path)
     local ok, CbzDocument = pcall(require, "extensions/CbzDocument")
     if not (ok and type(CbzDocument) == "table") then return nil end
 
-    local comic_state = HookState.acquire(CbzDocument, COMICINFO_STATE, Providers)
+    local comic_state = HookState.acquire(CbzDocument, COMICINFO_STATE)
     if comic_state then
         local orig = CbzDocument.getDocumentProps
         HookState.add(comic_state, CbzDocument, "getDocumentProps", function(self, ...)
@@ -787,7 +786,7 @@ function Providers.install()
     if rawget(BookInfoManager, PROVIDERS_STATE) then
         return true
     end
-    local state = HookState.acquire(BookInfoManager, PROVIDERS_STATE, Providers)
+    local state = HookState.acquire(BookInfoManager, PROVIDERS_STATE)
     local native = {}
     for _, key in ipairs(PROVIDERS_KEYS) do native[key] = rawget(BookInfoManager, key) end
 
@@ -914,15 +913,6 @@ function Providers.install()
         HookState.track(state, { { BookInfoManager, key, native[key] } })
     end
     return true
-end
-
-function Providers.uninstall()
-    local BookInfoManager = package.loaded["bookinfomanager"]
-    if BookInfoManager then HookState.release(BookInfoManager, PROVIDERS_STATE, Providers, true) end
-    local CbzDocument = package.loaded["extensions/CbzDocument"]
-    if type(CbzDocument) == "table" then
-        HookState.release(CbzDocument, COMICINFO_STATE, Providers, true)
-    end
 end
 
 return Providers

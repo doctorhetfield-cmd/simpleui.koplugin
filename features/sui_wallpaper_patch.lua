@@ -142,10 +142,10 @@ end
 
 local WALLPAPER_STATE = "_simpleui_wallpaper"
 
-function M.patchWallpaperFM(plugin)
+function M.patchWallpaperFM()
     local FileManager = require("apps/filemanager/filemanager")
 
-    local state = HookState.acquire(FileManager, WALLPAPER_STATE, plugin)
+    local state = HookState.acquire(FileManager, WALLPAPER_STATE)
     if not state then return end
     local installed = {}   -- { target, key, orig } of every hook set below
 
@@ -544,12 +544,12 @@ function M.injectWallpaperIntoFullscreenWidget(widget)
 end
 
 function M.install(plugin)
-    M.patchWallpaperFM(plugin)
+    M.patchWallpaperFM()
 end
 
 function M.uninstall(plugin)
     local FileManager = package.loaded["apps/filemanager/filemanager"]
-    if FileManager and HookState.release(FileManager, WALLPAPER_STATE, plugin, true) then
+    if FileManager and HookState.release(FileManager, WALLPAPER_STATE) then
         local IconWidget = package.loaded["ui/widget/iconwidget"]
         if IconWidget then IconWidget._simpleui_orig_init_for_scan = nil end
     end

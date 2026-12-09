@@ -16,7 +16,6 @@ local Device         = require("device")
 local Screen         = Device.screen
 local logger         = require("logger")
 local SUISettings = require("infra/sui_store")
-local Memory      = require("infra/sui_memory")
 local SUIStyle    = require("features/sui_style")
 local Accent      = require("infra/sui_accent")
 
@@ -578,12 +577,6 @@ function M.applyGesturePriorityHandleEvent(target)
     end
 end
 
-function M.unapplyGesturePriorityHandleEvent(target)
-    if not target or not target._simpleui_gesture_priority_applied then return end
-    target.handleEvent = nil
-    target._simpleui_gesture_priority_applied = nil
-end
-
 -- ---------------------------------------------------------------------------
 -- Deferred work with an input read before it
 -- ---------------------------------------------------------------------------
@@ -764,15 +757,6 @@ local function _paintMasked(widget, mask, target_bb, x, y, w, h, fgcolor, custom
     end
     mask:invertRect(0, 0, w, h)
     target_bb:colorblitFromRGB32(mask, x, y, 0, 0, w, h, fgcolor)
-end
-
--- Frees the scratch buffers. They are re-allocated on demand.
-function M.releaseScratch()
-    if _scratch_depth > 0 then return end
-    for level, bb in pairs(_scratch) do
-        bb:free()
-        _scratch[level] = nil
-    end
 end
 
 function M.paintWithAlphaMask(widget, target_bb, x, y, w, h, fgcolor, custom_paint_fn)
@@ -1574,7 +1558,5 @@ function M.applyPresetWithNotice(apply_fn, on_applied, sync_repaint)
     end)
     return true
 end
-
-Memory.onReset(M.releaseScratch)
 
 return M

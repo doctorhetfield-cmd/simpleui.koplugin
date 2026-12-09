@@ -7,7 +7,6 @@ local Device    = require("device")
 local logger    = require("logger")
 local _         = require("infra/sui_i18n").translate
 local UI        = require("infra/sui_core")
-local Memory    = require("infra/sui_memory")
 
 local M = {}
 
@@ -141,12 +140,5 @@ function M.onNetworkEvent(plugin)
     if plugin and plugin._simpleui_suspended then return end
     _refresh(plugin, false)
 end
-
-function M.reset()
-    _stopWatch()
-    _hint, _available, _NetworkMgr = nil, nil, nil
-end
-
-Memory.onReset(M.reset)
 
 return M

@@ -52,7 +52,6 @@ local Device      = require("device")
 local logger       = require("logger")
 local SUISettings  = require("infra/sui_store")
 local Backdrop     = require("infra/sui_backdrop")
-local Memory       = require("infra/sui_memory")
 local ImageWidget  = require("ui/widget/imagewidget")
 local lfs          = require("libs/libkoreader-lfs")
 local Screen       = Device.screen
@@ -636,7 +635,5 @@ function M.onNightModeChanged()
     _styleFreeBgCache()
     _notifyLayoutChanged()
 end
-
-Memory.onReset(M.freeCache)
 
 return M

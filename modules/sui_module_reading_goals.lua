@@ -2,7 +2,6 @@
 -- Layouts: Default (bar + detail), Compact (single inline row), Rings (circular progress).
 
 local CenterContainer = require("ui/widget/container/centercontainer")
-local Memory          = require("infra/sui_memory")
 local Device          = require("device")
 local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
@@ -193,7 +192,7 @@ end
 -- so a different size or family never hits a stale entry; weak keys let
 -- entries of discarded faces go away.
 -- Declared before _invalidateLblCache so the upvalue is properly in scope.
--- Cleared by M.invalidateCache() and M.reset().
+-- Cleared by M.invalidateCache().
 local function _newLblCache()
     return setmetatable({}, { __mode = "k" })
 end
@@ -859,14 +858,6 @@ function M.invalidateCache()
     _invalidateLblCache()
 end
 
--- Called on plugin reset (hot update). Clears label width cache too since
--- font metrics may change after a restart.
-function M.reset()
-    local SP = package.loaded["infra/stats/sui_stats_provider"]
-    if SP then SP.invalidate() end
-    _invalidateLblCache()
-end
-
 -- Builds the widget. Branches on layout: compact, rings, or default.
 function M.build(w, ctx)
     local show_ann = isGoalShown("annual")
@@ -1397,7 +1388,5 @@ function M.getMenuItems(ctx_menu)
         behaviour = #behaviour_rows > 0 and behaviour_rows or nil,
     }, ctx_menu)
 end
-
-Memory.onReset(M.reset)
 
 return M

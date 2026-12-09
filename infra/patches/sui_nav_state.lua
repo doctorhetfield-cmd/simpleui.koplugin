@@ -290,12 +290,4 @@ M.withLazyListing = _withLazyListing
 M.openScreenOrList = _openScreenOrList
 M.receivesNavbar = _receivesNavbar
 
--- Clears the transient state so a re-enable cycle starts clean, and lists a
--- folder whose listing is still deferred.
-function M.reset()
-    M.navpager_rebuild_pending = false
-    M.lazy_listing_pending = false
-    _materializeLazyListing()
-end
-
 return M

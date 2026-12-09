@@ -239,18 +239,6 @@ function M.install(plugin)
     UIManager.close = newCloseWrapper(state)
 end
 
---- Restores the original functions and drops every registered step. Does
---- nothing unless `plugin` is the live instance, so a stale instance tearing
---- down late cannot remove the hooks of the one that replaced it.
-function M.uninstall(plugin)
-    local state = rawget(UIManager, STATE_FIELD)
-    if not (state and state.plugin == plugin) then return end
-    UIManager.show        = state.orig_show
-    UIManager.close       = state.orig_close
-    UIManager[STATE_FIELD] = nil
-    _steps = { show = {}, close = {} }
-end
-
 --- The UIManager.show that bypasses every step.
 function M.origShow()
     local state = rawget(UIManager, STATE_FIELD)

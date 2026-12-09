@@ -97,7 +97,7 @@ local STATE = "_simpleui_finished_books"
 -- "hide". Like the built-in status filter, it only applies when the full
 -- path of the file is known.
 function Finished.install()
-    local state = HookState.acquire(FileChooser, STATE, Finished)
+    local state = HookState.acquire(FileChooser, STATE)
     if not state then return end
     local orig_show_file = FileChooser.show_file
 
@@ -111,7 +111,7 @@ function Finished.install()
 end
 
 function Finished.uninstall()
-    HookState.release(FileChooser, STATE, Finished, true)
+    HookState.release(FileChooser, STATE)
 end
 
 return Finished

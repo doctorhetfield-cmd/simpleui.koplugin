@@ -3137,6 +3137,9 @@ SimpleUIPlugin._buildMenus = function(self)
                                     and "series_in_separate_line" or nil)
                             end,
                             { help_text = _("Shows the series name and number of each book.") }),
+                        check(_("Tags in List"), FC.getListTags,
+                            function() FC.setListTags(not FC.getListTags()) end,
+                            { help_text = _("Shows the Calibre tags of each book.") }),
                     },
                 },
                 {

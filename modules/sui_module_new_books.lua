@@ -37,11 +37,6 @@ local new_books_module = GridRenderer.makeModule{
     -- cover here is a new book: some users want the marker on the cover
     -- itself in addition to the under-cover text.
     badges = { pages = "off", series = "off", new = "off" },
-
-    reset = function()
-        GridRenderer.reset()
-        Sources.invalidate("new_books")
-    end,
 }
 
 --- Forces the next build to re-rank the library.

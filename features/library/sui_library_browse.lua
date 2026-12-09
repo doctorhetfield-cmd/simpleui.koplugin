@@ -54,7 +54,6 @@
 local lfs     = require("libs/libkoreader-lfs")
 local ffiUtil = require("ffi/util")
 local logger  = require("logger")
-local Memory  = require("infra/sui_memory")
 local HookState = require("infra/sui_hook_state")
 local Text    = require("infra/sui_text")
 local _ = require("infra/sui_i18n").translate
@@ -831,7 +830,7 @@ local function _installPatches()
     -- Resolve once; avoids require("ffi") on every folder navigation.
     _is_windows = (require("ffi").os == "Windows")
 
-    local state = HookState.acquire(FileChooser, PATCHES_STATE, M)
+    local state = HookState.acquire(FileChooser, PATCHES_STATE)
     if not state then return end
 
     do
@@ -1050,7 +1049,7 @@ end
 
 local function _removePatches()
     local ok_fc, FileChooser = pcall(require, "ui/widget/filechooser")
-    if ok_fc and FileChooser then HookState.release(FileChooser, PATCHES_STATE, M, true) end
+    if ok_fc and FileChooser then HookState.release(FileChooser, PATCHES_STATE) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1108,7 +1107,7 @@ end
 local function _installFMSafetyPatches()
     local FM = _getFileManager()
     if not FM then return end
-    local state = HookState.acquire(FM, FM_SAFETY_STATE, M)
+    local state = HookState.acquire(FM, FM_SAFETY_STATE)
     if not state then return end
 
     local orig_createFolder = FM.createFolder
@@ -1135,7 +1134,7 @@ end
 
 local function _removeFMSafetyPatches()
     local FM = _getFileManager()
-    if FM then HookState.release(FM, FM_SAFETY_STATE, M, true) end
+    if FM then HookState.release(FM, FM_SAFETY_STATE) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1167,7 +1166,7 @@ end
 local function _installTitleBarPathPatch()
     local FM = _getFileManager()
     if not FM then return end
-    local state = HookState.acquire(FM, TITLEBAR_STATE, M)
+    local state = HookState.acquire(FM, TITLEBAR_STATE)
     if not state then return end
 
     local orig = FM.updateTitleBarPath
@@ -1190,11 +1189,11 @@ end
 
 local function _removeTitleBarPathPatch()
     local FM = _getFileManager()
-    if FM then HookState.release(FM, TITLEBAR_STATE, M, true) end
+    if FM then HookState.release(FM, TITLEBAR_STATE) end
 end
 
 -- ---------------------------------------------------------------------------
--- Public install / uninstall / reset
+-- Public install / uninstall
 -- ---------------------------------------------------------------------------
 
 function M.install()
@@ -1225,11 +1224,5 @@ function M.uninstall()
     _is_windows = nil
 end
 
-function M.reset()
-    MetadataSource.clearCache()
-    _last_base_dir = nil
-end
-
-Memory.onReset(M.reset)
 
 return M

@@ -1,13 +1,12 @@
 -- sui_memory.lua — Simple UI
--- Central memory policy: cache budgets sized to the device, garbage-collection
--- pressure accounting for native buffers, and plugin teardown hooks.
+-- Central memory policy: cache budgets sized to the device and
+-- garbage-collection pressure accounting for native buffers.
 --
 -- Blitbuffers live in C memory (calloc), so LuaJIT's collector only counts
 -- their small cdata header and has no idea how much RAM a dropped buffer
 -- still holds. Caches report the bytes they release here; once enough has
 -- piled up, a full collection runs after the UI has been idle for a moment.
 
-local logger    = require("logger")
 local UIManager = require("ui/uimanager")
 
 local Memory = {}
@@ -131,34 +130,6 @@ end
 function Memory.requestCollect()
     _pending_bytes = BASE_RELEASE_THRESHOLD * _deviceScale()
     _scheduleCollect()
-end
-
--- ---------------------------------------------------------------------------
--- Teardown hooks
--- ---------------------------------------------------------------------------
-
-local _reset_hooks = {}
-
--- Registers `fn` to run on plugin teardown. Modules holding caches or
--- scheduled callbacks register their reset function when they load.
-function Memory.onReset(fn)
-    for _, registered in ipairs(_reset_hooks) do
-        if registered == fn then return end
-    end
-    _reset_hooks[#_reset_hooks + 1] = fn
-end
-
--- Cancels any pending collection and runs every registered reset hook once,
--- then forgets them so the hooked modules are not kept alive.
-function Memory.reset()
-    UIManager:unschedule(_collect)
-    _pending_bytes = 0
-    local hooks = _reset_hooks
-    _reset_hooks = {}
-    for _, fn in ipairs(hooks) do
-        local ok, err = pcall(fn)
-        if not ok then logger.warn("simpleui[memory]: reset hook failed:", err) end
-    end
 end
 
 return Memory

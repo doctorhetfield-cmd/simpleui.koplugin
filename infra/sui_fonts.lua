@@ -102,31 +102,4 @@ function M.register()
     return all_ok
 end
 
---- Removes what register() added to FontList and Font. crengine keeps the
---- family it already loaded; the picker hides it once its files are gone.
-function M.unregister()
-    local FontList = package.loaded["fontlist"]
-    if FontList then
-        local mine = {}
-        for _i, family in ipairs(FAMILIES) do
-            for _j, path in ipairs(family.files) do
-                mine[path] = true
-                FontList.fontinfo[path] = nil
-            end
-        end
-        for i = #FontList.fontlist, 1, -1 do
-            if mine[FontList.fontlist[i]] then table.remove(FontList.fontlist, i) end
-        end
-    end
-    local Font = package.loaded["ui/font"]
-    if Font then
-        for _i, family in ipairs(FAMILIES) do
-            if family.regular and family.bold then
-                Font.bold_font_variant[family.regular] = nil
-                Font.regular_font_variant[family.bold] = nil
-            end
-        end
-    end
-end
-
 return M

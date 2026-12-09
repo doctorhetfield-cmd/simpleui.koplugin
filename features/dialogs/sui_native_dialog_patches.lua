@@ -30,9 +30,9 @@ local HOLD_SHEETS = {
 
 local HOLD_SHEETS_STATE = "_simpleui_hold_sheets"
 
-function M.patchFileDialogSheets(plugin)
+function M.patchFileDialogSheets()
     local FileChooser = require("ui/widget/filechooser")
-    local state = HookState.acquire(FileChooser, HOLD_SHEETS_STATE, plugin)
+    local state = HookState.acquire(FileChooser, HOLD_SHEETS_STATE)
     if not state then return end
 
     local orig_onMenuHold = FileChooser.onMenuHold
@@ -50,11 +50,6 @@ function M.patchFileDialogSheets(plugin)
         return orig_onMenuHold(fc, item)
     end
     HookState.track(state, { { FileChooser, "onMenuHold", orig_onMenuHold } })
-end
-
-function M.unpatchFileDialogSheets(plugin)
-    local target = package.loaded["ui/widget/filechooser"]
-    if target then HookState.release(target, HOLD_SHEETS_STATE, plugin, true) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -77,11 +72,11 @@ local CHOICE_DIALOGS = {
 
 local CHOICE_DIALOGS_STATE = "_simpleui_choice_dialogs"
 
-function M.patchChoiceDialogs(plugin)
+function M.patchChoiceDialogs()
     local NativeChoices = require("features/dialogs/sui_native_choices")
     for _i, entry in ipairs(CHOICE_DIALOGS) do
         local ok, Manager = pcall(require, entry.module)
-        local state = ok and Manager and HookState.acquire(Manager, CHOICE_DIALOGS_STATE, plugin)
+        local state = ok and Manager and HookState.acquire(Manager, CHOICE_DIALOGS_STATE)
         if state then
             for key, wrap in pairs(entry.hooks) do
                 if Manager[key] then
@@ -89,13 +84,6 @@ function M.patchChoiceDialogs(plugin)
                 end
             end
         end
-    end
-end
-
-function M.unpatchChoiceDialogs(plugin)
-    for _i, entry in ipairs(CHOICE_DIALOGS) do
-        local Manager = package.loaded[entry.module]
-        if Manager then HookState.release(Manager, CHOICE_DIALOGS_STATE, plugin, true) end
     end
 end
 
@@ -118,11 +106,11 @@ local INPUT_DIALOGS = {
 
 local INPUT_DIALOGS_STATE = "_simpleui_input_dialogs"
 
-function M.patchInputDialogs(plugin)
+function M.patchInputDialogs()
     local NativeInputs = require("features/dialogs/sui_native_inputs")
     for _i, entry in ipairs(INPUT_DIALOGS) do
         local ok, Owner = pcall(require, entry.module)
-        local state = ok and Owner and HookState.acquire(Owner, INPUT_DIALOGS_STATE, plugin)
+        local state = ok and Owner and HookState.acquire(Owner, INPUT_DIALOGS_STATE)
         if state then
             for _j, key in ipairs(entry.methods) do
                 if Owner[key] then
@@ -133,22 +121,10 @@ function M.patchInputDialogs(plugin)
     end
 end
 
-function M.unpatchInputDialogs(plugin)
-    for _i, entry in ipairs(INPUT_DIALOGS) do
-        local Owner = package.loaded[entry.module]
-        if Owner then HookState.release(Owner, INPUT_DIALOGS_STATE, plugin, true) end
-    end
-end
 function M.install(plugin)
-    M.patchFileDialogSheets(plugin)
-    M.patchChoiceDialogs(plugin)
-    M.patchInputDialogs(plugin)
-end
-
-function M.uninstall(plugin)
-    M.unpatchInputDialogs(plugin)
-    M.unpatchChoiceDialogs(plugin)
-    M.unpatchFileDialogSheets(plugin)
+    M.patchFileDialogSheets()
+    M.patchChoiceDialogs()
+    M.patchInputDialogs()
 end
 
 return M

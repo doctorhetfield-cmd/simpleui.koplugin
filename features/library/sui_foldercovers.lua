@@ -68,6 +68,7 @@ local SK = {
     fade_amount       = "simpleui_fc_fade_amount",
     hint_opened       = "simpleui_fc_hint_opened",
     list_progress_bar   = "simpleui_lib_list_progress_bar",
+    list_tags           = "simpleui_lib_list_tags",
     list_progress_style = "simpleui_lib_list_progress_style",
 }
 
@@ -219,6 +220,8 @@ function M.getFadeAmount() return M.getFadeAmountPct() / 100 end
 M.LIST_PROGRESS_STYLES = { "style", "dots" }
 function M.getListProgressBar() return SUISettings:nilOrTrue(SK.list_progress_bar) end
 function M.setListProgressBar(on) SUISettings:saveSetting(SK.list_progress_bar, on and true or false) end
+function M.getListTags() return SUISettings:nilOrTrue(SK.list_tags) end
+function M.setListTags(on) SUISettings:saveSetting(SK.list_tags, on and true or false) end
 function M.getListProgressStyle()
     return Config.readChoice(SK.list_progress_style, M.LIST_PROGRESS_STYLES, "style")
 end
@@ -305,7 +308,7 @@ local function _itc_key(path, fc)
 end
 
 local function _installItemCache()
-    local state = HookState.acquire(FileChooser, ITEM_CACHE_STATE, M)
+    local state = HookState.acquire(FileChooser, ITEM_CACHE_STATE)
     if not state then return end
 
     -- Invalidate when a book's status/props change so sort position stays correct.
@@ -363,7 +366,7 @@ local function _installItemCache()
 end
 
 local function _uninstallItemCache()
-    HookState.release(FileChooser, ITEM_CACHE_STATE, M, true)
+    HookState.release(FileChooser, ITEM_CACHE_STATE)
     _itc = nil
 end
 
@@ -1036,7 +1039,7 @@ local function _installStripPatch(MosaicMenuItem, BookInfoManager, _STRIP_H,
                                    _show_title_strip, _show_author_strip)
     local ok_fm_strip, FileManager_strip = pcall(require, "apps/filemanager/filemanager")
     if not ok_fm_strip or not FileManager_strip then return end
-    local state = HookState.acquire(FileManager_strip, STRIP_STATE, M)
+    local state = HookState.acquire(FileManager_strip, STRIP_STATE)
     if not state then return end
 
     local _strip_orig_setupLayout = FileManager_strip.setupLayout
@@ -1295,7 +1298,7 @@ function M.install()
     -- Captured before each render so StretchingImageWidget can enforce 2:3.
     local max_img_w, max_img_h
 
-    local state = HookState.acquire(MosaicMenuItem, MOSAIC_STATE, M)
+    local state = HookState.acquire(MosaicMenuItem, MOSAIC_STATE)
     local native = {}
     for _, key in ipairs(MOSAIC_KEYS) do native[key] = rawget(MosaicMenuItem, key) end
 
@@ -2019,7 +2022,7 @@ function M.install()
 
     -- ── ListMenuItem patch — folder covers in list_image_meta view ────────────
     local ListMenuItem = _getListMenuItem()
-    local lm_state = ListMenuItem and HookState.acquire(ListMenuItem, LIST_STATE, M)
+    local lm_state = ListMenuItem and HookState.acquire(ListMenuItem, LIST_STATE)
     if lm_state then
         local lm_native = {}
         for _, key in ipairs(LIST_KEYS) do lm_native[key] = rawget(ListMenuItem, key) end
@@ -2214,19 +2217,20 @@ function M.install()
             return LeftContainer:new{ dimen = Geom:new{ w = slot_w, h = dimen.h }, cover }, slot_w
         end
 
-        -- Redraws a known book's row in the list style of the folder rows. The
-        -- native row stays for books still loading, deleted files, rows showing
-        -- the file name and books whose metadata is ignored.
+        -- Redraws a known book's row in the list style of the folder rows. Rows
+        -- showing the file name and books whose metadata is ignored show the
+        -- file name as the title. The native row stays for books still loading,
+        -- deleted files and unsupported files.
         function ListMenuItem:_setListBookRow()
             self._fc_fade = nil
-            if self.is_directory or self.file_deleted or self.do_filename_only
+            if self.is_directory or self.file_deleted
                     or not (self.bookinfo_found and self.filepath and self.menu) then
                 return
             end
             local bookinfo = BookInfoManager:getBookInfo(self.filepath, self.do_cover_image)
             if not bookinfo then return end
             -- The cover buffer is a fresh copy; the widget that takes it frees it.
-            if bookinfo.ignore_meta or bookinfo.unsupported then
+            if bookinfo.unsupported then
                 if bookinfo.cover_bb then bookinfo.cover_bb:free() end
                 return
             end
@@ -2247,12 +2251,14 @@ function M.install()
             -- Virtual folders put a context text in `mandatory`; the file's own
             -- text is kept apart.
             local file_text = (self.entry and self.entry.file_mandatory) or self.mandatory
+            local name_title = (self.do_filename_only or bookinfo.ignore_meta) and _name or nil
+            local show_tags = not name_title and M.getListTags()
             local row = BookRows.build(self, dimen, {
                 bookinfo   = bookinfo,
                 book_info  = book_info,
                 cover_slot = self.do_cover_image and function(info, d)
-                    return _listCoverSlot(info, d, false, info.title or _name,
-                        BookRows.authorsLine(info.authors),
+                    return _listCoverSlot(info, d, false, name_title or info.title or _name,
+                        not name_title and BookRows.authorsLine(info.authors) or nil,
                         book_info.status == "abandoned" and CE.isShown("onhold"))
                 end or nil,
                 font_size  = function(nominal, max) return _lmFontSize(dimen.h, nominal, max) end,
@@ -2263,7 +2269,11 @@ function M.install()
                     hide_file_info = BookInfoManager:getSetting("hide_file_info"),
                     series_mode    = BookInfoManager:getSetting("series_mode"),
                     progress_bar   = M.getListProgressBar() and M.getListProgressStyle() or nil,
+                    tags           = show_tags,
                 },
+                filename   = name_title,
+                keywords   = show_tags and require("features/library/sui_metadata_source")
+                    .getBookKeywords(self.filepath, bookinfo.keywords) or nil,
                 fileinfo   = BookRows.fileInfoText(BD.wrap(filetype),
                     file_text and BD.wrap(file_text), book_info.has_annotations,
                     bookinfo._no_provider),
@@ -2354,8 +2364,8 @@ function M.uninstall()
 
     -- The strip wraps the mosaic item's paintTo, so it is released first.
     local FileManager = package.loaded["apps/filemanager/filemanager"]
-    if FileManager then HookState.release(FileManager, STRIP_STATE, M, true) end
-    HookState.release(MosaicMenuItem, MOSAIC_STATE, M, true)
+    if FileManager then HookState.release(FileManager, STRIP_STATE) end
+    HookState.release(MosaicMenuItem, MOSAIC_STATE)
     if MosaicMenuItem._simpleui_fc_iw_n and MosaicMenuItem._simpleui_fc_orig_iw then
         debug.setupvalue(MosaicMenuItem.update, MosaicMenuItem._simpleui_fc_iw_n,
             MosaicMenuItem._simpleui_fc_orig_iw)
@@ -2375,7 +2385,7 @@ function M.uninstall()
     FanCards.clear()
 
     local ListMenuItem = _getListMenuItem()
-    if ListMenuItem then HookState.release(ListMenuItem, LIST_STATE, M, true) end
+    if ListMenuItem then HookState.release(ListMenuItem, LIST_STATE) end
 end
 
 return M

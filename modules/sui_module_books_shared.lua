@@ -705,14 +705,6 @@ function SH.getBookSeries(filepath)
     return result
 end
 
-function SH.invalidateSeriesCache(fp)
-    if fp then
-        _series_cache[fp] = nil
-    else
-        _series_cache = {}
-    end
-end
-
 -- ---------------------------------------------------------------------------
 -- prefetchBooks — reads history, pre-extracts book metadata.
 -- Called once per Homescreen render; result cached per open instance.

@@ -1,14 +1,12 @@
 -- sui_patches.lua — SimpleUI
 -- Orchestrates the patches applied to KOReader classes on plugin load. Each
--- patch lives in its own file with install/uninstall. Layers, from the
+-- patch lives in its own file with an idempotent install. Layers, from the
 -- bottom: the navigation core (PATCHES), the library features
 -- (sui_library_patches), the file chooser hooks of the first layout, and the
--- wallpaper over everything.
--- teardownAll() restores every original function in the reverse order.
+-- wallpaper over everything. Only the layers from the library up are removed
+-- at runtime, by relayerLibrary.
 
 local UIManager = require("ui/uimanager")
-local Config    = require("infra/sui_config")
-local CoverTransition = require("features/sui_cover_transition")
 local NativeDialogPatches = require("features/dialogs/sui_native_dialog_patches")
 local BookStatusPatches = require("features/library/sui_book_status_patches")
 local HistoryPatches = require("features/library/sui_history_patches")
@@ -24,7 +22,7 @@ local LibraryPatches = require("features/library/sui_library_patches")
 
 local M = {}
 
--- Install order of the navigation core. Teardown runs it in reverse.
+-- Install order of the navigation core.
 local PATCHES = {
     FileManagerPatches, Menus, HistoryPatches, WindowSteps, ReaderReturn,
     BookStatusPatches, NativeDialogPatches, StylePatches, BoundsDebug,
@@ -39,7 +37,7 @@ local PATCHES = {
 -- were installed.
 local function _releaseUpperLayers(plugin)
     WallpaperPatch.uninstall(plugin)
-    return FileManagerPatches.uninstallNavbar(plugin)
+    return FileManagerPatches.uninstallNavbar()
 end
 
 -- Runs `change` (turning a library feature on or off) with the library and the
@@ -50,7 +48,7 @@ function M.relayerLibrary(change)
     LibraryPatches.uninstallLayers()
     local ok, err = pcall(change)
     LibraryPatches.install()
-    if had_fc_navbar then FileManagerPatches.installFileChooserNavbar(plugin) end
+    if had_fc_navbar then FileManagerPatches.installFileChooserNavbar() end
     WallpaperPatch.install(plugin)
     if not ok then error(err, 0) end
 end
@@ -91,33 +89,6 @@ function M.installAll(plugin)
         ReaderReturn.patchReloadDocument(plugin, plugin.ui)
         ReaderReturn.wireReaderHomeKey(plugin, plugin.ui)
     end
-end
-
-function M.teardownAll(plugin)
-    -- The layers above the library and the library features wrap the same
-    -- functions as the patches below, so they are undone first.
-    _releaseUpperLayers(plugin)
-    LibraryPatches.uninstall()
-
-    -- Cover Transition holds no monkey-patch of its own, but it can have a
-    -- widget on screen or a pending auto-close timer at teardown time.
-    pcall(CoverTransition.close)
-
-    for i = #PATCHES, 1, -1 do PATCHES[i].uninstall(plugin) end
-
-    -- Restore the FM and Reader menu methods and drop every registered step.
-    local MenuHooks = package.loaded["infra/sui_menu_hooks"]
-    if MenuHooks then MenuHooks.uninstall() end
-
-    -- Clear transient close-path flag.
-    plugin._closing_via_gesture = nil
-
-    -- Reset module-level state so a re-enable cycle starts clean.
-    NavState.reset()
-    Config.reset()
-
-    local Registry = package.loaded["modules/sui_moduleregistry"]
-    if Registry then Registry.invalidate() end
 end
 
 return M

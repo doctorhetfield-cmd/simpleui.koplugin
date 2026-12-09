@@ -1969,7 +1969,6 @@ end
 --
 -- Public API:
 --   M.applyUIFont()          — restore saved font (called from main.lua init)
---   M.restoreUIFont()        — undo applyUIFont (called on plugin teardown)
 --   M.makeFontMenuItems()    — returns sub_item_table for Style ▸ UI Font
 -- ---------------------------------------------------------------------------
 
@@ -2278,13 +2277,6 @@ local function _restoreFontmap()
         _refreshTitleBarFaces()
     end
     _saved_fontmap, _linked_bold = nil, {}
-end
-
---- Hands the UI font back to the system default and unregisters the bundled
---- family. Called on plugin teardown.
-function M.restoreUIFont()
-    _restoreFontmap()
-    SUIFonts.unregister()
 end
 
 -- Offers a restart so the new UI font applies everywhere.

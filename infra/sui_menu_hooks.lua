@@ -36,8 +36,8 @@ local MENU_MODULES = {
     [M.TARGET.FM]     = "apps/filemanager/filemanagermenu",
 }
 
--- Class field that holds the original methods while the wrappers are installed.
-local ORIG_FIELD = "_sui_menu_hooks_orig"
+-- Class field set once the wrappers are installed.
+local HOOKED_FIELD = "_sui_menu_hooks_installed"
 
 local _steps = {}
 
@@ -68,13 +68,13 @@ end
 
 local function hook(target)
     local Menu = loadMenuClass(target)
-    if not Menu or rawget(Menu, ORIG_FIELD) then return end
+    if not Menu or rawget(Menu, HOOKED_FIELD) then return end
 
     local orig = {
         setUpdateItemTable = Menu.setUpdateItemTable,
         onShowMenu         = Menu.onShowMenu,
     }
-    Menu[ORIG_FIELD] = orig
+    Menu[HOOKED_FIELD] = true
 
     function Menu:setUpdateItemTable(...)
         local ret = orig.setUpdateItemTable(self, ...)
@@ -90,15 +90,6 @@ local function hook(target)
         end
         return orig.onShowMenu(self, tab_index, do_not_show)
     end
-end
-
-local function unhook(target)
-    local Menu = package.loaded[MENU_MODULES[target]]
-    local orig = Menu and rawget(Menu, ORIG_FIELD)
-    if not orig then return end
-    Menu.setUpdateItemTable = orig.setUpdateItemTable
-    Menu.onShowMenu         = orig.onShowMenu
-    Menu[ORIG_FIELD]        = nil
 end
 
 --- Registers a step (replacing any step with the same id) and makes sure the
@@ -125,12 +116,6 @@ end
 --- Runs the `prepare` steps again on a menu whose tab table is already built.
 function M.refresh(menu, target)
     runSteps("prepare", menu, target)
-end
-
---- Restores the original menu methods and drops every registered step.
-function M.uninstall()
-    for _, target in pairs(M.TARGET) do unhook(target) end
-    _steps = {}
 end
 
 return M

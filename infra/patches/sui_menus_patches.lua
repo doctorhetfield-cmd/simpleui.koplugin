@@ -25,15 +25,14 @@ local M = {}
 -- ---------------------------------------------------------------------------
 -- Widget height patches
 -- Shrink fullscreen widgets so they fit within the content area (below the
--- navbar). Each patch stores the original constructor so teardownAll can
--- restore it.
+-- navbar).
 -- ---------------------------------------------------------------------------
 
 local BOOKLIST_STATE = "_simpleui_booklist"
 
-function M.patchBookList(plugin)
+function M.patchBookList()
     local BookList = require("ui/widget/booklist")
-    local state = HookState.acquire(BookList, BOOKLIST_STATE, plugin)
+    local state = HookState.acquire(BookList, BOOKLIST_STATE)
     if not state then return end
     local orig_bl_new = BookList.new
     HookState.add(state, BookList, "new", function(class, attrs, ...)
@@ -54,10 +53,10 @@ end
 
 -- Patches the collections list menu (coll_list) height, and keeps the
 -- SimpleUI collections pool in sync when KOReader renames or deletes a collection.
-function M.patchCollections(plugin)
+function M.patchCollections()
     local ok, FMColl = pcall(require, "apps/filemanager/filemanagercollection")
     if not (ok and FMColl) then return end
-    local state = HookState.acquire(FMColl, COLLECTIONS_STATE, plugin)
+    local state = HookState.acquire(FMColl, COLLECTIONS_STATE)
     if not state then return end
 
     local Menu          = require("ui/widget/menu")
@@ -462,11 +461,11 @@ local PATHCHOOSER_STATE = "_simpleui_pathchooser"
 
 -- Patches SortWidget and PathChooser to fit inside the content area.
 -- SortWidget also gets a title padding fix and a repaint hook after each sort.
-function M.patchFullscreenWidgets(plugin)
+function M.patchFullscreenWidgets()
     local ok_sw, SortWidget  = pcall(require, "ui/widget/sortwidget")
     local ok_pc, PathChooser = pcall(require, "ui/widget/pathchooser")
 
-    local sw_state = ok_sw and SortWidget and HookState.acquire(SortWidget, SORTWIDGET_STATE, plugin)
+    local sw_state = ok_sw and SortWidget and HookState.acquire(SortWidget, SORTWIDGET_STATE)
     if sw_state then
         local ok_tb, TitleBar = pcall(require, "ui/widget/titlebar")
         local orig_sw_new     = SortWidget.new
@@ -512,7 +511,7 @@ function M.patchFullscreenWidgets(plugin)
         end)
     end
 
-    local pc_state = ok_pc and PathChooser and HookState.acquire(PathChooser, PATHCHOOSER_STATE, plugin)
+    local pc_state = ok_pc and PathChooser and HookState.acquire(PathChooser, PATHCHOOSER_STATE)
     if pc_state then
         local orig_pc_new = PathChooser.new
         HookState.add(pc_state, PathChooser, "new", function(class, attrs, ...)
@@ -688,11 +687,11 @@ end
 local SIDE_MARGIN_STATE = "_simpleui_side_margin"
 
 -- Installs the side margin hooks on `DisplayMode` unless already present.
-local function _installSideMargin(DisplayMode, native_margin, item_lines, owner)
+local function _installSideMargin(DisplayMode, native_margin, item_lines)
     local function inset_of(menu)
         return native_margin and _sideInset(menu, native_margin(menu)) or 0
     end
-    local state = HookState.acquire(DisplayMode, SIDE_MARGIN_STATE, owner)
+    local state = HookState.acquire(DisplayMode, SIDE_MARGIN_STATE)
     if not state then return end
 
     local FileChooser      = require("ui/widget/filechooser")
@@ -736,25 +735,12 @@ local function _installSideMargin(DisplayMode, native_margin, item_lines, owner)
     end
 end
 
-local function _uninstallSideMargin(DisplayMode, owner)
-    if HookState.release(DisplayMode, SIDE_MARGIN_STATE, owner, true) then
-        DisplayMode._simpleui_native_build = nil
-    end
-end
-
-function M.patchCoverMenuSideMargin(plugin)
+function M.patchCoverMenuSideMargin()
     for _, mode in ipairs(SIDE_MARGIN_MODES) do
         local ok, DisplayMode = pcall(require, mode.module)
         if ok and DisplayMode then
-            _installSideMargin(DisplayMode, mode.native_margin, mode.item_lines, plugin)
+            _installSideMargin(DisplayMode, mode.native_margin, mode.item_lines)
         end
-    end
-end
-
-function M.unpatchCoverMenuSideMargin(plugin)
-    for _, mode in ipairs(SIDE_MARGIN_MODES) do
-        local DisplayMode = package.loaded[mode.module]
-        if DisplayMode then _uninstallSideMargin(DisplayMode, plugin) end
     end
 end
 
@@ -766,11 +752,11 @@ end
 
 local MENU_INIT_STATE = "_simpleui_menu_init"
 
-function M.patchMenuInitForPagination(plugin)
+function M.patchMenuInitForPagination()
     local Menu = require("ui/widget/menu")
     -- Sub pages of the library.
     local SUB_PAGE_NAMES = { history = true, collections = true, coll_list = true }
-    local state = HookState.acquire(Menu, MENU_INIT_STATE, plugin)
+    local state = HookState.acquire(Menu, MENU_INIT_STATE)
     if not state then return end
     local orig_menu_init = Menu.init
 
@@ -913,7 +899,7 @@ function M.patchMenuForNavpager(plugin)
     NavState.live_plugin = plugin
 
     local Menu = require("ui/widget/menu")
-    local state = HookState.acquire(Menu, NAVPAGER_STATE, plugin)
+    local state = HookState.acquire(Menu, NAVPAGER_STATE)
     if not state then return end
 
     -- Resolved once as upvalues; used in the hot paths below.
@@ -1114,27 +1100,12 @@ function M.patchMenuForNavpager(plugin)
     HookState.add(state, FileManager, "updateTitleBarPath", updateTitleBarPath)
 end
 function M.install(plugin)
-    M.patchBookList(plugin)
-    M.patchCollections(plugin)
-    M.patchFullscreenWidgets(plugin)
-    M.patchMenuInitForPagination(plugin)
-    M.patchCoverMenuSideMargin(plugin)
+    M.patchBookList()
+    M.patchCollections()
+    M.patchFullscreenWidgets()
+    M.patchMenuInitForPagination()
+    M.patchCoverMenuSideMargin()
     M.patchMenuForNavpager(plugin)
-end
-
-function M.uninstall(plugin)
-    local Menu = package.loaded["ui/widget/menu"]
-    if Menu then HookState.release(Menu, NAVPAGER_STATE, plugin, true) end
-    M.unpatchCoverMenuSideMargin(plugin)
-    if Menu then HookState.release(Menu, MENU_INIT_STATE, plugin, true) end
-    local PathChooser = package.loaded["ui/widget/pathchooser"]
-    if PathChooser then HookState.release(PathChooser, PATHCHOOSER_STATE, plugin, true) end
-    local SortWidget = package.loaded["ui/widget/sortwidget"]
-    if SortWidget then HookState.release(SortWidget, SORTWIDGET_STATE, plugin, true) end
-    local FMColl = package.loaded["apps/filemanager/filemanagercollection"]
-    if FMColl then HookState.release(FMColl, COLLECTIONS_STATE, plugin, true) end
-    local BookList = package.loaded["ui/widget/booklist"]
-    if BookList then HookState.release(BookList, BOOKLIST_STATE, plugin, true) end
 end
 
 return M

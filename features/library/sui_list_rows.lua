@@ -73,7 +73,6 @@ function M.lines(name, info, dimen, main_w, opts)
         return UI.makeColoredText{
             text      = text,
             face      = info_face,
-            fgcolor   = SUIStyle.COLOR.text,
             max_width = main_w,
         }
     end
@@ -132,7 +131,6 @@ function M.glyphWidget(dimen, glyph)
     local wglyph = UI.makeColoredText{
         text    = glyph,
         face    = SUIStyle.glyphFace(math.floor(dimen.h * 0.3)),
-        fgcolor = SUIStyle.COLOR.text,
     }
     return wglyph, wglyph:getSize().w + _pad()
 end
