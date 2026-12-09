@@ -1155,10 +1155,6 @@ msgstr "Meniu carte"
 msgid "Book Stack"
 msgstr ""
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr ""
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Statistici carte"
@@ -1170,10 +1166,6 @@ msgstr ""
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Statistici carte"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Setări navigator de cărți"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1713,14 +1705,6 @@ msgstr ""
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Pachet de coperți"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Setări copertă"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr ""
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2293,14 +2277,6 @@ msgstr "activat"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Activează mai întîi „Navigare după autor / serie / etichete” în meniul bibliotecii."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Activează navigarea după autor / serie / etichete"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Activează coperți personalizate pentru bibliotecă"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Activează bara de navigare"
@@ -2522,18 +2498,6 @@ msgstr ""
 msgid "Fade Intensity"
 msgstr "Intensitate estompare"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr ""
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Estompează spre alb coperțile cărților terminate.\n"
-"Valoarea implicită este 50%."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr ""
@@ -2609,10 +2573,6 @@ msgstr "cincizeci"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr ""
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Managerul de fișiere nu este disponibil."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2711,14 +2671,6 @@ msgstr "Dosar"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr ""
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Coperți dosare"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Coperți dosare: Dosar gol"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3038,10 +2990,6 @@ msgstr "Grup"
 #, fuzzy
 msgid "Group Covers"
 msgstr "Coperți"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Grupează cărțile după serie"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3625,10 +3573,6 @@ msgid ""
 "Requires a color screen."
 msgstr ""
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Pictograme, fonturi și aspect"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr ""
@@ -4024,25 +3968,13 @@ msgstr ""
 msgid "Library"
 msgstr "Bibliotecă"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr ""
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Butoane bibliotecă"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr ""
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Vizualizare bibliotecă"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr ""
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4641,10 +4573,6 @@ msgstr "nouă"
 msgid "Nineteen"
 msgstr "nouăsprezece"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "Nu"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "Niciun fișier .lua găsit în sui_quotes/"
@@ -4762,10 +4690,6 @@ msgstr "Nicio colecție selectată"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Nicio colecție selectată — apasă lung pentru a configura"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Niciun citat personalizat găsit. Adaugă un fișier .lua în dosarul sui_quotes/ al pluginului și selectează-l în Setări."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5486,10 +5410,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Pune fișiere .lua în dosarul sui_quotes/ al pluginului"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Pune un dosar sau un .zip în:"
@@ -5501,10 +5421,6 @@ msgstr "Pune imagini în:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "Pune fișierele tale în koreader/settings/simpleui/sui_wallpapers sau sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Copertă implicită pentru dosarele fără cărți"
 
 #: engines/sui_group_cell.lua:228
 #, fuzzy
@@ -6583,10 +6499,6 @@ msgstr "Arată numărul de pagină în bara de titlu"
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr ""
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Afișează scurt notificarea „Se închide cartea…” la închiderea unei cărți, prevenind atingerile duble accidentale în timp ce e-ink-ul se reîmprospătează."
@@ -6975,10 +6887,6 @@ msgstr "Statistici"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Notificare de încărcare a statisticilor"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "Biblioteca bazei de date de statistici nu este disponibilă."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7814,10 +7722,6 @@ msgstr "Font interfață"
 msgid "Uncategorized"
 msgstr ""
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Uniformizează coperțile (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr ""
@@ -8215,10 +8119,6 @@ msgstr ""
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr ""
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Da"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."

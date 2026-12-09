@@ -1148,10 +1148,6 @@ msgstr "도서 메뉴"
 msgid "Book Stack"
 msgstr ""
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr ""
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "도서 통계"
@@ -1163,10 +1159,6 @@ msgstr ""
 #: main.lua:481
 msgid "Book statistics"
 msgstr "도서 통계"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "도서 탐색기 설정"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1701,14 +1693,6 @@ msgstr ""
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "표지 묶음"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "표지 설정"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr ""
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2278,14 +2262,6 @@ msgstr "사용함"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "먼저 서재 메뉴에서 '저자/시리즈/태그별 탐색'을 사용하도록 설정하세요."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "저자/시리즈/태그별 탐색 사용"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "서재 사용자 지정 표지 사용"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "탐색 막대 사용"
@@ -2506,18 +2482,6 @@ msgstr ""
 msgid "Fade Intensity"
 msgstr "흐리기 강도"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr ""
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"읽기 완료한 도서의 표지를 흰색에 가깝게 흐립니다.\n"
-"50%가 기본값입니다."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr ""
@@ -2593,10 +2557,6 @@ msgstr "쉰"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr ""
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "파일 관리자를 사용할 수 없습니다."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2694,14 +2654,6 @@ msgstr "폴더"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr ""
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "폴더 표지"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "폴더 표지: 빈 폴더"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3020,10 +2972,6 @@ msgstr "그룹"
 #, fuzzy
 msgid "Group Covers"
 msgstr "표지"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "도서 시리즈별로 묶기"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3606,10 +3554,6 @@ msgid ""
 "Requires a color screen."
 msgstr ""
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "아이콘, 글꼴 및 모양"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr ""
@@ -4004,25 +3948,13 @@ msgstr ""
 msgid "Library"
 msgstr "서재"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr ""
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "서재 단추"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr ""
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "서재 보기"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr ""
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4621,10 +4553,6 @@ msgstr "아홉"
 msgid "Nineteen"
 msgstr "열아홉"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "아니요"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "sui_quotes/에서 .lua 파일을 찾을 수 없습니다."
@@ -4741,10 +4669,6 @@ msgstr "선택된 모음집 없음"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "선택된 모음집 없음  —  길게 눌러 설정"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "사용자 지정 문구를 찾을 수 없습니다. 플러그인의 sui_quotes/ 폴더에 .lua 파일을 추가한 뒤 설정에서 선택하세요."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5465,10 +5389,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "플러그인의 sui_quotes/ 폴더에 .lua 파일을 넣으세요"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "다음 위치에 폴더 또는 .zip을 넣으세요:"
@@ -5480,10 +5400,6 @@ msgstr "다음 위치에 이미지를 넣으세요:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "koreader/settings/simpleui/sui_wallpapers 또는 sui_icons에 파일을 넣으세요."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "도서가 없는 폴더용 자리 표시 표지"
 
 #: engines/sui_group_cell.lua:228
 #, fuzzy
@@ -6554,10 +6470,6 @@ msgstr "제목 표시줄에 페이지 수 표시"
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr ""
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "도서를 닫을 때 \"도서 닫는 중…\" 알림을 잠시 표시하여 전자잉크 화면 갱신 중 실수로 두 번 누르는 일을 방지합니다."
@@ -6946,10 +6858,6 @@ msgstr "통계"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "통계 불러오기 알림"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "통계 데이터베이스 라이브러리를 사용할 수 없습니다."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7785,10 +7693,6 @@ msgstr "UI 글꼴"
 msgid "Uncategorized"
 msgstr ""
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "표지 비율 통일 (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr ""
@@ -8185,10 +8089,6 @@ msgstr ""
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr ""
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "예"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."
@@ -8688,13 +8588,11 @@ msgstr "⬆ 업데이트 가능: %s"
 msgid "  (%d left)"
 msgid_plural "  (%d left)"
 msgstr[0] "  (%d개 남음)"
-msgstr[1] "  (%d개 남음)"
 
 #: modules/module_reading_goals.lua:1212
 msgid "  Set Goal  (%d book in %s)"
 msgid_plural "  Set Goal  (%d books in %s)"
 msgstr[0] "  목표 정하기  (%s에 %d권)"
-msgstr[1] "  목표 정하기  (%s에 %d권)"
 
 #: modules/reading_stats/width_sheet.lua:100
 msgid "%1 column"
@@ -8705,7 +8603,6 @@ msgstr[0] ""
 msgid "%d book"
 msgid_plural "%d books"
 msgstr[0] "%d권"
-msgstr[1] "%d권"
 
 #: modules/critter/phrases.lua:81
 msgid "%d book finished this year"
@@ -8716,7 +8613,6 @@ msgstr[0] ""
 msgid "%d book in %s"
 msgid_plural "%d books in %s"
 msgstr[0] "%s에 %d권"
-msgstr[1] "%s에 %d권"
 
 #: screens/sui_stats_windows.lua:1219
 msgid "%d book read"
@@ -8737,7 +8633,6 @@ msgstr[0] ""
 msgid "%d day"
 msgid_plural "%d days"
 msgstr[0] "%d일"
-msgstr[1] "%d일"
 
 #: modules/critter/reaction_lines.lua:312
 msgid "%d day away. I counted."
@@ -8779,7 +8674,6 @@ msgstr[0] ""
 msgid "%d item"
 msgid_plural "%d items"
 msgstr[0] "%d개 항목"
-msgstr[1] "%d개 항목"
 
 #: modules/critter/reaction_lines.lua:131
 msgid "%d minute of reading."
@@ -8835,7 +8729,6 @@ msgstr[0] ""
 msgid "%d week"
 msgid_plural "%d weeks"
 msgstr[0] "%d주"
-msgstr[1] "%d주"
 
 #: modules/critter/reaction_lines.lua:269
 msgid "%d year of pages and snacks."
@@ -8851,19 +8744,16 @@ msgstr[0] ""
 msgid "%d/%d book"
 msgid_plural "%d/%d books"
 msgstr[0] "%d/%d권"
-msgstr[1] "%d/%d권"
 
 #: modules/module_collections.lua:549
 msgid "(%d collection)"
 msgid_plural "(%d collections)"
 msgstr[0] "(모음집 %d개)"
-msgstr[1] "(모음집 %d개)"
 
 #: modules/module_quick_actions.lua:447
 msgid "(%d/%d — %d left)"
 msgid_plural "(%d/%d — %d left)"
 msgstr[0] "(%d/%d — %d개 남음)"
-msgstr[1] "(%d/%d — %d개 남음)"
 
 #: screens/sui_stats_windows.lua:1917
 msgid "Day read"
@@ -8879,7 +8769,6 @@ msgstr[0] ""
 msgid "Group (%d item)"
 msgid_plural "Group (%d items)"
 msgstr[0] "그룹 (%d개 항목)"
-msgstr[1] "그룹 (%d개 항목)"
 
 #: modules/critter/phrases.lua:217
 msgid "It's been %d day."
@@ -8890,7 +8779,6 @@ msgstr[0] ""
 msgid "Maximum of %d slot reached. Remove one first."
 msgid_plural "Maximum of %d slots reached. Remove one first."
 msgstr[0] "최대 %d개 칸에 도달했습니다. 먼저 하나를 제거하세요."
-msgstr[1] "최대 %d개 칸에 도달했습니다. 먼저 하나를 제거하세요."
 
 #: modules/critter/phrases.lua:252
 msgid "Milestone: %d day!"
@@ -8927,16 +8815,12 @@ msgid_plural ""
 msgstr[0] ""
 "위쪽 막대에 표시되는 글자입니다.\n"
 "최대 %d자입니다."
-msgstr[1] ""
-"위쪽 막대에 표시되는 글자입니다.\n"
-"최대 %d자입니다."
 
 #: modules/module_action_list.lua:301 modules/module_quick_actions.lua:429
 #: screens/sui_menu.lua:1898 screens/sui_menu.lua:2012
 msgid "The maximum of %d action per module has been reached. Remove one first."
 msgid_plural "The maximum of %d actions per module has been reached. Remove one first."
 msgstr[0] "모듈당 최대 동작 수 %d개에 도달했습니다. 먼저 하나를 제거하세요."
-msgstr[1] "모듈당 최대 동작 수 %d개에 도달했습니다. 먼저 하나를 제거하세요."
 
 #: modules/critter/menu.lua:95
 msgid "The maximum of %d decoration per side has been reached. Remove one first."
@@ -8947,13 +8831,11 @@ msgstr[0] ""
 msgid "The maximum of %d quick action has been reached. Delete one first."
 msgid_plural "The maximum of %d quick actions has been reached. Delete one first."
 msgstr[0] "빠른 동작은 최대 %d개까지 추가할 수 있습니다. 먼저 하나를 삭제하세요."
-msgstr[1] "빠른 동작은 최대 %d개까지 추가할 수 있습니다. 먼저 하나를 삭제하세요."
 
 #: screens/sui_menu.lua:366
 msgid "The maximum of %d tab has been reached. Remove one first."
 msgid_plural "The maximum of %d tabs has been reached. Remove one first."
 msgstr[0] "탭은 최대 %d개까지 추가할 수 있습니다. 먼저 하나를 제거하세요."
-msgstr[1] "탭은 최대 %d개까지 추가할 수 있습니다. 먼저 하나를 제거하세요."
 
 #: modules/reading_stats/module_reading_stats.lua:459
 #: modules/reading_stats/module_reading_stats.lua:486
@@ -8965,4 +8847,3 @@ msgstr[0] ""
 msgid "day streak"
 msgid_plural "days streak"
 msgstr[0] "연속 일수"
-msgstr[1] "연속 일수"

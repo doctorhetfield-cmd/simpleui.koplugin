@@ -3214,10 +3214,6 @@ msgstr "Navegador de Arquivos"
 msgid "File Manager"
 msgstr "Gerenciador de Arquivos"
 
-#: features/sui_quickactions.lua:847
-msgid "File Manager not available."
-msgstr "Gerenciador de Arquivos indisponível."
-
 #: features/sui_quickactions.lua:2210
 msgid "File Search"
 msgstr "Pesquisa de Arquivos"
@@ -3904,6 +3900,10 @@ msgstr "Ocultar Itens de Menu"
 #: screens/sui_menu.lua:3185
 msgid "Hide Selection Underline"
 msgstr "Ocultar Sublinhado de Seleção"
+
+#: screens/sui_menu.lua:3277
+msgid "Hide Shell Scripts"
+msgstr "Ocultar Scripts Shell"
 
 #: screens/sui_menu.lua:1001
 msgid "Hide Wi-Fi Icon When Off"
@@ -4998,6 +4998,10 @@ msgstr "Deixe onde está."
 msgid "Leave the shallows to others."
 msgstr "Deixe as águas rasas para os outros."
 
+#: screens/sui_menu.lua:3278
+msgid "Leaves .sh files, such as the KOReader launcher on Kindle, out of the library folders."
+msgstr "Deixa os arquivos .sh, como o inicializador do KOReader no Kindle, fora das pastas da biblioteca."
+
 #: infra/sui_config.lua:2146 modules/critter/menu.lua:141
 #: modules/module_quick_actions.lua:602 screens/sui_menu.lua:669
 #: screens/sui_menu.lua:878 screens/sui_menu.lua:1297 screens/sui_menu.lua:1504
@@ -5853,10 +5857,6 @@ msgstr "Nove"
 #: modules/module_clock.lua:259
 msgid "Nineteen"
 msgstr "Dezenove"
-
-#: screens/sui_stats_windows.lua:1151
-msgid "No"
-msgstr "Não"
 
 #: modules/module_quote.lua:1415
 msgid "No .lua files found in sui_quotes/"
@@ -8174,6 +8174,10 @@ msgstr ""
 "O ponto da página ativa está preenchido; os demais estão esmaecidos.\n"
 "Sempre ativo quando o Navpager está selecionado."
 
+#: screens/sui_menu.lua:3142
+msgid "Shows the Calibre tags of each book."
+msgstr "Mostra as etiquetas do Calibre de cada livro."
+
 #: screens/sui_menu.lua:3117
 msgid "Shows the file type and size of each book."
 msgstr "Mostra o tipo e o tamanho do arquivo de cada livro."
@@ -8479,11 +8483,6 @@ msgstr "Ordenar de Z a A"
 msgid "Sort Z to A (natural)"
 msgstr "Ordenar de Z a A (natural)"
 
-#: features/library/sui_sort_sheet.lua:352
-#: features/library/sui_sort_sheet.lua:454
-msgid "Sort by: %1"
-msgstr "Ordenar por: %1"
-
 #: features/library/cover_editor/sui_cover_window.lua:125
 #: modules/module_coverdeck.lua:1564 modules/module_quote.lua:1431
 msgid "Source"
@@ -8567,10 +8566,6 @@ msgstr "Estatísticas"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Aviso ao Carregar Estatísticas"
-
-#: screens/sui_stats_windows.lua:61
-msgid "Statistics database library not available."
-msgstr "Estatísticas do banco de dados de estatísticas indisponível."
 
 #: features/sui_quickactions.lua:974
 msgid "Statistics plugin not available."
@@ -8831,6 +8826,10 @@ msgstr "Etiquetas"
 #: features/library/sui_tab_views.lua:238
 msgid "Tags display mode"
 msgstr "Modo de exibição de etiquetas"
+
+#: screens/sui_menu.lua:3140
+msgid "Tags in List"
+msgstr "Etiquetas na Lista"
 
 #: modules/critter/game_lines.lua:109
 msgid "Tails"
@@ -9685,6 +9684,10 @@ msgstr "Vlad"
 msgid "WORD_CLOCK_TENS_SEP"
 msgstr " e "
 
+#: modules/sui_module_clock.lua:314
+msgid "WORD_CLOCK_UNITS_FIRST"
+msgstr ""
+
 #: modules/critter/reaction_lines.lua:251
 msgid "WORLD BOOK DAY! The best day of the year!"
 msgstr "DIA MUNDIAL DO LIVRO! O melhor dia do ano!"
@@ -10081,10 +10084,6 @@ msgstr "AAAA-MM-DD ou AAAA"
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr "Ano:"
-
-#: screens/sui_stats_windows.lua:1151
-msgid "Yes"
-msgstr "Sim"
 
 #: modules/critter/voice_phrases.lua:673
 msgid "Yes you are!"
@@ -11266,95 +11265,3 @@ msgstr "{weekday}, {day} de {month}"
 #: modules/module_clock.lua:40
 msgid "{weekday}, {day} {month} {year}"
 msgstr "{weekday}, {day} de {month} de {year}"
-
-#~ msgid "Book Stack Style"
-#~ msgstr "Estilo da Pilha de Livros"
-
-#~ msgid "Book details"
-#~ msgstr "Detalhes do livro"
-
-#~ msgid "Book-browser settings"
-#~ msgstr "Configurações do explorador de livros"
-
-#~ msgid "Books with description"
-#~ msgstr "Livros com descrição"
-
-#~ msgid "Cover Settings"
-#~ msgstr "Configurações de Capa"
-
-#~ msgid "Cover Shadow"
-#~ msgstr "Sombra das Capas"
-
-#~ msgid "Enable Browse by Author / Series / Tags"
-#~ msgstr "Ativar Explorar por Autor / Série / Etiquetas"
-
-#~ msgid "Enable Library Custom Covers"
-#~ msgstr "Ativar Capas Personalizadas na Biblioteca"
-
-#~ msgid ""
-#~ "Fades finished book covers in the file browser. Other lists show them as "
-#~ "usual."
-#~ msgstr ""
-#~ "Desbota as capas dos livros concluídos no Explorador de Arquivos. As "
-#~ "demais listas as mostram normalmente."
-
-#~ msgid ""
-#~ "Fades finished book covers towards white.\n"
-#~ "50% is the default."
-#~ msgstr ""
-#~ "Desbota as capas dos livros concluídos em direção ao branco.\n"
-#~ "50% é o valor padrão."
-
-#~ msgid "File properties in list"
-#~ msgstr "Propriedades do arquivo na lista"
-
-#~ msgid "Group by Book Series"
-#~ msgstr "Agrupar por Séries de Livros"
-
-#~ msgid "Hints and Indicators"
-#~ msgstr "Dicas e indicadores"
-
-#~ msgid "Icons, fonts and appearance"
-#~ msgstr "Ícones, fontes e aparência"
-
-#~ msgid "Library Badges"
-#~ msgstr "Emblemas da Biblioteca"
-
-#~ msgid "Library Captions"
-#~ msgstr "Legendas da Biblioteca"
-
-#~ msgid "Opened books in collections"
-#~ msgstr "Livros abertos nas coleções"
-
-#~ msgid "Opened books in history"
-#~ msgstr "Livros abertos no histórico"
-
-#~ msgid "Opened books in library"
-#~ msgstr "Livros abertos na biblioteca"
-
-#~ msgid "Pages left to read"
-#~ msgstr "Páginas restantes"
-
-#~ msgid "Pages read instead of %"
-#~ msgstr "Páginas lidas em vez de %"
-
-#~ msgid "Placeholder Cover for Bookless Folders"
-#~ msgstr "Capa Substituta para Pastas sem Livros"
-
-#~ msgid "Portrait list mode. Default follows the Library."
-#~ msgstr "Modo de lista em retrato. O padrão segue a Biblioteca."
-
-#~ msgid "Progress bar in mosaic"
-#~ msgstr "Barra de progresso no mosaico"
-
-#~ msgid "Progress in list"
-#~ msgstr "Progresso na lista"
-
-#~ msgid "Series in list"
-#~ msgstr "Séries na lista"
-
-#~ msgid "Show Uncategorized Items"
-#~ msgstr "Mostrar Itens Sem Categoria"
-
-#~ msgid "Uniformize Covers (2:3)"
-#~ msgstr "Uniformizar Capas (2:3)"

@@ -1149,10 +1149,6 @@ msgstr "Меню книги"
 msgid "Book Stack"
 msgstr ""
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr ""
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Статистика книг"
@@ -1164,10 +1160,6 @@ msgstr ""
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Статистика книг"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Налаштування переглядача книг"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1707,14 +1699,6 @@ msgstr ""
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Стос обкладинок"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Налаштування обкладинки"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr ""
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2288,14 +2272,6 @@ msgstr "увімкнено"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Спочатку увімкніть опцію «Перегляд за автором / серією / тегами» у меню бібліотеки."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Увімкнути перегляд за автором / серією / тегами"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Увімкнути власні обкладинки бібліотек"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Увімкнути панель навігації"
@@ -2517,18 +2493,6 @@ msgstr ""
 msgid "Fade Intensity"
 msgstr "Інтенсивність затухання"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr ""
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Зменшує яскравість обкладинок прочитаних книг до білого кольору.\n"
-"За замовчуванням встановлено значення 50%."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr ""
@@ -2604,10 +2568,6 @@ msgstr "П'ятдесят"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr ""
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Файловий менеджер недоступний."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2706,14 +2666,6 @@ msgstr "Папка"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr ""
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Обкладинки папок"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Обкладинки папок: Порожня папка"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3033,10 +2985,6 @@ msgstr "Група"
 #, fuzzy
 msgid "Group Covers"
 msgstr "Обкладинки"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Групувати за серіями книг"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3620,10 +3568,6 @@ msgid ""
 "Requires a color screen."
 msgstr ""
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Піктограми, шрифти та зовнішній вигляд"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr ""
@@ -4019,25 +3963,13 @@ msgstr ""
 msgid "Library"
 msgstr "Бібліотека"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr ""
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Кнопки бібліотеки"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr ""
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Перегляд бібліотеки"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr ""
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4636,10 +4568,6 @@ msgstr "Дев'ять"
 msgid "Nineteen"
 msgstr "Дев'ятнадцять"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "Ні"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "У каталозі sui_quotes/ не знайдено файлів .lua"
@@ -4757,10 +4685,6 @@ msgstr "Не вибрано жодної добірки"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Добірок не вибрано  —  натисніть і утримуйте, щоб налаштувати"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Не знайдено жодних власних цитат. Додайте файл .lua до папки sui_quotes/ додатку та виберіть його в налаштуваннях."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5481,10 +5405,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Помістіть файли .lua у папку sui_quotes/ додатку"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Помістіть папку або файл .zip у:"
@@ -5496,10 +5416,6 @@ msgstr "Розмістіть зображення в:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "Помістіть свої файли в папку koreader/settings/simpleui/sui_wallpapers або sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Заповнювач обкладинки для папок без книги"
 
 #: engines/sui_group_cell.lua:228
 #, fuzzy
@@ -6580,10 +6496,6 @@ msgstr "Показати кількість сторінок у заголовк
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr ""
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Під час закриття книги відображати коротке повідомлення «Закриття книги…», щоб запобігти випадковим подвійним натисканням під час оновлення екрану e-ink."
@@ -6969,10 +6881,6 @@ msgstr "Статистика"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Повідомлення про завантаження статистики"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "Бібліотека бази даних статистики недоступна."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7808,10 +7716,6 @@ msgstr "Шрифт інтерфейсу"
 msgid "Uncategorized"
 msgstr ""
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Уніфікувати обкладинки (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr ""
@@ -8209,10 +8113,6 @@ msgstr ""
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr ""
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Так"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."

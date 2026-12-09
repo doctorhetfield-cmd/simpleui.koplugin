@@ -3028,10 +3028,6 @@ msgstr "Peramban berkas"
 msgid "File Manager"
 msgstr ""
 
-#: features/sui_quickactions.lua:855
-msgid "File Manager not available."
-msgstr ""
-
 #: screens/sui_menu.lua:3137
 msgid "File Properties in List"
 msgstr ""
@@ -3199,10 +3195,6 @@ msgstr ""
 
 #: screens/sui_menu.lua:3040
 msgid "Folders and Files Mixed"
-msgstr ""
-
-#: features/library/sui_sort_sheet.lua:412
-msgid "Folders and files mixed"
 msgstr ""
 
 #: engines/sui_book_grid.lua:1985 modules/module_coverdeck.lua:1684
@@ -5651,10 +5643,6 @@ msgstr ""
 msgid "Nineteen"
 msgstr ""
 
-#: screens/sui_stats_windows.lua:1151
-msgid "No"
-msgstr ""
-
 #: modules/module_quote.lua:1415
 msgid "No .lua files found in sui_quotes/"
 msgstr ""
@@ -5772,12 +5760,6 @@ msgstr "Tidak ada sampul"
 #: features/library/cover_editor/sui_cover_search.lua:313
 msgid "No covers found."
 msgstr "Tidak ada sampul ditemukan."
-
-#: modules/module_quote.lua:949
-msgid ""
-"No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder "
-"and select it in Settings."
-msgstr ""
 
 #: screens/sui_settings_window.lua:321
 msgid "No custom screens yet."
@@ -6579,10 +6561,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1423
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr ""
-
 #: screens/sui_menu.lua:3891
 msgid "Place a folder or .zip in:"
 msgstr ""
@@ -7316,10 +7294,6 @@ msgstr ""
 #: screens/sui_menu.lua:3030
 msgid "Reverse Sorting"
 msgstr "Urutkan Terbalik"
-
-#: features/library/sui_sort_sheet.lua:401
-msgid "Reverse sorting"
-msgstr "Urutkan terbalik"
 
 #: engines/sui_book_grid.lua:2108 features/sui_cover_elements.lua:82
 msgid "Ribbon"
@@ -8224,11 +8198,6 @@ msgstr ""
 msgid "Sort Z to A (natural)"
 msgstr ""
 
-#: features/library/sui_sort_sheet.lua:393
-#: features/library/sui_sort_sheet.lua:495
-msgid "Sort by: %1"
-msgstr ""
-
 #: features/library/cover_editor/sui_cover_window.lua:125
 #: modules/module_coverdeck.lua:1564 modules/module_quote.lua:1431
 msgid "Source"
@@ -8301,10 +8270,6 @@ msgstr "Statistik"
 
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
-msgstr ""
-
-#: screens/sui_stats_windows.lua:61
-msgid "Statistics database library not available."
 msgstr ""
 
 #: features/sui_quickactions.lua:982
@@ -9748,10 +9713,6 @@ msgstr ""
 msgid "Year:"
 msgstr ""
 
-#: screens/sui_stats_windows.lua:1151
-msgid "Yes"
-msgstr ""
-
 #: modules/critter/voice_phrases.lua:673
 msgid "Yes you are!"
 msgstr ""
@@ -10807,71 +10768,3 @@ msgstr[0] "hari"
 msgid "day streak"
 msgid_plural "days streak"
 msgstr[0] ""
-
-#~ msgid "Book Stack Style"
-#~ msgstr "Gaya Susunan Buku"
-
-#~ msgid "Book-browser settings"
-#~ msgstr "Pengaturan peramban buku"
-
-#~ msgid "Enable Library Custom Covers"
-#~ msgstr "Aktifkan Sampul Custom Pustaka"
-
-#~ msgid "ALL TIME"
-#~ msgstr "SEPANJANG MASA"
-
-#~ msgid "Column Width (Bento Grid)"
-#~ msgstr "Lebar Kolom (Kisi Bento)"
-
-#~ msgid "Daily avg — Pages"
-#~ msgstr "Rerata harian — Halaman"
-
-#~ msgid "Daily avg — Time"
-#~ msgstr "Rerata harian — Waktu"
-
-#~ msgid "LAST 7 DAYS"
-#~ msgstr "7 HARI TERAKHIR"
-
-#~ msgid "Today — Pages"
-#~ msgstr "Hari ini — Halaman"
-
-#~ msgid "Today — Time"
-#~ msgstr "Hari ini — Halaman"
-
-#, fuzzy
-#~ msgid "Button Opacity"
-#~ msgstr "Ukuran Tombol"
-
-#, fuzzy
-#~ msgid "Button Style"
-#~ msgstr "Ukuran Tombol"
-
-#~ msgid "%s remaining"
-#~ msgstr "%s sisa"
-
-#~ msgid "Cards - Transparent"
-#~ msgstr "Kartu - Transparan"
-
-#~ msgid "Collection: "
-#~ msgstr "Koleksi:"
-
-#~ msgid "Collection: (none)"
-#~ msgstr "Koleksi: (nihil)"
-
-#~ msgid "Date Size"
-#~ msgstr "Ukuran Tanggal"
-
-#~ msgid "Follow Library"
-#~ msgstr "Ikuti Pustaka"
-
-#~ msgid "Lighten Wallpaper"
-#~ msgstr "Terangkan Wallpaper"
-
-#~ msgid "Start with Home Screen"
-#~ msgstr "Mulai dengan Halaman Beranda"
-
-#~ msgid "Transparent navigation bar"
-#~ msgstr "Bilah navigasi transparan"
-
-#~ msgid "Transparent status bar"
-#~ msgstr "Bilah status transparan"

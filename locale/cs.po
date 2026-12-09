@@ -3170,10 +3170,6 @@ msgstr "Prohlížeč souborů"
 msgid "File Manager"
 msgstr "Správce souborů"
 
-#: features/sui_quickactions.lua:855
-msgid "File Manager not available."
-msgstr "Správce souborů není k dispozici."
-
 #: screens/sui_menu.lua:3137
 msgid "File Properties in List"
 msgstr "Vlastnosti souboru v seznamu"
@@ -3344,10 +3340,6 @@ msgstr "Složky"
 
 #: screens/sui_menu.lua:3040
 msgid "Folders and Files Mixed"
-msgstr "Složky a soubory pohromadě"
-
-#: features/library/sui_sort_sheet.lua:412
-msgid "Folders and files mixed"
 msgstr "Složky a soubory pohromadě"
 
 #: engines/sui_book_grid.lua:1985
@@ -5843,10 +5835,6 @@ msgstr "Devět"
 msgid "Nineteen"
 msgstr "Devatenáct"
 
-#: screens/sui_stats_windows.lua:1151
-msgid "No"
-msgstr "Ne"
-
 #: modules/module_quote.lua:1415
 msgid "No .lua files found in sui_quotes/"
 msgstr "Ve složce sui_quotes/ nebyly nalezeny žádné soubory .lua"
@@ -5971,10 +5959,6 @@ msgstr "Bez obálky"
 #: features/library/cover_editor/sui_cover_search.lua:313
 msgid "No covers found."
 msgstr "Nebyly nalezeny žádné obálky."
-
-#: modules/module_quote.lua:949
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Nebyly nalezeny žádné vlastní citáty. Přidejte soubor .lua do složky sui_quotes/ pluginu a vyberte jej v Nastavení."
 
 #: screens/sui_settings_window.lua:321
 msgid "No custom screens yet."
@@ -6831,10 +6815,6 @@ msgstr "Škoda."
 msgid "Pixel"
 msgstr "Pixel"
 
-#: modules/module_quote.lua:1423
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Umístěte soubory .lua do složky sui_quotes/ pluginu"
-
 #: screens/sui_menu.lua:3891
 msgid "Place a folder or .zip in:"
 msgstr "Umístěte složku nebo .zip do:"
@@ -7601,10 +7581,6 @@ msgstr "Po probuzení návrat na domovskou obrazovku"
 
 #: screens/sui_menu.lua:3030
 msgid "Reverse Sorting"
-msgstr "Obrácené řazení"
-
-#: features/library/sui_sort_sheet.lua:401
-msgid "Reverse sorting"
 msgstr "Obrácené řazení"
 
 #: engines/sui_book_grid.lua:2108
@@ -8542,11 +8518,6 @@ msgstr "Řadit od Z do A"
 msgid "Sort Z to A (natural)"
 msgstr "Řadit od Z do A (přirozeně)"
 
-#: features/library/sui_sort_sheet.lua:393
-#: features/library/sui_sort_sheet.lua:495
-msgid "Sort by: %1"
-msgstr "Řadit podle: %1"
-
 #: features/library/cover_editor/sui_cover_window.lua:125
 #: modules/module_coverdeck.lua:1564
 #: modules/module_quote.lua:1431
@@ -8628,10 +8599,6 @@ msgstr "Statistiky"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Oznámení o načítání statistik"
-
-#: screens/sui_stats_windows.lua:61
-msgid "Statistics database library not available."
-msgstr "Knihovna databáze statistik není k dispozici."
 
 #: features/sui_quickactions.lua:982
 msgid "Statistics plugin not available."
@@ -10107,10 +10074,6 @@ msgstr "RRRR-MM-DD nebo RRRR"
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr "Rok:"
-
-#: screens/sui_stats_windows.lua:1151
-msgid "Yes"
-msgstr "Ano"
 
 #: modules/critter/voice_phrases.lua:673
 msgid "Yes you are!"

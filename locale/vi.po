@@ -1147,10 +1147,6 @@ msgstr "Menu sách"
 msgid "Book Stack"
 msgstr ""
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr ""
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Thống kê sách"
@@ -1162,10 +1158,6 @@ msgstr ""
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Thống kê sách"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Cài đặt trình duyệt sách"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1705,14 +1697,6 @@ msgstr ""
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Bộ bìa"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Cài đặt bìa"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr ""
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2286,14 +2270,6 @@ msgstr "đã bật"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Bật 'Duyệt theo Tác giả / Bộ sách / Thẻ' trong menu thư viện trước."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Bật duyệt theo Tác giả / Bộ sách / Thẻ"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Cho phép tùy chỉnh ảnh bìa thư viện."
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Bật thanh điều hướng"
@@ -2515,18 +2491,6 @@ msgstr ""
 msgid "Fade Intensity"
 msgstr "Cường độ làm mờ"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr ""
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Làm mờ bìa sách đã đọc xong về phía trắng.\n"
-"50% là mặc định."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr ""
@@ -2602,10 +2566,6 @@ msgstr "Năm mươi"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr ""
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Trình quản lý tệp không khả dụng."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2704,14 +2664,6 @@ msgstr "Thư mục"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr ""
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Bìa thư mục"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Bìa thư mục: Thư mục trống"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3031,10 +2983,6 @@ msgstr "Nhóm"
 #, fuzzy
 msgid "Group Covers"
 msgstr "Bìa sách"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Nhóm theo bộ sách"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3618,10 +3566,6 @@ msgid ""
 "Requires a color screen."
 msgstr ""
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Biểu tượng, phông chữ và giao diện"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr ""
@@ -4017,25 +3961,13 @@ msgstr ""
 msgid "Library"
 msgstr "Thư viện"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr ""
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Nút thư viện"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr ""
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Chế độ xem thư viện"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr ""
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4634,10 +4566,6 @@ msgstr "Chín"
 msgid "Nineteen"
 msgstr "Mười chín"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "Không"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "Không tìm thấy tệp .lua nào trong sui_quotes/"
@@ -4755,10 +4683,6 @@ msgstr "Chưa chọn bộ sưu tập nào"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Chưa chọn bộ sưu tập nào — nhấn giữ để cấu hình"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Không tìm thấy trích dẫn tùy chỉnh. Thêm tệp .lua vào thư mục sui_quotes/ của plugin và chọn trong Cài đặt."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5479,10 +5403,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Đặt tệp .lua vào thư mục sui_quotes/ của plugin"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Đặt thư mục hoặc .zip vào:"
@@ -5494,10 +5414,6 @@ msgstr "Đặt hình ảnh vào:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "Đặt tệp của bạn vào koreader/settings/simpleui/sui_wallpapers hoặc sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Bìa giữ chỗ cho thư mục không có sách"
 
 #: engines/sui_group_cell.lua:228
 #, fuzzy
@@ -6578,10 +6494,6 @@ msgstr "Hiển thị số trang trong thanh tiêu đề"
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr ""
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Hiển thị thông báo \"Đang đóng sách…\" khi đóng sách, ngăn chặn nhấn đúp trong khi làm mới e-ink."
@@ -6967,10 +6879,6 @@ msgstr "Thống kê"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Thông báo đang tải thống kê"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "Thư viện cơ sở dữ liệu thống kê không khả dụng."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7806,10 +7714,6 @@ msgstr "Phông chữ giao diện"
 msgid "Uncategorized"
 msgstr ""
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Đồng nhất hóa bìa (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr ""
@@ -8207,10 +8111,6 @@ msgstr ""
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr ""
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Có"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."
@@ -8711,13 +8611,11 @@ msgstr "⬆ Có cập nhật: %s"
 msgid "  (%d left)"
 msgid_plural "  (%d left)"
 msgstr[0] "  (còn lại %d)"
-msgstr[1] "  (còn lại %d)"
 
 #: modules/module_reading_goals.lua:1212
 msgid "  Set Goal  (%d book in %s)"
 msgid_plural "  Set Goal  (%d books in %s)"
 msgstr[0] "  Đặt mục tiêu  (%d sách trong %s)"
-msgstr[1] "  Đặt mục tiêu  (%d sách trong %s)"
 
 #: modules/reading_stats/width_sheet.lua:100
 msgid "%1 column"
@@ -8728,7 +8626,6 @@ msgstr[0] ""
 msgid "%d book"
 msgid_plural "%d books"
 msgstr[0] "%d sách"
-msgstr[1] "%d sách"
 
 #: modules/critter/phrases.lua:81
 msgid "%d book finished this year"
@@ -8739,7 +8636,6 @@ msgstr[0] ""
 msgid "%d book in %s"
 msgid_plural "%d books in %s"
 msgstr[0] "%d sách trong %s"
-msgstr[1] "%d sách trong %s"
 
 #: screens/sui_stats_windows.lua:1219
 msgid "%d book read"
@@ -8760,7 +8656,6 @@ msgstr[0] ""
 msgid "%d day"
 msgid_plural "%d days"
 msgstr[0] "%d ngày"
-msgstr[1] "%d ngày"
 
 #: modules/critter/reaction_lines.lua:312
 msgid "%d day away. I counted."
@@ -8802,7 +8697,6 @@ msgstr[0] ""
 msgid "%d item"
 msgid_plural "%d items"
 msgstr[0] "%d mục"
-msgstr[1] "%d mục"
 
 #: modules/critter/reaction_lines.lua:131
 msgid "%d minute of reading."
@@ -8858,7 +8752,6 @@ msgstr[0] ""
 msgid "%d week"
 msgid_plural "%d weeks"
 msgstr[0] "%d tuần"
-msgstr[1] "%d tuần"
 
 #: modules/critter/reaction_lines.lua:269
 msgid "%d year of pages and snacks."
@@ -8874,19 +8767,16 @@ msgstr[0] ""
 msgid "%d/%d book"
 msgid_plural "%d/%d books"
 msgstr[0] "%d/%d sách"
-msgstr[1] "%d/%d sách"
 
 #: modules/module_collections.lua:549
 msgid "(%d collection)"
 msgid_plural "(%d collections)"
 msgstr[0] "(%d bộ sưu tập)"
-msgstr[1] "(%d bộ sưu tập)"
 
 #: modules/module_quick_actions.lua:447
 msgid "(%d/%d — %d left)"
 msgid_plural "(%d/%d — %d left)"
 msgstr[0] "(%d/%d — còn lại %d)"
-msgstr[1] "(%d/%d — còn lại %d)"
 
 #: screens/sui_stats_windows.lua:1917
 msgid "Day read"
@@ -8902,7 +8792,6 @@ msgstr[0] ""
 msgid "Group (%d item)"
 msgid_plural "Group (%d items)"
 msgstr[0] "Nhóm (%d mục)"
-msgstr[1] "Nhóm (%d mục)"
 
 #: modules/critter/phrases.lua:217
 msgid "It's been %d day."
@@ -8913,7 +8802,6 @@ msgstr[0] ""
 msgid "Maximum of %d slot reached. Remove one first."
 msgid_plural "Maximum of %d slots reached. Remove one first."
 msgstr[0] "Đã đạt tối đa %d ô. Vui lòng xóa bớt."
-msgstr[1] "Đã đạt tối đa %d ô. Vui lòng xóa bớt."
 
 #: modules/critter/phrases.lua:252
 msgid "Milestone: %d day!"
@@ -8950,16 +8838,12 @@ msgid_plural ""
 msgstr[0] ""
 "Chữ hiển thị trên thanh trên cùng.\n"
 "Tối đa %d ký tự."
-msgstr[1] ""
-"Chữ hiển thị trên thanh trên cùng.\n"
-"Tối đa %d ký tự."
 
 #: modules/module_action_list.lua:301 modules/module_quick_actions.lua:429
 #: screens/sui_menu.lua:1898 screens/sui_menu.lua:2012
 msgid "The maximum of %d action per module has been reached. Remove one first."
 msgid_plural "The maximum of %d actions per module has been reached. Remove one first."
 msgstr[0] "Đã đạt tối đa %d thao tác mỗi mô-đun. Vui lòng xóa bớt."
-msgstr[1] "Đã đạt tối đa %d thao tác mỗi mô-đun. Vui lòng xóa bớt."
 
 #: modules/critter/menu.lua:95
 msgid "The maximum of %d decoration per side has been reached. Remove one first."
@@ -8970,13 +8854,11 @@ msgstr[0] ""
 msgid "The maximum of %d quick action has been reached. Delete one first."
 msgid_plural "The maximum of %d quick actions has been reached. Delete one first."
 msgstr[0] "Đã đạt tối đa %d thao tác nhanh. Vui lòng xóa bớt."
-msgstr[1] "Đã đạt tối đa %d thao tác nhanh. Vui lòng xóa bớt."
 
 #: screens/sui_menu.lua:366
 msgid "The maximum of %d tab has been reached. Remove one first."
 msgid_plural "The maximum of %d tabs has been reached. Remove one first."
 msgstr[0] "Đã đạt tối đa %d tab. Vui lòng xóa bớt."
-msgstr[1] "Đã đạt tối đa %d tab. Vui lòng xóa bớt."
 
 #: modules/reading_stats/module_reading_stats.lua:459
 #: modules/reading_stats/module_reading_stats.lua:486
@@ -8988,4 +8870,3 @@ msgstr[0] ""
 msgid "day streak"
 msgid_plural "days streak"
 msgstr[0] "chuỗi ngày"
-msgstr[1] "chuỗi ngày"

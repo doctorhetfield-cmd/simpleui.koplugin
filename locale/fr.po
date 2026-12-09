@@ -1110,10 +1110,6 @@ msgstr "Menu du livre"
 msgid "Book Stack"
 msgstr "Pile de livres"
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr "Style de pile de livres"
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Statistiques du livre"
@@ -1125,10 +1121,6 @@ msgstr "Le livre est terminé !"
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Statistiques du livre"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Paramètres du navigateur de livres"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1622,14 +1614,6 @@ msgstr "Les livres dont tu as suivi la lecture manuellement sont pris en compte 
 #: features/sui_presets.lua:200 features/sui_presets.lua:218 modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Galerie de couvertures"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Paramètres de la couverture"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr "Ombrage de la couverture"
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879 modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480 modules/module_currently.lua:1264 modules/module_currently.lua:1265
 msgid "Cover Size"
@@ -2167,14 +2151,6 @@ msgstr "Activé"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Active d'abord « Parcourir par Auteur/séries/Étiquettes » dans le menu de la bibliothèque."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Activer Parcourir par Auteur/Séries/ Étiquettes"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Activer les couvertures personnalisées de Bibliothèque"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Activer la Barre de Navigation"
@@ -2395,18 +2371,6 @@ msgstr "Estompage"
 msgid "Fade Intensity"
 msgstr "Intensité de l'estompage"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr "Les couvertures de livres terminées disparaissent dans l'explorateur de fichiers. Les autres listes les affichent comme d'habitude."
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Estompe vers le blanc les couvertures des livres terminés.\n"
-"50% est la valeur par défaut."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr "Estompe progressivement le fond d'écran vers le noir."
@@ -2478,10 +2442,6 @@ msgstr "cinquante"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr "Navigateur de fichiers"
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Gestionnaire de fichiers indisponible."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2578,14 +2538,6 @@ msgstr "Dossier"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr "Nombre de dossiers"
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Couvertures de dossiers"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Couvertures de dossiers : Dossier vide"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -2887,10 +2839,6 @@ msgstr "Groupe"
 #: modules/module_tab_grid.lua:923
 msgid "Group Covers"
 msgstr "Grouper les couvertures"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Grouper les livres par série"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3466,10 +3414,6 @@ msgstr ""
 "Les icônes monochromes ne sont pas concernées et conservent les couleurs de l'interface.\n"
 "Nécessite un écran couleur."
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Icônes, polices et apparence"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr "Si j'ai le temps."
@@ -3838,25 +3782,13 @@ msgstr "Espacement entre les lettres"
 msgid "Library"
 msgstr "Bibliothèque"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr "Badges de bibliothèque"
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Boutons de la bibliothèque"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr "Légendes de la bibliothèque"
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Vue de la bibliothèque"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr "Les légendes de la bibliothèque sont activées. Les noms des dossiers apparaissent dans la bande de légendes située sous chaque couverture, et non plus sur la couverture."
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4448,10 +4380,6 @@ msgstr "neuf"
 msgid "Nineteen"
 msgstr "dix-neuf"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "Non"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "Aucun fichier .lua trouvé dans sui_quotes/"
@@ -4557,10 +4485,6 @@ msgstr "Aucune collection sélectionnée"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Aucune collection sélectionnée — appui long pour configurer"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Aucune citation personnalisée trouvée. Ajoutez un fichier .lua dans le dossier sui_quotes/ du plugin et sélectionnez-le dans les Paramètres."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5236,10 +5160,6 @@ msgstr "Choisis ta prochaine lecture."
 msgid "Pixel"
 msgstr "Pixel"
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Place les fichiers .lua dans le dossier sui_quotes/ du plugin"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Place un dossier ou un .zip dans :"
@@ -5251,10 +5171,6 @@ msgstr "Place des images dans :"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "Place tes fichiers dans koreader/settings/simpleui/sui_wallpapers ou sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Couverture provisoire pour dossiers sans livre"
 
 #: engines/sui_group_cell.lua:228
 msgid "Placement"
@@ -6251,10 +6167,6 @@ msgstr "Afficher le compteur de pages dans la barre de titre"
 msgid "Show Tiny Critter"
 msgstr "Afficher la petite créature"
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr "Afficher les éléments non classés"
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Affiche brièvement l'avis « Fermeture du livre… » lors de la fermeture d'un livre, empêchant les doubles appuis accidentels pendant le rafraîchissement de l'e-ink."
@@ -6628,10 +6540,6 @@ msgstr "Statistiques"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Avis de chargement des statistiques"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "Bibliothèque de base de données de statistiques indisponible."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7429,10 +7337,6 @@ msgstr "Police d'interface"
 msgid "Uncategorized"
 msgstr "Non classé"
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Uniformiser les couvertures (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr "Inconnu"
@@ -7822,10 +7726,6 @@ msgstr "YYYY-MM-DD ou YYYY"
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr "Année :"
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Oui"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."
@@ -8760,10 +8660,6 @@ msgstr "Aucune lecture cette année"
 #: screens/insights/sui_insights_charts.lua:225
 msgid "The statistics could not be read"
 msgstr "Impossible de lire les statistiques"
-
-#: screens/insights/sui_insights_frames.lua:20
-msgid "By hour"
-msgstr "Par heure"
 
 #: features/library/sui_group_actions.lua:140
 msgid "Collection \"%1\" created with %2 book."

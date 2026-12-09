@@ -1149,10 +1149,6 @@ msgstr "Boekmenu"
 msgid "Book Stack"
 msgstr ""
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr ""
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Boekstatistieken"
@@ -1164,10 +1160,6 @@ msgstr ""
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Boekstatistieken"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Instellingen boekverkenner"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1701,14 +1693,6 @@ msgstr ""
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Omslagcarrousel"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Omslaginstellingen"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr "Omslagschaduw"
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2274,14 +2258,6 @@ msgstr "Inschakelen"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Schakel eerst 'Bladeren op auteur / serie / tags' in het bibliotheekmenu in."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Bladeren op auteur / serie / tags inschakelen"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Aangepaste omslagen in bibliotheek inschakelen"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Navigatiebalk inschakelen"
@@ -2502,18 +2478,6 @@ msgstr ""
 msgid "Fade Intensity"
 msgstr "Vervagingssterkte"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr ""
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Vervaagt omslagen van gelezen boeken naar wit.\n"
-"50% is de standaard."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr "Vervaagt de achtergrond naar zwart."
@@ -2586,10 +2550,6 @@ msgstr "Vijftig"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr ""
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Bestandsbeheer niet beschikbaar."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2687,14 +2647,6 @@ msgstr "Map"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr ""
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Mapomslagen"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Mapomslagen: lege map"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3011,10 +2963,6 @@ msgstr "Groep"
 #, fuzzy
 msgid "Group Covers"
 msgstr "Omslagen"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Groeperen op boekenserie"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3599,10 +3547,6 @@ msgstr ""
 "Zwart-witpictogrammen blijven de interfacekleuren volgen.\n"
 "Vereist een kleurenscherm."
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Pictogrammen, lettertypen en weergave"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr ""
@@ -3996,25 +3940,13 @@ msgstr ""
 msgid "Library"
 msgstr "Bibliotheek"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr ""
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Bibliotheekknoppen"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr ""
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Bibliotheekweergave"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr ""
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4611,10 +4543,6 @@ msgstr "Negen"
 msgid "Nineteen"
 msgstr "Negentien"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "Nee"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "Geen .lua-bestanden gevonden in sui_quotes/"
@@ -4731,10 +4659,6 @@ msgstr "Geen collecties geselecteerd"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Geen collecties geselecteerd  —  houd ingedrukt om in te stellen"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Geen aangepaste citaten gevonden. Voeg een .lua-bestand toe aan de map sui_quotes/ van de plugin en selecteer het in Instellingen."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5451,10 +5375,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Zet .lua-bestanden in de map sui_quotes/ van de plugin"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Zet een map of .zip in:"
@@ -5466,10 +5386,6 @@ msgstr "Zet afbeeldingen in:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "Zet je bestanden in koreader/settings/simpleui/sui_wallpapers of sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Vervangend omslag voor mappen zonder boeken"
 
 #: engines/sui_group_cell.lua:228
 #, fuzzy
@@ -6535,10 +6451,6 @@ msgstr "Aantal pagina's tonen in titelbalk"
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr "Items zonder categorie tonen"
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Toon kort de melding \"Boek sluiten…\" bij het sluiten van een boek, om per ongeluk dubbeltikken te voorkomen terwijl het e-ink-scherm ververst."
@@ -6926,10 +6838,6 @@ msgstr "Statistieken"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Melding bij laden statistieken"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "Bibliotheek voor statistiekendatabase niet beschikbaar."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7767,10 +7675,6 @@ msgstr "Interfacelettertype"
 msgid "Uncategorized"
 msgstr "Zonder categorie"
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Omslagen gelijktrekken (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr "Onbekend"
@@ -8166,10 +8070,6 @@ msgstr ""
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr ""
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Ja"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."

@@ -3155,10 +3155,6 @@ msgstr "Gestione file"
 msgid "File Manager"
 msgstr "Gestore file"
 
-#: features/sui_quickactions.lua:855
-msgid "File Manager not available."
-msgstr "Gestore file non disponibile."
-
 #: screens/sui_menu.lua:3137
 msgid "File Properties in List"
 msgstr "Proprietà del file nell'elenco"
@@ -3330,10 +3326,6 @@ msgstr "Cartelle"
 
 #: screens/sui_menu.lua:3040
 msgid "Folders and Files Mixed"
-msgstr "Cartelle e file mescolati"
-
-#: features/library/sui_sort_sheet.lua:412
-msgid "Folders and files mixed"
 msgstr "Cartelle e file mescolati"
 
 #: engines/sui_book_grid.lua:1985
@@ -5795,10 +5787,6 @@ msgstr "nove"
 msgid "Nineteen"
 msgstr "diciannove"
 
-#: screens/sui_stats_windows.lua:1151
-msgid "No"
-msgstr "No"
-
 #: modules/module_quote.lua:1415
 msgid "No .lua files found in sui_quotes/"
 msgstr "Nessun file .lua trovato in sui_quotes/"
@@ -5918,10 +5906,6 @@ msgstr "Nessuna copertina"
 #: features/library/cover_editor/sui_cover_search.lua:313
 msgid "No covers found."
 msgstr "Nessuna copertina trovata."
-
-#: modules/module_quote.lua:949
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Nessuna citazione personalizzata trovata. Aggiungi un file .lua nella cartella sui_quotes/ del plugin e selezionalo in Impostazioni."
 
 #: screens/sui_settings_window.lua:321
 msgid "No custom screens yet."
@@ -6757,10 +6741,6 @@ msgstr "Peccato."
 msgid "Pixel"
 msgstr "Pixel"
 
-#: modules/module_quote.lua:1423
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Metti i file .lua nella cartella sui_quotes/ del plugin"
-
 #: screens/sui_menu.lua:3891
 msgid "Place a folder or .zip in:"
 msgstr "Metti una cartella o un .zip in:"
@@ -7523,10 +7503,6 @@ msgstr "Torna alla schermata iniziale al risveglio"
 
 #: screens/sui_menu.lua:3030
 msgid "Reverse Sorting"
-msgstr "Inverti ordinamento"
-
-#: features/library/sui_sort_sheet.lua:401
-msgid "Reverse sorting"
 msgstr "Inverti ordinamento"
 
 #: engines/sui_book_grid.lua:2108
@@ -8423,11 +8399,6 @@ msgstr "Ordina dalla Z alla A"
 msgid "Sort Z to A (natural)"
 msgstr "Ordina dalla Z alla A (naturale)"
 
-#: features/library/sui_sort_sheet.lua:393
-#: features/library/sui_sort_sheet.lua:495
-msgid "Sort by: %1"
-msgstr "Ordina per: %1"
-
 #: features/library/cover_editor/sui_cover_window.lua:125
 #: modules/module_coverdeck.lua:1564
 #: modules/module_quote.lua:1431
@@ -8507,10 +8478,6 @@ msgstr "Statistiche"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Notifica di caricamento statistiche"
-
-#: screens/sui_stats_windows.lua:61
-msgid "Statistics database library not available."
-msgstr "Libreria del database delle statistiche non disponibile."
 
 #: features/sui_quickactions.lua:982
 msgid "Statistics plugin not available."
@@ -9950,10 +9917,6 @@ msgstr "AAAA-MM-GG o AAAA"
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr "Anno:"
-
-#: screens/sui_stats_windows.lua:1151
-msgid "Yes"
-msgstr "Sì"
 
 #: modules/critter/voice_phrases.lua:673
 msgid "Yes you are!"

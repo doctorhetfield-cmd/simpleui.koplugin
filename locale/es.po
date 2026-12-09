@@ -1144,10 +1144,6 @@ msgstr "Menú del libro"
 msgid "Book Stack"
 msgstr "Pila de libros"
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr "Estilo de pila de libros"
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Estadísticas del libro"
@@ -1159,10 +1155,6 @@ msgstr "¡Libro terminado!"
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Estadísticas del libro"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Ajustes del explorador de libros"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1696,14 +1688,6 @@ msgstr "Cuenta los libros registrados manualmente en el total histórico de libr
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Carrusel de portadas"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Ajustes de portada"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr "Sombra de portada"
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2269,14 +2253,6 @@ msgstr "Activar"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Activa primero 'Explorar por Autor / Serie / Etiquetas' en el menú de biblioteca."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Activar Explorar por Autor / Serie / Etiquetas"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Activar portadas personalizadas de biblioteca"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Activar barra de navegación"
@@ -2497,18 +2473,6 @@ msgstr "Atenuar"
 msgid "Fade Intensity"
 msgstr "Intensidad de atenuación"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr "Atenúa las portadas de libros terminados en el explorador de archivos. Las demás listas las muestran como siempre."
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Atenúa hacia blanco las portadas de libros terminados.\n"
-"50% es el valor por defecto."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr "Atenúa el fondo de pantalla hacia negro."
@@ -2581,10 +2545,6 @@ msgstr "cincuenta"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr "Explorador de archivos"
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Administrador de archivos no disponible."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2682,14 +2642,6 @@ msgstr "Carpeta"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr "Contador de carpeta"
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Portadas de carpeta"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Portadas de carpeta: Carpeta vacía"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3005,10 +2957,6 @@ msgstr "Grupo"
 #: modules/module_tab_grid.lua:923
 msgid "Group Covers"
 msgstr "Portadas de grupo"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Agrupar por serie de libros"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3593,10 +3541,6 @@ msgstr ""
 "Los iconos monocromáticos no se ven afectados y siguen los colores de la interfaz.\n"
 "Requiere una pantalla a color."
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Iconos, tipos de letra y apariencia"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr "Si encuentro tiempo."
@@ -3989,25 +3933,13 @@ msgstr "Espaciado de letras"
 msgid "Library"
 msgstr "Biblioteca"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr "Insignias de biblioteca"
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Botones de biblioteca"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr "Leyendas de biblioteca"
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Vista de biblioteca"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr "Las leyendas de biblioteca están activadas. Los nombres de carpeta se muestran en la franja de leyenda bajo cada portada, no sobre ella."
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4607,10 +4539,6 @@ msgstr "nueve"
 msgid "Nineteen"
 msgstr "diecinueve"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "No"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "No se encontraron archivos .lua en sui_quotes/"
@@ -4726,10 +4654,6 @@ msgstr "Sin colecciones seleccionadas"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Sin colecciones seleccionadas — mantén presionado para configurar"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "No hay citas personalizadas. Agrega un archivo .lua a la carpeta sui_quotes/ del plugin y selecciónalo en Ajustes."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5442,10 +5366,6 @@ msgstr "Elige tu próxima lectura."
 msgid "Pixel"
 msgstr "Píxel"
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Pon archivos .lua en la carpeta sui_quotes/ del plugin"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Pon una carpeta o .zip en:"
@@ -5457,10 +5377,6 @@ msgstr "Coloca imágenes en:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "Coloca tus archivos en koreader/settings/simpleui/sui_wallpapers o sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Portada genérica para carpetas sin libros"
 
 #: engines/sui_group_cell.lua:228
 msgid "Placement"
@@ -6526,10 +6442,6 @@ msgstr "Mostrar número de páginas en barra de título"
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr "Mostrar elementos sin categoría"
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Muestra un breve aviso «Cerrando libro…» al cerrar un libro, evitando toques dobles accidentales mientras la e-ink se actualiza."
@@ -6917,10 +6829,6 @@ msgstr "Estadísticas"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Aviso de carga de estadísticas"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "Biblioteca de base de datos de estadísticas no disponible."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7757,10 +7665,6 @@ msgstr "Fuente de interfaz"
 msgid "Uncategorized"
 msgstr "Sin categoría"
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Uniformizar portadas (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr "Desconocido"
@@ -8154,10 +8058,6 @@ msgstr "AAAA-MM-DD o AAAA"
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr "Año:"
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Sí"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."

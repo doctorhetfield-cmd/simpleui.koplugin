@@ -3314,10 +3314,6 @@ msgstr "Przeglądarka plików"
 msgid "File Manager"
 msgstr "Menedżer plików"
 
-#: features/sui_quickactions.lua:863
-msgid "File Manager not available."
-msgstr "Menedżer plików niedostępny."
-
 #: features/sui_quickactions.lua:2270
 msgid "File Search"
 msgstr "Wyszukiwarka plików"
@@ -3473,10 +3469,6 @@ msgstr "Okładki folderów, tryby przeglądania, grupowanie cykli"
 #: screens/sui_menu.lua:2913
 msgid "Folders"
 msgstr "Foldery"
-
-#: features/library/sui_sort_sheet.lua:412
-msgid "Folders and files mixed"
-msgstr "Foldery i pliki razem"
 
 #: engines/sui_book_grid.lua:1985
 #: modules/module_coverdeck.lua:1684
@@ -6109,10 +6101,6 @@ msgstr "Brak okładki"
 msgid "No covers found."
 msgstr "Nie znaleziono okładek."
 
-#: modules/module_quote.lua:949
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Nie znaleziono własnych cytatów. Dodaj plik .lua do folderu sui_quotes/ wtyczki i wybierz go w Ustawieniach."
-
 #: screens/sui_settings_window.lua:321
 msgid "No custom screens yet."
 msgstr "Brak niestandardowych ekranów."
@@ -6960,10 +6948,6 @@ msgstr "Szkoda."
 msgid "Pixel"
 msgstr "Pikselowy"
 
-#: modules/module_quote.lua:1423
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Umieść pliki .lua w folderze sui_quotes/ wtyczki"
-
 #: screens/sui_menu.lua:3891
 msgid "Place a folder or .zip in:"
 msgstr "Umieść folder lub plik .zip w:"
@@ -7717,10 +7701,6 @@ msgstr "Przywrócić tę kopię zapasową? Istniejące ustawienia w tych kategor
 #: screens/sui_menu.lua:2346
 msgid "Return to Home Screen on Wakeup"
 msgstr "Powrót do ekranu głównego po wybudzeniu"
-
-#: features/library/sui_sort_sheet.lua:401
-msgid "Reverse sorting"
-msgstr "Odwróć sortowanie"
 
 #: engines/sui_book_grid.lua:2108
 #: features/sui_cover_elements.lua:82
@@ -8705,11 +8685,6 @@ msgstr "Sortuj od Z do A"
 msgid "Sort Z to A (natural)"
 msgstr "Sortuj od Z do A (naturalnie)"
 
-#: features/library/sui_sort_sheet.lua:393
-#: features/library/sui_sort_sheet.lua:495
-msgid "Sort by: %1"
-msgstr "Sortuj według: %1"
-
 #: features/library/cover_editor/sui_cover_window.lua:125
 #: modules/module_coverdeck.lua:1564
 #: modules/module_quote.lua:1431
@@ -8797,10 +8772,6 @@ msgstr "Statystyki"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Powiadomienie o wczytywaniu statystyk"
-
-#: screens/sui_stats_windows.lua:61
-msgid "Statistics database library not available."
-msgstr "Biblioteka bazy danych statystyk niedostępna."
 
 #: features/sui_quickactions.lua:995
 msgid "Statistics plugin not available."

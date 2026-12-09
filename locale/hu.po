@@ -1150,10 +1150,6 @@ msgstr "Könyv menü"
 msgid "Book Stack"
 msgstr ""
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr ""
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Könyvstatisztikák"
@@ -1165,10 +1161,6 @@ msgstr ""
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Könyvstatisztikák"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Könyvböngésző beállításai"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1703,14 +1695,6 @@ msgstr ""
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Borítópakli"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Borítóbeállítások"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr ""
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2280,14 +2264,6 @@ msgstr "engedélyezve"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Engedélyezd a „Böngészés szerző / sorozat / címke alapján” opciót a könyvtár menüben előbb."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Böngészés szerző / sorozat / címke alapján"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Egyedi borító képek engedélyezése"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Navigációs sáv engedélyezése"
@@ -2508,18 +2484,6 @@ msgstr ""
 msgid "Fade Intensity"
 msgstr "Elhalványítás erőssége"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr ""
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Befejezett könyvek elhalványításának mértéke.\n"
-"100% az alapértelmezett."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr ""
@@ -2595,10 +2559,6 @@ msgstr "Ötven"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr ""
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Fájlkezelő nem elérhető."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2696,14 +2656,6 @@ msgstr "Mappa"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr ""
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Mappa borító"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Mappa borítók: Üres mappák"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3022,10 +2974,6 @@ msgstr "Csoport"
 #, fuzzy
 msgid "Group Covers"
 msgstr "Borítók"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Csoportosítás könyvsorozat alapján"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3607,10 +3555,6 @@ msgid ""
 "Requires a color screen."
 msgstr ""
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Ikonok, betűstílusok és kinézet"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr ""
@@ -4005,25 +3949,13 @@ msgstr ""
 msgid "Library"
 msgstr "Könyvtár"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr ""
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Könyvtár gombok"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr ""
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Könyvtárnézet"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr ""
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4621,10 +4553,6 @@ msgstr "Kilenc"
 msgid "Nineteen"
 msgstr "Tizenkilenc"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "Nem"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "Nem található .lua fájl a sui_quotes/ mappában"
@@ -4741,10 +4669,6 @@ msgstr "Nincs gyűjtemény kiválasztva"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Nincs gyűjtemény kiválasztva  —  hosszan érintéssel beállítható"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Nem található egyéni idézet. Adj hozzá egy .lua fájlt a bővítmény sui_quotes/ mappájához, majd válaszd ki a Beállításokban."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5465,10 +5389,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Helyezz .lua fájlokat a bővítmény sui_quotes/ mappájába"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Helyezz mappát vagy .zip-et ide:"
@@ -5480,10 +5400,6 @@ msgstr "Képek helye:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "A fájlok helye koreader/settings/simpleui/sui_wallpapers vagy sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Helyettesítő borító könyv nélküli mappákhoz"
 
 #: engines/sui_group_cell.lua:228
 #, fuzzy
@@ -6554,10 +6470,6 @@ msgstr "Oldalszám megjelenítése a címsorban"
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr ""
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Rövid „Könyv bezárása…” értesítés megjelenítése könyv bezárásakor, az e-ink frissülése közben történő véletlen dupla érintések megelőzésére."
@@ -6946,10 +6858,6 @@ msgstr "Statisztikák"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Statisztikabetöltési értesítő"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "A statisztikai adatbáziskönyvtár nem érhető el."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7785,10 +7693,6 @@ msgstr "Felület betűtípus"
 msgid "Uncategorized"
 msgstr ""
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Egységes borítóméret (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr ""
@@ -8185,10 +8089,6 @@ msgstr ""
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr ""
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Igen"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."

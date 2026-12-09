@@ -11,7 +11,8 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"(n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 #: modules/module_reading_goals.lua:1225
 msgid "  Set Goal  (%d hr/month)"
@@ -1151,10 +1152,6 @@ msgstr "Knygos meniu"
 msgid "Book Stack"
 msgstr ""
 
-#: screens/sui_menu.lua:2992
-msgid "Book Stack Style"
-msgstr ""
-
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
 msgstr "Knygos statistika"
@@ -1166,10 +1163,6 @@ msgstr ""
 #: main.lua:481
 msgid "Book statistics"
 msgstr "Knygos statistika"
-
-#: screens/sui_settings_window.lua:175
-msgid "Book-browser settings"
-msgstr "Knygų naršyklės nustatymai"
 
 #: features/sui_quickactions.lua:500
 msgid "Bookmark browser"
@@ -1709,14 +1702,6 @@ msgstr ""
 #: modules/module_coverdeck.lua:840
 msgid "Cover Deck"
 msgstr "Viršelių denis"
-
-#: screens/sui_menu.lua:3108
-msgid "Cover Settings"
-msgstr "Viršelių nustatymai"
-
-#: screens/sui_menu.lua:2888
-msgid "Cover Shadow"
-msgstr ""
 
 #: engines/sui_book_grid.lua:1877 engines/sui_book_grid.lua:1879
 #: modules/module_coverdeck.lua:1479 modules/module_coverdeck.lua:1480
@@ -2290,14 +2275,6 @@ msgstr "įjungta"
 msgid "Enable 'Browse by Author / Series / Tags' in the library menu first."
 msgstr "Pirmiausia įjunkite „Naršyti pagal autorių / seriją / žymas“ bibliotekos meniu."
 
-#: screens/sui_menu.lua:3046
-msgid "Enable Browse by Author / Series / Tags"
-msgstr "Įjungti naršymą pagal autorių / seriją / žymas"
-
-#: screens/sui_menu.lua:3030
-msgid "Enable Library Custom Covers"
-msgstr "Įjungti pasirinktinius bibliotekos viršelius"
-
 #: screens/sui_menu.lua:1079
 msgid "Enable Navigation Bar"
 msgstr "Įjungti naršymo juostą"
@@ -2519,18 +2496,6 @@ msgstr ""
 msgid "Fade Intensity"
 msgstr "Blukinimo intensyvumas"
 
-#: features/library/sui_finished_books.lua:63
-msgid "Fades finished book covers in the file browser. Other lists show them as usual."
-msgstr ""
-
-#: screens/sui_menu.lua:2778
-msgid ""
-"Fades finished book covers towards white.\n"
-"50% is the default."
-msgstr ""
-"Baigtų knygų viršeliai blunka baltos spalvos link.\n"
-"50% yra numatytoji reikšmė."
-
 #: screens/sui_menu.lua:2267
 msgid "Fades the wallpaper towards black."
 msgstr ""
@@ -2606,10 +2571,6 @@ msgstr "Penkiasdešimt"
 #: screens/sui_quicksettings_bar.lua:1703
 msgid "File Browser"
 msgstr ""
-
-#: features/sui_quickactions.lua:839
-msgid "File Manager not available."
-msgstr "Failų tvarkytuvė nepasiekiama."
 
 #: features/sui_quickactions.lua:2202
 msgid "File Search"
@@ -2708,14 +2669,6 @@ msgstr "Aplankas"
 #: features/sui_cover_elements.lua:89
 msgid "Folder Count"
 msgstr ""
-
-#: features/sui_style.lua:1278
-msgid "Folder Covers"
-msgstr "Aplankų viršeliai"
-
-#: features/sui_style.lua:239
-msgid "Folder Covers: Empty Folder"
-msgstr "Aplankų viršeliai: Tuščias aplankas"
 
 #: features/sui_cover_elements.lua:121
 msgid "Folder Name"
@@ -3035,10 +2988,6 @@ msgstr "Grupė"
 #, fuzzy
 msgid "Group Covers"
 msgstr "Viršeliai"
-
-#: screens/sui_menu.lua:2826
-msgid "Group by Book Series"
-msgstr "Grupuoti pagal knygų serijas"
 
 #: features/sui_quickactions.lua:2601
 msgid "Group of Quick Actions"
@@ -3622,10 +3571,6 @@ msgid ""
 "Requires a color screen."
 msgstr ""
 
-#: screens/sui_settings_window.lua:183
-msgid "Icons, fonts and appearance"
-msgstr "Piktogramos, šriftai ir išvaizda"
-
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
 msgstr ""
@@ -4021,25 +3966,13 @@ msgstr ""
 msgid "Library"
 msgstr "Biblioteka"
 
-#: screens/sui_menu.lua:3013
-msgid "Library Badges"
-msgstr ""
-
 #: screens/sui_menu.lua:1776 screens/sui_menu.lua:1779
 msgid "Library Buttons"
 msgstr "Bibliotekos mygtukai"
 
-#: screens/sui_menu.lua:2844
-msgid "Library Captions"
-msgstr ""
-
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Bibliotekos vaizdas"
-
-#: screens/sui_menu.lua:2967
-msgid "Library captions are enabled. Folder names are shown in the caption strip under each cover instead of on the cover."
-msgstr ""
 
 #: screens/sui_menu.lua:2840
 msgid ""
@@ -4638,10 +4571,6 @@ msgstr "Devyni"
 msgid "Nineteen"
 msgstr "Devyniolika"
 
-#: screens/sui_stats_windows.lua:1161
-msgid "No"
-msgstr "Ne"
-
 #: modules/module_quote.lua:1400
 msgid "No .lua files found in sui_quotes/"
 msgstr "Nerasta .lua failų aplanke sui_quotes/"
@@ -4759,10 +4688,6 @@ msgstr "Kolekcijos nepasirinktos"
 #: modules/module_collections.lua:523
 msgid "No collections selected  —  long press to configure"
 msgstr "Kolekcijos nepasirinktos  — ilgai paspauskite, kad sukonfigūruotumėte"
-
-#: modules/module_quote.lua:948
-msgid "No custom quotes found. Add a .lua file to the plugin's sui_quotes/ folder and select it in Settings."
-msgstr "Pasirinktinių citatų nerasta. Pridėkite .lua failą į įskiepio sui_quotes/ aplanką ir pasirinkite jį Nustatymuose."
 
 #: screens/sui_settings_window.lua:324
 msgid "No custom screens yet."
@@ -5483,10 +5408,6 @@ msgstr ""
 msgid "Pixel"
 msgstr ""
 
-#: modules/module_quote.lua:1408
-msgid "Place .lua files in the plugin's sui_quotes/ folder"
-msgstr "Įdėkite .lua failus į įskiepio sui_quotes/ aplanką"
-
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
 msgstr "Įdėkite aplanką arba .zip į:"
@@ -5498,10 +5419,6 @@ msgstr "Įdėkite paveikslėlius į:"
 #: screens/sui_onboarding.lua:334
 msgid "Place your files in koreader/settings/simpleui/sui_wallpapers or sui_icons."
 msgstr "Įdėkite savo failus į koreader/settings/simpleui/sui_wallpapers arba sui_icons."
-
-#: screens/sui_menu.lua:3128
-msgid "Placeholder Cover for Bookless Folders"
-msgstr "Vietos užpildymo viršelis aplankams be knygų"
 
 #: engines/sui_group_cell.lua:228
 #, fuzzy
@@ -6582,10 +6499,6 @@ msgstr "Rodyti puslapių skaičių antraštės juostoje"
 msgid "Show Tiny Critter"
 msgstr ""
 
-#: screens/sui_menu.lua:3082
-msgid "Show Uncategorized Items"
-msgstr ""
-
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
 msgstr "Rodyti trumpą „Uždaroma knyga…“ pranešimą uždarant knygą, kad išvengtumėte atsitiktinių dvigubų paspaudimų e-rašalo atnaujinimo metu."
@@ -6971,10 +6884,6 @@ msgstr "Statistika"
 #: features/sui_stats_menu.lua:91
 msgid "Statistics Loading Notice"
 msgstr "Statistikos įkėlimo pranešimas"
-
-#: screens/sui_stats_windows.lua:60
-msgid "Statistics database library not available."
-msgstr "Statistikos duomenų bazės biblioteka nepasiekiama."
 
 #: features/sui_quickactions.lua:966
 msgid "Statistics plugin not available."
@@ -7810,10 +7719,6 @@ msgstr "Sąsajos šriftas"
 msgid "Uncategorized"
 msgstr ""
 
-#: screens/sui_menu.lua:3113
-msgid "Uniformize Covers (2:3)"
-msgstr "Suvienodinti viršelius (2:3)"
-
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
 msgstr ""
@@ -8211,10 +8116,6 @@ msgstr ""
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr ""
-
-#: screens/sui_stats_windows.lua:1161
-msgid "Yes"
-msgstr "Taip"
 
 #: modules/critter/dialog.lua:582
 msgid "Yes! Lamp on. Pages ready."
@@ -8730,6 +8631,7 @@ msgid "%1 column"
 msgid_plural "%1 columns"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/module_reading_goals.lua:731 screens/sui_stats_windows.lua:769
 msgid "%d book"
@@ -8743,6 +8645,7 @@ msgid "%d book finished this year"
 msgid_plural "%d books finished this year"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/module_reading_goals.lua:1161
 msgid "%d book in %s"
@@ -8756,18 +8659,21 @@ msgid "%d book read"
 msgid_plural "%d books read"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/dialog.lua:505
 msgid "%d book this year. How's the goal looking?"
 msgid_plural "%d books this year. How's the goal looking?"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/phrases.lua:174
 msgid "%d book to go for your goal."
 msgid_plural "%d books to go for your goal."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: infra/sui_book_stats.lua:190 screens/sui_stats_windows.lua:1734
 msgid "%d day"
@@ -8781,42 +8687,49 @@ msgid "%d day away. I counted."
 msgid_plural "%d days away. I counted."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/phrases.lua:147
 msgid "%d day of reading in a row."
 msgid_plural "%d days of reading in a row."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: screens/insights/sui_insights_charts.lua:141
 msgid "%d day read"
 msgid_plural "%d days read"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/phrases.lua:77
 msgid "%d day strong!"
 msgid_plural "%d days strong!"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/reaction_lines.lua:353
 msgid "%d day! I thought you'd moved."
 msgid_plural "%d days! I thought you'd moved."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/reaction_lines.lua:332
 msgid "%d day! Where were you?"
 msgid_plural "%d days! Where were you?"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/phrases.lua:247
 msgid "%d day, your longest streak yet."
 msgid_plural "%d days, your longest streak yet."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: features/sui_quickactions.lua:1566 features/sui_quickactions.lua:2879
 #: features/sui_quickactions.lua:2900
@@ -8831,60 +8744,70 @@ msgid "%d minute of reading."
 msgid_plural "%d minutes of reading."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/phrases.lua:230
 msgid "%d minute read today!"
 msgid_plural "%d minutes read today!"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/reaction_lines.lua:156
 msgid "%d minute without surfacing."
 msgid_plural "%d minutes without surfacing."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/reaction_lines.lua:152
 msgid "%d minute! Did you eat?"
 msgid_plural "%d minutes! Did you eat?"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/reaction_lines.lua:111
 msgid "%d minute. A sneaky one."
 msgid_plural "%d minutes. A sneaky one."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/phrases.lua:189
 msgid "%d of %d book."
 msgid_plural "%d of %d books."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/challenge.lua:206
 msgid "%d of %d minute so far."
 msgid_plural "%d of %d minutes so far."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/challenge.lua:209
 msgid "%d of %d page so far."
 msgid_plural "%d of %d pages so far."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/dialog.lua:542
 msgid "%d page today. Where did it take you?"
 msgid_plural "%d pages today. Where did they take you?"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/phrases.lua:238
 msgid "%d page turned today!"
 msgid_plural "%d pages turned today!"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: screens/sui_stats_windows.lua:1737
 msgid "%d week"
@@ -8898,12 +8821,14 @@ msgid "%d year of pages and snacks."
 msgid_plural "%d years of pages and snacks."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/reaction_lines.lua:265
 msgid "%d year together!"
 msgid_plural "%d years together!"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/module_reading_goals.lua:729
 msgid "%d/%d book"
@@ -8931,12 +8856,14 @@ msgid "Day read"
 msgid_plural "Days read"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: screens/sui_stats_windows.lua:2437
 msgid "Freeze available"
 msgid_plural "Freezes available"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: features/sui_quickactions.lua:2402
 msgid "Group (%d item)"
@@ -8950,6 +8877,7 @@ msgid "It's been %d day."
 msgid_plural "It's been %d days."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: screens/sui_quicksettings_bar.lua:1533
 msgid "Maximum of %d slot reached. Remove one first."
@@ -8963,30 +8891,35 @@ msgid "Milestone: %d day!"
 msgid_plural "Milestone: %d days!"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/dialog.lua:423
 msgid "Our streak is at %d day. No pressure."
 msgid_plural "Our streak is at %d days. No pressure."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: screens/sui_stats_windows.lua:1930
 msgid "Page read"
 msgid_plural "Pages read"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/challenge.lua:194
 msgid "Read %d minute today?"
 msgid_plural "Read %d minutes today?"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/critter/challenge.lua:196
 msgid "Read %d page today?"
 msgid_plural "Read %d pages today?"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: screens/sui_menu.lua:37
 msgid ""
@@ -9018,6 +8951,7 @@ msgid "The maximum of %d decoration per side has been reached. Remove one first.
 msgid_plural "The maximum of %d decorations per side has been reached. Remove one first."
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: features/sui_quickactions.lua:1636 features/sui_quickactions.lua:2844
 msgid "The maximum of %d quick action has been reached. Delete one first."
@@ -9039,6 +8973,7 @@ msgid "day"
 msgid_plural "days"
 msgstr[0] ""
 msgstr[1] ""
+msgstr[2] ""
 
 #: modules/reading_stats/module_reading_stats.lua:457
 msgid "day streak"
