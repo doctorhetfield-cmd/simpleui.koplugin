@@ -18,6 +18,7 @@ local _ = require("infra/sui_i18n").translate
 local Text = require("infra/sui_text")
 local util = require("util")
 local T = require("ffi/util").template
+local Device = require("device")
 
 local M = {}
 
@@ -167,7 +168,7 @@ function M.nextCustomQAId()          return _QA_lazy().nextCustomQAId()         
 -- 3. Topbar & Tab Configurations
 -- ===========================================================================
 
-M.TOPBAR_ITEMS = { "clock", "wifi", "bluetooth", "brightness", "battery", "disk", "ram", "custom_text" }
+M.TOPBAR_ITEMS = { "clock", "wifi", "bluetooth", "brightness", "warmth", "battery", "disk", "ram", "custom_text" }
 
 -- TOPBAR_ITEMS filtered to what this device can actually display.
 function M.getAvailableTopbarItems()
@@ -185,6 +186,10 @@ function M.getAvailableTopbarItems()
             else
                 list[#list + 1] = k
             end
+        elseif k == "warmth" then
+            if Device:hasNaturalLight() then
+                list[#list + 1] = k
+            end
         else
             list[#list + 1] = k
         end
@@ -200,6 +205,7 @@ function M.TOPBAR_ITEM_LABEL(k)
             wifi        = _("WiFi"),
             bluetooth   = _("Bluetooth"),
             brightness  = _("Brightness"),
+            warmth      = _("Warmth"),
             battery     = _("Battery"),
             disk        = _("Disk Usage"),
             ram         = _("RAM Usage"),

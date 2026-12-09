@@ -1909,6 +1909,7 @@ M.ICON = {
     bluetooth     = "\u{E7AE}",  -- bluetooth rune
     bluetooth_off = "\u{E7B1}",  -- crossed bluetooth rune
     brightness    = "\u{ECA7}",  -- sun
+    warmth        = "\u{E20A}",  -- thermometer
     disk          = "\u{E9C9}",  -- hard disk
     ram           = "\u{EA5A}",  -- memory chip
 }
