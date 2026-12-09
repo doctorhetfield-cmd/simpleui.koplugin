@@ -603,7 +603,7 @@ SimpleUIPlugin._buildMenus = function(self)
                 checked_func = function()
                     return SUISettings:isTrue("simpleui_bar_pagination_show_subtitle")
                 end,
-                help_text    = _("Shows \"Page X of Y\" in the title bar subtitle when browsing the library, history or collections.\nNavpager enables this automatically.\nNot available when Navpager is active."),
+                help_text    = _("Shows \"Page X of Y\" in the title bar subtitle when browsing the library, history or collections.\nAlways active when Navpager is selected."),
                 callback     = function()
                     local on = SUISettings:isTrue("simpleui_bar_pagination_show_subtitle")
                     SUISettings:saveSetting("simpleui_bar_pagination_show_subtitle", not on)
