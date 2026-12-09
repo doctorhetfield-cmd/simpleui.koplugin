@@ -12,6 +12,35 @@ local Dispatcher      = require("dispatcher")
 local I18n = require("infra/sui_i18n")
 local _    = I18n.translate
 
+-- Minimum KOReader release, as normalized by Version:getNormalizedVersion.
+local MIN_KOREADER_VERSION = 202603000000
+
+-- On an older KOReader the plugin loads as an inert stub that only says so:
+-- the rest of the plugin depends on APIs those releases lack. An unknown
+-- version (no git-rev) loads normally.
+do
+    local ok_v, Version = pcall(require, "version")
+    local current = ok_v and Version:getNormalizedCurrentVersion()
+    if current and current > 0 and current < MIN_KOREADER_VERSION then
+        logger.warn("simpleui: KOReader", Version:getCurrentRevision(),
+            "is older than the minimum supported release; plugin disabled")
+        local notified = false
+        local Stub = WidgetContainer:new{ name = "simpleui" }
+        -- Native widget: the plugin's own UI needs the missing APIs.
+        function Stub:init()
+            if notified then return end
+            notified = true
+            UIManager:nextTick(function()
+                local InfoMessage = require("ui/widget/infomessage")
+                UIManager:show(InfoMessage:new{
+                    text = _("Simple UI requires KOReader 2026.03 or newer. Please update KOReader to use it."),
+                })
+            end)
+        end
+        return Stub
+    end
+end
+
 local Config       = require("infra/sui_config")
 local UI           = require("infra/sui_core")
 local Bottombar    = require("screens/sui_bottombar")

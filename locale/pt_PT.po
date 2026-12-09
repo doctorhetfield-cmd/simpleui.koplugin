@@ -8251,6 +8251,10 @@ msgstr ""
 msgid "Simple UI is up to date (%s)."
 msgstr "O Simple UI está atualizado (%s)."
 
+#: main.lua:36
+msgid "Simple UI requires KOReader 2026.03 or newer. Please update KOReader to use it."
+msgstr "O Simple UI requer o KOReader 2026.03 ou mais recente. Atualize o KOReader para o usar."
+
 #: main.lua:203
 msgid ""
 "Simple UI was updated (%s → %s).\n"

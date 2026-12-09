@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: simpleui\n"
-"POT-Creation-Date: 2026-12-09 23:19+0000\n"
+"POT-Creation-Date: 2026-12-09 23:25+0000\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1430,7 +1430,7 @@ msgstr ""
 msgid "Book stack"
 msgstr ""
 
-#: main.lua:419
+#: main.lua:448
 msgid "Book statistics"
 msgstr ""
 
@@ -1947,7 +1947,7 @@ msgstr ""
 msgid "Closing Book Notice"
 msgstr ""
 
-#: main.lua:1080
+#: main.lua:1109
 msgid "Closing book…"
 msgstr ""
 
@@ -5497,7 +5497,7 @@ msgstr ""
 msgid "More"
 msgstr ""
 
-#: main.lua:367
+#: main.lua:396
 msgid "More by %s (%d)"
 msgstr ""
 
@@ -8279,7 +8279,7 @@ msgid "Simple"
 msgstr ""
 
 #: _meta.lua:4
-#: main.lua:1514
+#: main.lua:1543
 #: screens/sui_menu.lua:4499
 msgid "Simple UI"
 msgstr ""
@@ -8304,7 +8304,11 @@ msgstr ""
 msgid "Simple UI is up to date (%s)."
 msgstr ""
 
-#: main.lua:171
+#: main.lua:36
+msgid "Simple UI requires KOReader 2026.03 or newer. Please update KOReader to use it."
+msgstr ""
+
+#: main.lua:200
 msgid "Simple UI was updated (%s → %s).\n\nA restart is recommended to apply all changes cleanly."
 msgstr ""
 
@@ -8312,27 +8316,27 @@ msgstr ""
 msgid "Simple UI will be %s after restart.\n\nRestart now?"
 msgstr ""
 
-#: main.lua:212
+#: main.lua:241
 msgid "Simple UI: Go to Homescreen"
 msgstr ""
 
-#: main.lua:218
+#: main.lua:247
 msgid "Simple UI: Go to Library"
 msgstr ""
 
-#: main.lua:242
+#: main.lua:271
 msgid "Simple UI: Navigation Bar"
 msgstr ""
 
-#: main.lua:236
+#: main.lua:265
 msgid "Simple UI: Recent"
 msgstr ""
 
-#: main.lua:230
+#: main.lua:259
 msgid "Simple UI: Settings"
 msgstr ""
 
-#: main.lua:224
+#: main.lua:253
 msgid "Simple UI: Toggle Homescreen / Library"
 msgstr ""
 
@@ -9116,7 +9120,7 @@ msgstr ""
 msgid "The hero returns after a long quest!"
 msgstr ""
 
-#: main.lua:586
+#: main.lua:615
 #: screens/sui_bottombar.lua:1556
 msgid "The navigation bar is already available on this screen."
 msgstr ""
