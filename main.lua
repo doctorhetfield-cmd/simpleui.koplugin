@@ -918,6 +918,8 @@ end
 
 -- Refreshes the bars and screens after wakeup, once nothing covers them.
 function SimpleUIPlugin:_resumeScreens(reader_active)
+    -- Actions may have changed state while asleep (Wi-Fi, servers).
+    Bottombar.refreshActionStates(self)
     if SUISettings:nilOrTrue("simpleui_topbar_enabled") then
         -- Small delay to let the wakeup transition finish before refreshing
         -- the topbar. Avoids a race with ScreenWidget:onResume() and

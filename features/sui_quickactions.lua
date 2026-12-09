@@ -1812,6 +1812,58 @@ end
 
 local _dyn_entry = { icon = "", label = "", dim = false }
 
+-- Module `key` of the live FileManager or ReaderUI, or nil.
+local function _uiModule(key)
+    local FM  = package.loaded["apps/filemanager/filemanager"]
+    local RUI = package.loaded["apps/reader/readerui"]
+    local fm, reader = FM and FM.instance, RUI and RUI.instance
+    return (fm and fm[key]) or (reader and reader[key])
+end
+
+-- On/off state of System Actions whose state can be read: their custom QAs
+-- are dimmed while off. `recheck` lists the seconds after running the action
+-- at which the state is read again (omitted when the action's own events
+-- already refresh the icons).
+local _DISPATCHER_STATE = {
+    toggle_wifi = { is_active = Wifi.isOn },
+    toggle_ssh_server = {
+        is_active = function()
+            local server = _uiModule("SSH")
+            if server and server.isRunning then return server:isRunning() end
+        end,
+        recheck = { 0.5, 2 },
+    },
+}
+
+local function _dispatcherState(cfg)
+    local name = cfg.dispatcher_action
+    return name and _DISPATCHER_STATE[name]
+end
+
+local function _readState(state)
+    local ok, on = pcall(state.is_active)
+    if ok then return on end
+end
+
+-- Reads the state again after each delay and rebuilds the bars and the live
+-- screens once it differs from what the icons show.
+local function _recheckState(state, shown)
+    for _i, delay in ipairs(state.recheck) do
+        UIManager:scheduleIn(delay, function()
+            local on = _readState(state)
+            if on == shown then return end
+            shown = on
+            local plugin = UI.getLivePlugin()
+            if not plugin or plugin._simpleui_suspended then return end
+            plugin:_rebuildAllNavbars()
+            local ScreenEngine = package.loaded["engines/sui_screen_engine"]
+            if ScreenEngine then
+                pcall(ScreenEngine.refreshAllLiveImmediate, false)
+            end
+        end)
+    end
+end
+
 function QA.getEntry(id)
     -- Custom QA
     if id and id:match("^custom_qa_%d+$") then
@@ -1856,9 +1908,11 @@ function QA.getEntry(id)
             icon = default_icon
         end
 
+        local state = _dispatcherState(cfg)
         return {
             icon  = icon,
             label = cfg.label or id,
+            dim   = state and _readState(state) == false or nil,
         }
     end
 
@@ -2957,10 +3011,14 @@ function QA.executeCustomQA(action_id, fm, show_unavailable_fn)
             local name = (cfg.label and cfg.label ~= "") and cfg.label or cfg.dispatcher_action
             _unavail(string.format(_("Action not available: %s"), name))
         elseif ok_disp and Dispatcher then
+            local state = _dispatcherState(cfg)
+            local before = state and state.recheck and _readState(state)
             local ok, err = pcall(function()
                 Dispatcher:execute({ [cfg.dispatcher_action] = true })
             end)
-            if not ok then
+            if ok and state and state.recheck then
+                _recheckState(state, before)
+            elseif not ok then
                 logger.warn("simpleui: dispatcher_action failed:", cfg.dispatcher_action, tostring(err))
                 _unavail(string.format(_("System action error: %s"), tostring(err)))
             end

@@ -627,9 +627,17 @@ local function _buildFullWidthBar(hg_args, is_navpager, surface)
     return _applyNavbarFill(wrapper, surface)
 end
 
+-- State signature (label, icon, on/off) of the actions of `cells`.
+local function _cellsSignature(cells)
+    local ids = {}
+    for i, cell in ipairs(cells) do ids[i] = cell.id end
+    return _QA().stateSignature(ids)
+end
+
 -- Appends the cells of `tab_config` to `hg_args`. Cell i takes width slot
 -- `first_slot + i - 1`; a gap in the config leaves an empty slot. Returns the
--- cell records that setActiveTab uses to update the bar in place.
+-- cell records that setActiveTab uses to update the bar in place, with the
+-- state signature of their actions.
 local function _appendTabCells(hg_args, tab_config, count, active_action_id, widths, first_slot, mode)
     local cells = {}
     for pos = 1, count do
@@ -642,7 +650,8 @@ local function _appendTabCells(hg_args, tab_config, count, active_action_id, wid
             hg_args[#hg_args + 1] = HorizontalSpan():new{ width = width }
         end
     end
-    return { cells = cells, active = active_action_id, mode = mode, gen = _layout_gen }
+    return { cells = cells, active = active_action_id, mode = mode, gen = _layout_gen,
+             sig = _cellsSignature(cells) }
 end
 
 -- Assembles the final bar container for the current layout and surface.
@@ -736,6 +745,15 @@ function M.buildBarWidgetWithKeyFocus(active_action_id, tab_config, kbfocus_idx,
     return _buildBarContainer(hg_args, false)
 end
 
+-- Draws the keyboard focus ring on tab `idx` of the bar on `widget`, or
+-- removes it when `idx` is nil. Rebuilds of that bar keep the ring until it
+-- is removed.
+function M.setKeyFocus(widget, idx, active_action_id, tabs)
+    widget._navbar_kb_idx = idx
+    M.replaceBar(widget, M.buildBarWidgetWithKeyFocus(active_action_id, tabs, idx), tabs)
+    UIManager:setDirty(widget, "ui")
+end
+
 local function _showNavbarSettingsWindow(plugin)
     local SUIWindow = require("engines/sui_window")
 
@@ -796,7 +814,8 @@ end
 -- cell that loses it and the cell that gains it. Cells keep their size, so
 -- the row layout stays valid.
 -- Returns `applied` (false when the bar was built for another configuration
--- and must be rebuilt whole) and `changed` (whether the indicator moved).
+-- or the state of its actions changed, and must be rebuilt whole) and
+-- `changed` (whether the indicator moved).
 local function _swapActiveCells(bar, action_id, tabs)
     local state = bar._tab_state
     if not (state and state.gen == _layout_gen and state.mode == Config.getNavbarMode()
@@ -809,6 +828,7 @@ local function _swapActiveCells(bar, action_id, tabs)
         if cell.id == state.active then prev_cell = cell end
         if cell.id == action_id    then next_cell = cell end
     end
+    if state.sig ~= _cellsSignature(state.cells) then return false end
     if state.active == action_id then return true, false end
 
     local row = bar._tab_row
@@ -843,7 +863,7 @@ function M.setActiveTab(widget, action_id, tabs)
             return changed
         end
     end
-    M.replaceBar(widget, M.buildBarWidget(action_id, tabs), tabs)
+    M.replaceBar(widget, M.buildBarWidgetWithKeyFocus(action_id, tabs, widget._navbar_kb_idx), tabs)
     return true
 end
 
@@ -1252,7 +1272,7 @@ function M.rebuildAllNavbars(plugin)
     local function rebuildWidget(w)
         if not w or not w._navbar_container or seen[w] then return end
         seen[w] = true
-        M.replaceBar(w, M.buildBarWidget(plugin.active_action, tabs, num_tabs, mode), tabs)
+        M.replaceBar(w, M.buildBarWidgetWithKeyFocus(plugin.active_action, tabs, w._navbar_kb_idx, num_tabs, mode), tabs)
         if new_topbar then
             UI.replaceTopbar(w, new_topbar)
         end
@@ -1268,6 +1288,25 @@ function M.rebuildAllNavbars(plugin)
     for _i, entry in ipairs(stack) do
         local ok, err = pcall(rebuildWidget, entry.widget)
         if not ok then logger.warn("simpleui: rebuildWidget failed:", tostring(err)) end
+    end
+end
+
+-- Rebuilds the bars whose actions changed state (on/off, icon, label) since
+-- they were built, e.g. a server switched outside the plugin; the active tab
+-- stays. Bars whose actions did not change are left as they are.
+function M.refreshActionStates(plugin)
+    if plugin and plugin._simpleui_suspended then return end
+    local seen = {}
+    local function sync(w)
+        if not w or seen[w] or not w._navbar_container then return end
+        seen[w] = true
+        local state = w._navbar_bar and w._navbar_bar._tab_state
+        if state then M.showActiveTab(w, state.active, w._navbar_tabs) end
+    end
+    if plugin then sync(plugin.ui) end
+    for _i, entry in ipairs(require("infra/sui_core").getWindowStack()) do
+        local ok, err = pcall(sync, entry.widget)
+        if not ok then logger.warn("simpleui: refreshActionStates failed:", tostring(err)) end
     end
 end
 
