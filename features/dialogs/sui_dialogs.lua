@@ -112,6 +112,7 @@
 --                                   submit, or { title, text, ok_text } to ask
 --                                   first on a page of the sheet: OK submits,
 --                                   Cancel returns to the inputs
+--       actions, action_rows        as in form, below the input
 --
 --   Dialogs.form(opts) -> SUIWindow
 --     Several lines of text, one above the other. `title`, `description`,
@@ -120,6 +121,10 @@
 --       actions           table     rows listed below the fields: { text,
 --                                   sui_icon, toggle, callback }; they leave the
 --                                   sheet open. `toggle` draws a check box
+--       action_rows       table     buttons below `actions`, by row:
+--                                   { { item, item }, { item } }, items as in
+--                                   `actions`; a row of several is a grid of
+--                                   equal columns. They leave the sheet open
 --       validate          function  called with the array of trimmed texts;
 --                                   returns as in prompt
 --       on_submit         function  called with the array of trimmed texts
@@ -363,6 +368,7 @@ local function showInputs(opts, fields, validate, finish)
         end
         built[#built + 1] = { type = "note", text = message }
         if opts.actions then built[#built + 1] = ActionSheet.list(opts.actions) end
+        if opts.action_rows then built[#built + 1] = { type = "rows", rows = opts.action_rows } end
         return built
     end
 

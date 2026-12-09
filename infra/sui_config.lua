@@ -3307,6 +3307,7 @@ function M.applyFirstRunDefaults()
     -- Titlebar: search visible, browse visible left of menu
     def("simpleui_tb_item_fm_search", true)
     def("simpleui_tb_item_fm_browse", true)
+    def("simpleui_tb_search_action",  "file")
     if SUISettings:get("simpleui_tb_fm_cfg") == nil then
         SUISettings:set("simpleui_tb_fm_cfg", {
             side        = { fm_menu = "right", fm_back = "left", fm_search = "left", fm_browse = "right" },

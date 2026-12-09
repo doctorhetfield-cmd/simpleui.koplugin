@@ -38,6 +38,10 @@ msgstr "Navegação"
 msgid "Browsing, covers and folders"
 msgstr "Navegação, capas e pastas"
 
+#: features/library/sui_search_action.lua:49
+msgid "Calibre metadata search"
+msgstr "Buscar nos metadados do Calibre"
+
 msgid "Captions"
 msgstr "Legendas"
 
@@ -81,6 +85,10 @@ msgstr ""
 msgid "File Properties in List"
 msgstr "Propriedades do Arquivo na Lista"
 
+#: features/library/sui_search_action.lua:47
+msgid "File search"
+msgstr "Pesquisa de arquivos"
+
 msgid "Flat View"
 msgstr "Vista Plana"
 
@@ -98,6 +106,10 @@ msgstr "Itens por Página"
 
 msgid "Landscape Mosaic Mode"
 msgstr "Modo Mosaico em Paisagem"
+
+#: features/library/sui_search_action.lua:48
+msgid "Library search"
+msgstr "Pesquisa na biblioteca"
 
 msgid "List Progress Bar Style"
 msgstr "Estilo da Barra de Progresso na Lista"
@@ -9879,6 +9891,10 @@ msgstr "O que vamos ler hoje?"
 #: modules/critter/dialog.lua:531
 msgid "What should I read next?"
 msgstr "O que eu leio a seguir?"
+
+#: screens/sui_menu.lua:1799
+msgid "What the search button in the library title bar opens. A long press on the button also lets you choose. Calibre metadata search needs the Calibre plugin and only finds books sent from Calibre."
+msgstr "O que o botão de pesquisa da barra de título da biblioteca abre. Também é possível escolher ao manter pressionado o botão. A busca nos metadados do Calibre precisa do plugin Calibre e só encontra livros enviados pelo Calibre."
 
 #: modules/critter/dialog.lua:191
 msgid "What was it?"

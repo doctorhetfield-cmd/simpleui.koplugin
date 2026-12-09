@@ -21,10 +21,11 @@
 --   * only the exact InputDialog class with its default input widget;
 --   * a single line of text: no password, no multi-line, full-screen or
 --     read-only text, no save/reset buttons, no per-keystroke callbacks;
---   * one row of text buttons with a "close" button and at least one action;
+--   * rows of text buttons with one "close" button and at least one action;
 --     the action flagged `is_enter_default` (else the last one) becomes OK,
---     in the order of the row; Enter presses OK only when an action is
---     flagged;
+--     in the order of the rows; Enter presses OK only when an action is
+--     flagged. With one row the other actions join the footer; with several
+--     they keep their rows, below the input;
 --   * added widgets, if any, are plain check buttons; they are drawn as rows
 --     with a check box below the input, like the toggles of the settings
 --     windows.
@@ -78,20 +79,24 @@ local function isPlainButton(spec)
         and not spec.hidden
 end
 
--- Buttons of the dialog: { close, ok, extras, enter }, or nil when the row
--- does not fit the sheet. `enter` tells whether an action is flagged for Enter.
+-- Buttons of the dialog: { close, ok, extras, enter, rows }, or nil when the
+-- rows do not fit the sheet. `enter` tells whether an action is flagged for
+-- Enter; `rows` (several rows only) holds the extras in the rows of the dialog.
 local function describeButtons(rows)
-    if type(rows) ~= "table" or #rows ~= 1 then return nil end
+    if type(rows) ~= "table" or #rows == 0 then return nil end
 
     local close
     local actions = {}
-    for _i, spec in ipairs(rows[1]) do
-        if not isPlainButton(spec) then return nil end
-        if spec.id == "close" then
-            if close then return nil end
-            close = spec
-        else
-            actions[#actions + 1] = spec
+    for _i, row in ipairs(rows) do
+        if type(row) ~= "table" then return nil end
+        for _j, spec in ipairs(row) do
+            if not isPlainButton(spec) then return nil end
+            if spec.id == "close" then
+                if close then return nil end
+                close = spec
+            else
+                actions[#actions + 1] = spec
+            end
         end
     end
     if not close or #actions == 0 then return nil end
@@ -103,7 +108,19 @@ local function describeButtons(rows)
     end
     local ok = table.remove(actions, ok_index)
     if ok.enabled == false then return nil end
-    return { close = close, ok = ok, extras = actions, enter = enter }
+
+    local extra_rows
+    if #rows > 1 then
+        extra_rows = {}
+        for _i, row in ipairs(rows) do
+            local kept = {}
+            for _j, spec in ipairs(row) do
+                if spec ~= close and spec ~= ok then kept[#kept + 1] = spec end
+            end
+            if #kept > 0 then extra_rows[#extra_rows + 1] = kept end
+        end
+    end
+    return { close = close, ok = ok, extras = actions, enter = enter, rows = extra_rows }
 end
 
 -- Check buttons added to the dialog, or nil when it holds anything else.
@@ -161,6 +178,28 @@ function NativeInputs.show(dialog)
         end
     end
 
+    -- A native button as a sheet button.
+    local function item(button)
+        return {
+            text     = button.text,
+            enabled  = button.enabled ~= false,
+            callback = run(button),
+        }
+    end
+
+    -- Extra buttons: in their rows below the input when the dialog has
+    -- several rows, else in the footer.
+    local extras, extra_rows = {}, nil
+    if buttons.rows then
+        extra_rows = {}
+        for i, row in ipairs(buttons.rows) do
+            extra_rows[i] = {}
+            for j, button in ipairs(row) do extra_rows[i][j] = item(button) end
+        end
+    else
+        for i, button in ipairs(buttons.extras) do extras[i] = item(button) end
+    end
+
     -- Check buttons as toggle rows. Their state is written to the check button, the
     -- field the callbacks of the dialog read.
     local function toggles()
@@ -180,15 +219,6 @@ function NativeInputs.show(dialog)
         return rows
     end
 
-    local extras = {}
-    for _i, button in ipairs(buttons.extras) do
-        extras[#extras + 1] = {
-            text     = button.text,
-            enabled  = button.enabled ~= false,
-            callback = run(button),
-        }
-    end
-
     window = Dialogs().prompt{
         title           = dialog.title,
         description     = dialog.description,
@@ -202,6 +232,7 @@ function NativeInputs.show(dialog)
         cancel_first    = true,
         submit_on_enter = buttons.enter,
         actions         = #spec.boxes > 0 and toggles() or nil,
+        action_rows     = extra_rows,
         buttons         = extras,
         on_submit       = run(buttons.ok),
         on_cancel       = buttons.close.callback,

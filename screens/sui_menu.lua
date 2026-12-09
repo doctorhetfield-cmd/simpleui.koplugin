@@ -1791,6 +1791,21 @@ SimpleUIPlugin._buildMenus = function(self)
             }
         end
 
+        -- What the library search button opens, in both styles.
+        local SearchAction = require("features/library/sui_search_action")
+        local function fm() return require("apps/filemanager/filemanager").instance end
+        local search_row = Config.makeRadioSubmenuItem{
+            text         = _("Search Button"),
+            help_text    = _("What the search button in the library title bar opens. A long press on the button also lets you choose. Calibre metadata search needs the Calibre plugin and only finds books sent from Calibre."),
+            enabled_func = function()
+                local Titlebar = titlebar()
+                return Titlebar.isEnabled() and Titlebar.isItemVisible(Titlebar.SEARCH_ID)
+            end,
+            options      = function() return SearchAction.options(fm()) end,
+            get = function() return SearchAction.getEffective(fm()) end,
+            set = SearchAction.set,
+        }
+
         return Config.buildModuleMenu({
             master     = master,
             items      = items,
@@ -1798,6 +1813,7 @@ SimpleUIPlugin._buildMenus = function(self)
                 size  = { size_row },
                 extra = appendItem({ style_row }, makeBarSurfaceMenu("titlebar", ctx_menu)),
             },
+            behaviour  = { search_row },
         }, ctx_menu)
     end
 

@@ -84,6 +84,7 @@ local PAGE_ID     = "page_count"
 M.STYLE_CLASSIC = "classic"
 M.STYLE_TABS    = "tabs"
 M.PAGE_ID       = PAGE_ID
+M.SEARCH_ID     = SEARCH_ID
 
 local _VIS_DEFAULTS = {
     fm_menu       = true,
@@ -739,7 +740,8 @@ local function _newBackButton(tb, parent, iw, edge, icon_scale)
     return btn
 end
 
--- Builds the injected search button; it opens the file search of the library.
+-- Builds the injected search button; a tap opens the search chosen in the
+-- Title Bar menu, a long press the sheet to choose it (sui_search_action).
 -- `edge` and `icon_scale` (both optional) set the icon alignment and its
 -- icon / slot ratio, see SUIStyle.applyIconToBtn.
 local function _newSearchButton(tb, fm_self, iw, edge, icon_scale)
@@ -751,8 +753,10 @@ local function _newSearchButton(tb, fm_self, iw, edge, icon_scale)
         padding     = tb.button_padding or Screen:scaleBySize(11),
         show_parent = tb.show_parent or fm_self,
         callback    = function()
-            local fs = fm_self.filesearcher
-            if fs and fs.onShowFileSearch then fs:onShowFileSearch() end
+            require("features/library/sui_search_action").run(fm_self)
+        end,
+        hold_callback = function()
+            require("features/library/sui_search_action").showChooser(fm_self)
         end,
     }
     btn.sui_icon_scale = icon_scale
