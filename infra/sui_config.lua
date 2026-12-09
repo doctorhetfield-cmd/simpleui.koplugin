@@ -18,7 +18,6 @@ local _ = require("infra/sui_i18n").translate
 local Text = require("infra/sui_text")
 local util = require("util")
 local T = require("ffi/util").template
-local Device = require("device")
 
 local M = {}
 
@@ -187,7 +186,7 @@ function M.getAvailableTopbarItems()
                 list[#list + 1] = k
             end
         elseif k == "warmth" then
-            if Device:hasNaturalLight() then
+            if require("device"):hasNaturalLight() then
                 list[#list + 1] = k
             end
         else

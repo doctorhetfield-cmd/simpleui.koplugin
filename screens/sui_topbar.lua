@@ -345,14 +345,14 @@ local function resolveBar()
             if info.brightness then
                 return SUIStyle.icon("brightness"), " " .. info.brightness, true
             elseif info.brightness_off then
-                return SUIStyle.icon("brightness"), " Off", true
+                return SUIStyle.icon("brightness"), " " .. _("Off"), true
             end
             return nil, nil
         end,
         warmth = function()
             if type(info.warmth) ~= "number" then return nil, nil end
             if info.brightness_off then
-                return SUIStyle.icon("warmth"), " Off", true
+                return SUIStyle.icon("warmth"), " " .. _("Off"), true
             end
             return SUIStyle.icon("warmth"), " " .. info.warmth, true
         end,
