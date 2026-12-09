@@ -95,7 +95,6 @@ local function navigateFileManagerToHome()
 end
 
 function Onboarding.show(on_finish)
-    require("logger").info("simpleui[diag]: Onboarding.show called")
     local st = {
         selected_preset = SUISettings:get("simpleui_hs_active_preset") or "builtin_at_a_glance",
         home_choice     = "books",

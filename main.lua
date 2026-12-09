@@ -259,10 +259,6 @@ function SimpleUIPlugin:init()
             Config.setBookCloseTarget(Config.BOOK_CLOSE_TARGET.HOMESCREEN)
             Config.applyFirstRunLibraryDefaults()
         end
-        logger.info("simpleui[diag]: init first_run=", _sui_first_run,
-            "onboarding_done=", SUISettings:get("simpleui_onboarding_done"),
-            "start_with=", G_reader_settings:readSetting("start_with"),
-            "has_document=", self.ui and self.ui.document ~= nil)
 
         if SUISettings:nilOrTrue("simpleui_enabled") then
             Patches.installAll(self)

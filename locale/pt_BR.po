@@ -8851,6 +8851,10 @@ msgstr "Toque em \"Criar Tela\" abaixo para adicionar uma."
 msgid "Tap to cancel"
 msgstr "Toque para cancelar"
 
+#: screens/sui_settings_window.lua:158
+msgid "Tap to update"
+msgstr "Toque para atualizar"
+
 #: modules/critter/dialog.lua:239
 msgid "Tea, a blanket and nothing bad happening."
 msgstr "Chá, um cobertor e nada de ruim acontecendo."
@@ -9581,6 +9585,10 @@ msgstr "Atualizar"
 #: modules/reading_stats/module_reading_stats.lua:1764
 msgid "Update Stats Now"
 msgstr "Atualizar Estatísticas Agora"
+
+#: screens/sui_settings_window.lua:156
+msgid "Update available: %s"
+msgstr "Atualização disponível: %s"
 
 #: infra/sui_updater.lua:465
 msgid "Update cancelled."

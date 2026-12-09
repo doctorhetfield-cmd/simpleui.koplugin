@@ -149,7 +149,17 @@ local function buildScreens(st)
         st.layout_key = "simpleui_layout"
         st.screen_id  = "hs"
         st.screen_name = nil
-        return {
+        -- Update banner: first row while a newer version is known. Built
+        -- first, as D-pad focus follows the build order.
+        local Updater = require("infra/sui_updater")
+        local banner = Updater.hasUpdate() and SUI.ListRow{
+            title     = string.format(_("Update available: %s"), "v" .. Updater.latestVersion()),
+            left_icon = "update",
+            subtitle  = _("Tap to update"),
+            inner_w   = iw,
+            on_tap    = function() Updater.checkForUpdates() end,
+        } or nil
+        local rows = {
             SUI.ListRow{
                 title        = _("Home Screen"),
                 left_icon    = "home",
@@ -214,6 +224,8 @@ local function buildScreens(st)
                 on_tap       = function() ctx.push("about_settings") end,
             },
         }
+        if banner then table.insert(rows, 1, banner) end
+        return rows
     end
 
     -- Stats menu screen. Opening a statistics window closes this window; the

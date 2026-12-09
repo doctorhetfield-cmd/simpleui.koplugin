@@ -1048,13 +1048,12 @@ local function build(id, w, ctx)
     local c = ctx.cfg and ctx.cfg[id]
     local source = c and c.source or getSource(id, pfx)
 
-    logger.dbg("coverdeck: build source=" .. tostring(source)
-        .. " current_fp=" .. tostring(ctx.current_fp)
-        .. " recent_fps=" .. tostring(ctx.recent_fps and #ctx.recent_fps or "nil"))
+    logger.dbg("coverdeck: build source=", source, "current_fp=", ctx.current_fp,
+        "recent_fps=", ctx.recent_fps and #ctx.recent_fps)
 
     local fps = getFps(source, ctx, showFinished(id, pfx))
     if not fps or #fps == 0 then
-        logger.dbg(string.format("coverdeck: no books found (source=%s)", tostring(source)))
+        logger.dbg("coverdeck: no books found, source=", source)
         if ctx.kbStops then ctx.kbStops(id, {}) end
         return _emptyPlaceholder(w, getHeight(id, ctx), ctx.text_alpha, ctx.ink)
     end

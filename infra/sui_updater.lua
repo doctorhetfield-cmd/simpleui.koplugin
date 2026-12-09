@@ -1,8 +1,9 @@
 -- sui_updater.lua — Simple UI OTA Updater
 --
 -- Two modes of operation:
---   1. Silent automatic check on startup (24 h throttle via G_reader_settings).
---      If an update is available, a banner appears at the top of the About menu.
+--   1. Automatic check on startup (24 h throttle via G_reader_settings).
+--      A new version is offered once in the update dialog, outside the reader,
+--      and a banner row tops the Settings window while it stays available.
 --   2. Manual check triggered by the user ("Check for Updates" menu item).
 --      Always hits the network, ignores the throttle.
 --
@@ -13,7 +14,7 @@
 --   • Release notes shown before confirming install
 --   • Trapper:dismissableRunInSubprocess (non-blocking UI, cancellable)
 --   • State persisted in G_reader_settings (survives between sessions;
---     the "update available" banner appears immediately on next startup)
+--     the update banner appears immediately on next startup)
 
 local UIManager   = require("ui/uimanager")
 local logger      = require("logger")
@@ -32,12 +33,14 @@ local GITHUB_REPO  = "simpleui.koplugin"
 local ASSET_NAME   = "simpleui.koplugin.zip"
 
 local AUTO_CHECK_INTERVAL = 24 * 3600  -- seconds between automatic checks
+local CHECK_NOTICE_SEC    = 45         -- manual check notice; the API request times out at 30 s
 
 -- G_reader_settings keys — prefixed with "sui_upd_" to avoid collisions.
 local GS_LAST_CHECK = "sui_upd_last_check"  -- number (timestamp)
 local GS_HAS_UPDATE = "sui_upd_has_update"  -- boolean
 local GS_LATEST_VER = "sui_upd_latest_ver"  -- string without "v"
 local GS_DL_URL     = "sui_upd_dl_url"      -- string URL
+local GS_NOTIFIED   = "sui_upd_notified_ver" -- version already offered by the auto-check
 
 local _API_URL = string.format(
     "https://api.github.com/repos/%s/%s/releases/latest",
@@ -50,12 +53,27 @@ local _API_URL = string.format(
 
 local M = {}
 
+-- A forked child crashes on macOS (the emulator) as soon as it uses the
+-- system network, so requests there run in the UI process. A subprocess that
+-- ends without answering turns it off for the session.
+M.subprocess_network = jit.os ~= "OSX"
+
+-- Runs task in the UI process after its subprocess ended without answering,
+-- and keeps the next requests of the session in the UI process.
+local function _retryInProcess(task)
+    logger.warn("simpleui updater: subprocess ended without answering, retrying in process")
+    M.subprocess_network = false
+    return task()
+end
+
 -- In-memory cache for the current session.
 -- Initialised lazily by _load_persisted_state().
 local _state_loaded = false
 local _has_update   = false
 local _latest_ver   = nil  -- string without "v", or nil
 local _dl_url       = nil  -- URL for the asset ZIP, or nil
+local _notes        = nil  -- release notes of the last check this session, or nil
+local _auto_check_pending = false  -- an auto-check is scheduled or in flight
 
 -- Plugin directory — resolved once at module load time.
 local _plugin_dir = require("infra/sui_paths").getPluginDirNoSlash()
@@ -448,19 +466,20 @@ local function _applyUpdate(download_url, new_version)
         }
     end
 
-    if ok_tr and Trapper and Trapper.dismissableRunInSubprocess then
-        local completed, result = Trapper:dismissableRunInSubprocess(
-            doDownloadAndInstall,
-            progress_msg,
-            function(res) handleInstallResult(res) end
-        )
-        if completed and result then
-            UIManager:scheduleIn(0.2, function() handleInstallResult(result) end)
-        elseif completed == false then
-            _closeWidget(progress_msg)
-            pcall(os.remove, tmp_zip)
-            UI.Notify.toast(_("Update cancelled."), 4)
-        end
+    if M.subprocess_network and ok_tr and Trapper and Trapper.dismissableRunInSubprocess then
+        -- The subprocess only runs off the UI loop inside a Trapper coroutine.
+        Trapper:wrap(function()
+            local completed, result = Trapper:dismissableRunInSubprocess(
+                doDownloadAndInstall, progress_msg)
+            if completed then
+                result = result or _retryInProcess(doDownloadAndInstall)
+                UIManager:scheduleIn(0.2, function() handleInstallResult(result) end)
+            elseif completed == false then
+                _closeWidget(progress_msg)
+                pcall(os.remove, tmp_zip)
+                UI.Notify.toast(_("Update cancelled."), 4)
+            end
+        end)
     else
         -- Synchronous fallback (no Trapper): avoids blocking the UI via scheduleIn.
         UIManager:scheduleIn(0.3, function()
@@ -473,7 +492,7 @@ end
 -- Confirmation dialog with release notes
 -- ---------------------------------------------------------------------------
 
-local function _showUpdateDialog(release, current)
+local function _showUpdateDialog(release, current, cancel_text)
     local latest       = release.version
     local download_url = release.download_url
     local notes        = release.notes
@@ -485,6 +504,9 @@ local function _showUpdateDialog(release, current)
     end
 
     logger.info("simpleui updater: new version available:", latest)
+    local gs = _gs()
+    if gs then gs:saveSetting(GS_NOTIFIED, latest) end
+    cancel_text = cancel_text or _("Cancel")
 
     local header     = string.format(_("Simple UI %s is available!\nYou have %s."), latest, current)
     local notes_block = notes and ("\n\n" .. _("What's new:") .. "\n" .. notes) or ""
@@ -494,7 +516,7 @@ local function _showUpdateDialog(release, current)
             text        = header .. notes_block
                        .. "\n\n" .. _("No download file found.\n\nOpen the releases page?"),
             ok_text     = _("Open in browser"),
-            cancel_text = _("Cancel"),
+            cancel_text = cancel_text,
             ok_callback = function()
                 local Device = require("device")
                 if Device:canOpenLink() then
@@ -511,34 +533,78 @@ local function _showUpdateDialog(release, current)
     Dialogs().confirm{
         text        = header .. notes_block .. "\n\n" .. _("Download and install now?"),
         ok_text     = _("Download and install"),
-        cancel_text = _("Cancel"),
+        cancel_text = cancel_text,
         ok_callback = function() _applyUpdate(download_url, latest) end,
     }
 end
 
 -- ---------------------------------------------------------------------------
--- Network check with result persistence
+-- Background check with result persistence
 -- ---------------------------------------------------------------------------
 
-local function _doNetworkCheck()
-    local release = _doFetch()
+local FETCH_POLL_SEC = 1  -- seconds between checks for the fetch subprocess
+
+-- Runs _doFetch in a subprocess and calls on_done(release) from the UI loop,
+-- so a slow network never blocks the UI; in the UI process where
+-- subprocess_network is off.
+local function _fetchInBackground(on_done)
+    if not M.subprocess_network then
+        on_done(_doFetch())
+        return
+    end
+    local ffiutil = require("ffi/util")
+    local buffer  = require("string.buffer")
+    local pid, read_fd = ffiutil.runInSubProcess(function(_pid, write_fd)
+        local ok, release = pcall(_doFetch)
+        if not ok then release = { error = tostring(release) } end
+        local ok_enc, str = pcall(buffer.encode, release)
+        ffiutil.writeToFD(write_fd, ok_enc and str or "", true)
+    end, true)
+    if not pid then
+        on_done(_retryInProcess(_doFetch))
+        return
+    end
+    local function poll()
+        local done  = ffiutil.isSubProcessDone(pid)
+        local ready = ffiutil.getNonBlockingReadSize(read_fd) ~= 0
+        if not (done or ready) then
+            UIManager:scheduleIn(FETCH_POLL_SEC, poll)
+            return
+        end
+        local str = ffiutil.readAllFromFD(read_fd)
+        -- The child exits right after writing; reap it so it is no zombie.
+        if not done then
+            local function reap()
+                if not ffiutil.isSubProcessDone(pid) then UIManager:scheduleIn(1, reap) end
+            end
+            reap()
+        end
+        local ok, release = pcall(buffer.decode, str)
+        if not (ok and type(release) == "table") then release = _retryInProcess(_doFetch) end
+        on_done(release)
+    end
+    UIManager:scheduleIn(FETCH_POLL_SEC, poll)
+end
+
+local function _storeCheckResult(release)
     if release.error then
         logger.warn("simpleui updater: check error:", release.error)
-        return false, release.error
+        return
     end
 
     local current = _currentVersion()
     _latest_ver   = release.version
     _dl_url       = _isValidAssetUrl(release.download_url) and release.download_url or nil
+    _notes        = release.notes
     _has_update   = _versionGt(_latest_ver, current)
 
-    logger.info(string.format(
-        "simpleui updater: current=%s latest=%s has_update=%s",
-        current, _latest_ver or "?", tostring(_has_update)
-    ))
+    if _has_update then
+        logger.info("simpleui updater: new version available:", _latest_ver, "current:", current)
+    else
+        logger.dbg("simpleui updater: up to date:", current)
+    end
 
     _persist_state(os.time())
-    return true, release
 end
 
 -- ---------------------------------------------------------------------------
@@ -558,13 +624,25 @@ function M.latestVersion()
     return _latest_ver
 end
 
---- Silent automatic check — called once on plugin startup.
+-- Offers the known update once per version, outside the reader; a version
+-- found while reading is offered on the next FileManager start.
+local function _notifyIfDue()
+    if not _has_update then return end
+    local RUI = package.loaded["apps/reader/readerui"]
+    if RUI and RUI.instance then return end
+    local gs = _gs()
+    if not gs or gs:readSetting(GS_NOTIFIED) == _latest_ver then return end
+    _showUpdateDialog({ version = _latest_ver, download_url = _dl_url, notes = _notes },
+        _currentVersion(), _("Later"))
+end
+
+--- Automatic check — called once on plugin startup.
 ---
 --- • Always loads persisted state so hasUpdate() is correct immediately.
 --- • Only hits the network if more than AUTO_CHECK_INTERVAL seconds have
 ---   elapsed since the last successful check.
---- • Never shows any UI — the result is written to G_reader_settings;
----   the banner is built by build_update_banner_item() when the menu opens.
+--- • The result is written to G_reader_settings; a known update is offered
+---   once per version outside the reader (_notifyIfDue).
 function M.scheduleAutoCheck()
     -- Opt-in only: skip silently if the user has not enabled auto-check.
     -- SUISettings:isTrue() returns false for missing keys → disabled by default.
@@ -584,8 +662,12 @@ function M.scheduleAutoCheck()
 
     if (now - last) < AUTO_CHECK_INTERVAL then
         logger.dbg("simpleui updater: auto-check within throttle — skip")
+        _notifyIfDue()
         return
     end
+    -- Every plugin instance schedules a check; only one may be in flight.
+    if _auto_check_pending then return end
+    _auto_check_pending = true
 
     -- Network call: runs 5 s after startup to avoid delaying the first paint.
     -- IMPORTANT: for the silent auto-check we must NEVER prompt the user to
@@ -602,9 +684,15 @@ function M.scheduleAutoCheck()
                 or (NetworkMgr.isConnected and NetworkMgr:isConnected()))
         if not already_online then
             logger.dbg("simpleui updater: auto-check skip — network not online")
+            _auto_check_pending = false
+            _notifyIfDue()
             return
         end
-        _doNetworkCheck()
+        _fetchInBackground(function(release)
+            _auto_check_pending = false
+            _storeCheckResult(release)
+            _notifyIfDue()
+        end)
     end)
 
 end
@@ -627,7 +715,9 @@ end
 --- clean and to allow direct calls in tests).
 function M._doManualCheck(current)
     local ok_tr, Trapper = pcall(require, "ui/trapper")
-    local checking_msg   = UI.Notify.toast(_("Checking for updates…"), 15)
+    -- The notice is the check's trap: its timeout cancels the check, so it
+    -- outlasts the request's own total timeout.
+    local checking_msg   = UI.Notify.toast(_("Checking for updates…"), CHECK_NOTICE_SEC)
 
     local function handleCheckResult(release)
         _closeWidget(checking_msg)
@@ -650,18 +740,18 @@ function M._doManualCheck(current)
         _showUpdateDialog(release, current)
     end
 
-    if ok_tr and Trapper and Trapper.dismissableRunInSubprocess then
-        local completed, result = Trapper:dismissableRunInSubprocess(
-            _doFetch,
-            checking_msg,
-            function(res) handleCheckResult(res) end
-        )
-        if completed and result then
-            UIManager:scheduleIn(0.2, function() handleCheckResult(result) end)
-        elseif completed == false then
-            _closeWidget(checking_msg)
-            UI.Notify.toast(_("Update check cancelled."), 4)
-        end
+    if M.subprocess_network and ok_tr and Trapper and Trapper.dismissableRunInSubprocess then
+        -- The subprocess only runs off the UI loop inside a Trapper coroutine.
+        Trapper:wrap(function()
+            local completed, result = Trapper:dismissableRunInSubprocess(_doFetch, checking_msg)
+            if completed then
+                result = result or _retryInProcess(_doFetch)
+                UIManager:scheduleIn(0.2, function() handleCheckResult(result) end)
+            elseif completed == false then
+                _closeWidget(checking_msg)
+                UI.Notify.toast(_("Update check cancelled."), 4)
+            end
+        end)
     else
         UIManager:scheduleIn(0.3, function()
             handleCheckResult(_doFetch())

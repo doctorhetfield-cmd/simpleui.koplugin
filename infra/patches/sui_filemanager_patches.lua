@@ -449,7 +449,6 @@ function M.patchFileManagerClass(plugin)
             -- Note: we intentionally do NOT require the "homescreen" tab to be
             -- present in the navbar. "Start with Home Screen" is a launch
             -- behaviour, independent of whether the user has kept the tab.
-            logger.info("simpleui[diag]: first FM setupLayout start_with_hs=", isStartWithHS())
             if isStartWithHS() then
                 plugin.active_action      = "homescreen"
                 fm_self._hs_autoopen_pending = true

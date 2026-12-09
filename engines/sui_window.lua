@@ -1398,7 +1398,6 @@ function SUIWindow:_repaint()
     _sui_scale = self._scale
     local win   = self
     local frame = self:_navCurrent()
-    logger.dbg("SUIWindow:_repaint screen='" .. tostring(frame.id) .. "'")
 
     -- D-pad focus registry: rebuilt fresh every repaint (screens rebuild
     -- their whole widget tree every time, same as everything else here).

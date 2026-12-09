@@ -406,11 +406,11 @@ local function pickQuote()
 
         pos  = 1
 
-        logger.dbg("simpleui quote: new deck n=" .. n .. " pos=" .. pos)
+        logger.dbg("simpleui quote: new deck n=", n, "pos=", pos)
 
     else
 
-        logger.dbg("simpleui quote: loaded deck pos=" .. pos .. "/" .. n)
+        logger.dbg("simpleui quote: loaded deck pos=", pos, "/", n)
 
     end
 
@@ -442,7 +442,7 @@ local function pickQuote()
 
     _saveDeck(deck, pos)
 
-    logger.dbg("simpleui quote: showing idx=" .. idx .. " saved pos=" .. pos)
+    logger.dbg("simpleui quote: showing idx=", idx, "saved pos=", pos)
 
     return quotes[idx]
 
@@ -712,9 +712,8 @@ local function _buildPool()
         if opened then books_read = books_read + 1 end
     end
 
-    logger.dbg("simpleui: quote: _buildPool: " .. #pool .. " highlights from "
-        .. books_read .. "/" .. n_cand .. " candidate books ("
-        .. n_hist .. " in history)")
+    logger.dbg("simpleui: quote: _buildPool:", #pool, "highlights from",
+        books_read, "/", n_cand, "candidate books (", n_hist, "in history)")
     return pool
 
 end
@@ -1023,7 +1022,7 @@ local function buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quo
 
     end
 
-    logger.dbg("simpleui: quote: showing highlight from '" .. tostring(h.title) .. "': " .. tostring(h.text):sub(1, 60))
+    logger.dbg("simpleui: quote: showing highlight from", h.title)
 
     local attr = "— " .. h.title
 
