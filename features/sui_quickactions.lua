@@ -2244,10 +2244,8 @@ local function _scanFMPlugins()
     return results
 end
 
-local function _scanDispatcherActions()
-    local ok_d, Dispatcher = pcall(require, "dispatcher")
-    if not ok_d or not Dispatcher then return {} end
-    pcall(function() Dispatcher:init() end)
+-- Dispatcher's private action table and menu order (upvalues of registerAction).
+local function _dispatcherActionTables(Dispatcher)
     local settingsList, dispatcher_menu_order
     pcall(function()
         local fn_idx = 1
@@ -2259,7 +2257,16 @@ local function _scanDispatcherActions()
             fn_idx = fn_idx + 1
         end
     end)
-    if type(settingsList) ~= "table" then return {} end
+    if type(settingsList) ~= "table" then return nil end
+    return settingsList, dispatcher_menu_order
+end
+
+local function _scanDispatcherActions()
+    local ok_d, Dispatcher = pcall(require, "dispatcher")
+    if not ok_d or not Dispatcher then return {} end
+    pcall(function() Dispatcher:init() end)
+    local settingsList, dispatcher_menu_order = _dispatcherActionTables(Dispatcher)
+    if not settingsList then return {} end
     local order = (type(dispatcher_menu_order) == "table" and dispatcher_menu_order)
         or (function()
             local t = {}
@@ -2943,7 +2950,13 @@ function QA.executeCustomQA(action_id, fm, show_unavailable_fn)
 
     elseif cfg.dispatcher_action and cfg.dispatcher_action ~= "" then
         local ok_disp, Dispatcher = pcall(require, "dispatcher")
-        if ok_disp and Dispatcher then
+        -- Dispatcher:execute silently skips actions disabled in this context.
+        local settingsList = ok_disp and Dispatcher and _dispatcherActionTables(Dispatcher)
+        if settingsList and Dispatcher.isActionEnabled
+                and not Dispatcher:isActionEnabled(settingsList[cfg.dispatcher_action]) then
+            local name = (cfg.label and cfg.label ~= "") and cfg.label or cfg.dispatcher_action
+            _unavail(string.format(_("Action not available: %s"), name))
+        elseif ok_disp and Dispatcher then
             local ok, err = pcall(function()
                 Dispatcher:execute({ [cfg.dispatcher_action] = true })
             end)
