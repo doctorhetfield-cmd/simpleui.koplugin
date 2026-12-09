@@ -292,11 +292,7 @@ function ScreenEngine.park(inst, reason, anchor)
     end
     inst._parked = reason
     inst:_pauseBackgroundWork()
-    if inst._db_conn then
-        pcall(function() inst._db_conn:close() end)
-        inst._db_conn = nil
-    end
-    if inst._ctx_cache then inst._ctx_cache.db_conn = nil end
+    inst:_releaseStatsDb()
     _sset(_BUILTIN_ID, "_current_page", inst._current_page)
     _sset(_BUILTIN_ID, "_instance", nil)
     _parked_inst = inst
@@ -916,6 +912,7 @@ function ScreenWidget:init()
     self._kb_row_by_key      = {}
     self._kb_stop            = nil
     self._db_conn            = nil
+    self._db_pass            = nil  -- token of the data pass that opened _db_conn
     self._cover_poll_timer   = nil
     self._cover_mod_slots    = nil
     self._enabled_mods_cache = nil
@@ -1702,10 +1699,7 @@ function ScreenWidget:_buildCtx()
             end
             if stats_data and stats_data.db_conn_fatal then
                 logger.warn("simpleui: screen (" .. tostring(self._id) .. "): StatsProvider reported fatal DB error — dropping connection")
-                if self._db_conn then
-                    pcall(function() self._db_conn:close() end)
-                    self._db_conn = nil
-                end
+                self:_releaseStatsDb()
             end
         end
     end
@@ -1806,6 +1800,7 @@ function ScreenWidget:_buildCtx()
         on_qa_tap              = function(aid) if self_ref._on_qa_tap then self_ref._on_qa_tap(aid) end end,
         on_goal_tap            = function() if self_ref._on_goal_tap then self_ref._on_goal_tap() end end,
         kbStops                = Device:hasDPad() and function(key, stops) self_ref:_kbSetRow(key, stops) end or nil,
+        _wants_db              = wants_db,
         db_conn                = wants_db and self._db_conn or nil,
         db_conn_fatal          = false,
         stats                  = stats_data,
@@ -2105,6 +2100,34 @@ function ScreenWidget:_applyModCtx(slot)
     for _, k in ipairs(MOD_CTX_FIELDS) do ctx[k] = snap[k] end
 end
 
+-- The screen holds statistics.sqlite3 open only for one render, one module
+-- build or one data pass: an idle handle stops the last close of the
+-- Statistics plugin from checkpointing the WAL into the file, which a cloud
+-- sync uploads alone, so the next merge would drop the missing rows.
+
+-- Opens the statistics DB for `ctx` when it wants it (or `always`), unless
+-- it is already open or stats are deferred. Callers that found it closed
+-- release it when done.
+function ScreenWidget:_acquireStatsDb(ctx, always)
+    local wanted = always or (ctx and ctx._wants_db)
+    if not wanted then return end
+    if not self._db_conn and not self._defer_stats then
+        -- openStatsDB returns nil while a Statistics cloud sync is in progress.
+        self._db_conn = Config.openStatsDB()
+    end
+    if ctx then ctx.db_conn = self._db_conn end
+end
+
+-- Closes the screen's statistics DB handle.
+function ScreenWidget:_releaseStatsDb()
+    if self._db_conn then
+        pcall(function() self._db_conn:close() end)
+        self._db_conn = nil
+    end
+    self._db_pass = nil
+    if self._ctx_cache then self._ctx_cache.db_conn = nil end
+end
+
 function ScreenWidget:_buildModWidget(mod, col_w, ctx, min_h)
     local ModuleChrome = require("features/sui_module_chrome")
     local chrome, build_w
@@ -2126,7 +2149,10 @@ function ScreenWidget:_buildModWidget(mod, col_w, ctx, min_h)
         ctx.ink        = chrome and ModuleChrome.ink(chrome) or nil
         ctx.palette    = ModuleChrome.palette(chrome)
     end
+    local had_db = self._db_conn ~= nil
+    self:_acquireStatsDb(ctx)
     local ok_w, widget = pcall(mod.build, build_w, ctx)
+    if not had_db then self:_releaseStatsDb() end
     if not ok_w then
         return nil, widget
     end
@@ -2225,6 +2251,8 @@ end
 -- Called on every page turn (keep_cache=true) and on full refreshes (false).
 -- ---------------------------------------------------------------------------
 function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
+    -- _buildCtx opens the DB; this render releases it unless a caller holds it.
+    local had_db = self._db_conn ~= nil
     if not keep_cache then
         if stats_only then
             self._ctx_cache = nil
@@ -2247,13 +2275,17 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
         ctx = self:_buildCtx()
         self._ctx_cache = ctx
     end
+    self:_acquireStatsDb(ctx)
 
     -- Landscape scale factor; refined below once the real column width is known.
     local _landscape_factor = ctx.landscape_factor or 1
 
     local inner_w = self._layout_inner_w or UI.getInnerW()
     local body    = self._body
-    if not body then return end
+    if not body then
+        if not had_db then self:_releaseStatsDb() end
+        return
+    end
 
     -- Module list cache — rebuilt whenever layout changes.
     local layout = SUISettings:readSetting(self._layout_key)
@@ -2736,9 +2768,7 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
 
     if ctx.db_conn_fatal and self._db_conn then
         logger.warn("simpleui: screen (" .. tostring(self._id) .. "): fatal DB error detected — dropping shared connection")
-        pcall(function() self._db_conn:close() end)
-        self._db_conn = nil
-        ctx.db_conn   = nil
+        self:_releaseStatsDb()
     end
 
     if empty_widget then
@@ -2835,6 +2865,7 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
         self:_scheduleCoverPoll()
     end
 
+    if not had_db then self:_releaseStatsDb() end
 end
 
 -- Queues a repaint of this screen (`refresh`: a refresh type or function)
@@ -2894,11 +2925,18 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
     -- State of this pass, set by its first step.
     local pass = {}
 
+    -- The pass keeps the DB it opened from that step to its end; every way
+    -- out of it releases the DB.
+    local function releaseDb()
+        if self._db_pass == token then self:_releaseStatsDb() end
+    end
+
     -- Ends this pass: none is pending any more.
     local function stop()
         self._refresh_scheduled = false
         self._pending_refresh_token = nil
         self._refresh_rerun = nil
+        releaseDb()
     end
 
     -- The pass runs one step at a time, with an input read between steps.
@@ -2913,13 +2951,7 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
             pass.stats_only = self._refresh_pending_stats_only
             self._refresh_rerun = false
             Perf.mark("data refresh start")
-            if not self._db_conn then
-                self._db_conn = Config.openStatsDB()
-            end
-            Perf.mark("data refresh: db opened")
             if not self._ctx_cache then return false end
-            -- A deferred first paint built the ctx without a connection.
-            self._ctx_cache.db_conn = self._db_conn
             if not pass.stats_only then
                 local new_bs = self:_prefetchBooks()
                 if new_bs then
@@ -3108,14 +3140,17 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
     }
 
     local function runStep(i)
-        if self._pending_refresh_token ~= token then return end
+        if self._pending_refresh_token ~= token then return releaseDb() end
         if _sget(self._id, "_instance") ~= self or self._parked or self._suspended
                 or (i > 1 and not self._ctx_cache) then
             return stop()
         end
         while steps[i].need and not steps[i].need() do i = i + 1 end
+        local had_db = self._db_conn ~= nil
+        self:_acquireStatsDb(self._ctx_cache, true)
+        if not had_db and self._db_conn then self._db_pass = token end
         if steps[i].run() == false then return stop() end
-        if self._pending_refresh_token ~= token then return end
+        if self._pending_refresh_token ~= token then return releaseDb() end
         if steps[i + 1] then
             UI.scheduleAfterRound(_DATA_STEP_GAP_S, runStep, i + 1)
             return
@@ -3671,10 +3706,7 @@ local _stats_sync_finish_scheduled = false
 function ScreenEngine.prepareForStatsSync()
     for _, id in ipairs(ScreenEngine.visibleScreenIds()) do
         local inst = ScreenEngine.alive(id)
-        if inst and inst._db_conn then
-            pcall(function() inst._db_conn:close() end)
-            inst._db_conn = nil
-        end
+        if inst then inst:_releaseStatsDb() end
     end
     Config.beginStatsSyncGuard()
     Config.checkpointStatsDB()
@@ -3698,6 +3730,10 @@ end
 
 function ScreenEngine.finishStatsSync()
     Config.endStatsSyncGuard()
+    -- The merge can add or delete rows on any day; status counts come from
+    -- the sidecars, which a sync leaves alone.
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
+    if SP then SP.invalidate(true) end
     for _, id in ipairs(ScreenEngine.knownScreenIds()) do
         local inst = ScreenEngine.alive(id)
         if inst then
@@ -3778,6 +3814,30 @@ function ScreenWidget:_runResumeHooks()
     return false
 end
 
+-- Runs onActionStates of the shown modules that declare it, after a quick
+-- action may have changed state; repaints the modules changed in place, or
+-- rebuilds the page when one asks for it.
+function ScreenWidget:_syncActionStates()
+    local slots = self._resume_mod_slots
+    if not (slots and next(slots)) then return end
+    for _, mod in ipairs(self:_shownMods() or {}) do
+        local slot = slots[mod.id]
+        if slot and type(slot.mod.onActionStates) == "function" then
+            self:_applyModCtx(slot)
+            local ok, res = pcall(slot.mod.onActionStates, slot.content, self._ctx_cache)
+            if not ok then
+                logger.warn("simpleui: onActionStates failed for " .. tostring(mod.id) .. ": " .. tostring(res))
+            elseif res == "rebuild" then
+                self:_updatePage(true)
+                self:_repaintIfShown("ui")
+                return
+            elseif res then
+                self:_setSlotDirty(mod.id, slot)
+            end
+        end
+    end
+end
+
 -- Repaints a screen just raised from the parking slot, keeping its built page:
 -- shown modules run onResume, books and stats are re-read in place, and the
 -- clock and cover poll restart. The page is rebuilt (from the cached ctx) only
@@ -3828,6 +3888,8 @@ function ScreenWidget:onSuspend()
     self._suspended = true
     self._resume_pending = nil
     self:_pauseBackgroundWork()
+    -- A data pass cut by the suspend stops at its next step.
+    self:_releaseStatsDb()
 end
 
 function ScreenWidget:onResume()
@@ -4062,10 +4124,7 @@ function ScreenWidget:onCloseWidget()
         _sset(self._id, "_cfg_cache", nil)
     end
 
-    if self._db_conn then
-        pcall(function() self._db_conn:close() end)
-        self._db_conn = nil
-    end
+    self:_releaseStatsDb()
     self._vspan_pool         = nil
     self._wrapper_pool       = nil
     self._fm_zones_seen      = nil
@@ -4423,6 +4482,16 @@ function ScreenEngine.refreshAllLiveImmediate(keep_cache)
     for _, id in ipairs(ScreenEngine.visibleScreenIds()) do
         local w = _sget(id, "_instance")
         if w then w:_refreshImmediate(keep_cache) end
+    end
+end
+
+-- Brings the quick actions of every active screen up to date with the state
+-- of what they toggle (see ScreenWidget:_syncActionStates). Parked and
+-- suspended screens catch up when they come back.
+function ScreenEngine.syncActionStates()
+    for _, id in ipairs(ScreenEngine.visibleScreenIds()) do
+        local w = _sget(id, "_instance")
+        if w and w:isActive() then w:_syncActionStates() end
     end
 end
 

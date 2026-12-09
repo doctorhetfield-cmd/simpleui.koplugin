@@ -1821,9 +1821,7 @@ local function _uiModule(key)
 end
 
 -- On/off state of System Actions whose state can be read: their custom QAs
--- are dimmed while off. `recheck` lists the seconds after running the action
--- at which the state is read again (omitted when the action's own events
--- already refresh the icons).
+-- are dimmed while off.
 local _DISPATCHER_STATE = {
     toggle_wifi = { is_active = Wifi.isOn },
     toggle_ssh_server = {
@@ -1831,7 +1829,6 @@ local _DISPATCHER_STATE = {
             local server = _uiModule("SSH")
             if server and server.isRunning then return server:isRunning() end
         end,
-        recheck = { 0.5, 2 },
     },
 }
 
@@ -1845,24 +1842,42 @@ local function _readState(state)
     if ok then return on end
 end
 
--- Reads the state again after each delay and rebuilds the bars and the live
--- screens once it differs from what the icons show.
-local function _recheckState(state, shown)
-    for _i, delay in ipairs(state.recheck) do
-        UIManager:scheduleIn(delay, function()
-            local on = _readState(state)
-            if on == shown then return end
-            shown = on
-            local plugin = UI.getLivePlugin()
-            if not plugin or plugin._simpleui_suspended then return end
-            plugin:_rebuildAllNavbars()
-            local ScreenEngine = package.loaded["engines/sui_screen_engine"]
-            if ScreenEngine then
-                pcall(ScreenEngine.refreshAllLiveImmediate, false)
-            end
-        end)
+-- Updates the bars and the active screens whose quick actions changed state
+-- (on/off, icon, label); the others are left as they are.
+local function _syncStates()
+    local plugin = UI.getLivePlugin()
+    if not plugin or plugin._simpleui_suspended then return end
+    local Bottombar = package.loaded["screens/sui_bottombar"]
+    if Bottombar then Bottombar.refreshActionStates(plugin) end
+    local ScreenEngine = package.loaded["engines/sui_screen_engine"]
+    if ScreenEngine then ScreenEngine.syncActionStates() end
+end
+
+-- Seconds after a possible state change at which the states are read again:
+-- a server writes its pid file only once it has started.
+local _SETTLE_DELAYS = { 0.5, 2 }
+
+-- Brings the shown quick actions up to date with what they toggle, now and
+-- once slow toggles have settled. Called when KOReader's menu closes and
+-- after a System Action with a state ran (QA.afterDispatch).
+function QA.refreshStates()
+    UIManager:unschedule(_syncStates)
+    _syncStates()
+    for _i, delay in ipairs(_SETTLE_DELAYS) do
+        UIManager:scheduleIn(delay, _syncStates)
     end
 end
+
+-- After Dispatcher:execute(settings): refreshes the states when one of the
+-- actions run has a state the quick actions show.
+function QA.afterDispatch(settings)
+    if type(settings) ~= "table" then return end
+    for name in pairs(settings) do
+        if _DISPATCHER_STATE[name] then return QA.refreshStates() end
+    end
+end
+
+require("infra/sui_memory").onReset(function() UIManager:unschedule(_syncStates) end)
 
 function QA.getEntry(id)
     -- Custom QA
@@ -3011,14 +3026,10 @@ function QA.executeCustomQA(action_id, fm, show_unavailable_fn)
             local name = (cfg.label and cfg.label ~= "") and cfg.label or cfg.dispatcher_action
             _unavail(string.format(_("Action not available: %s"), name))
         elseif ok_disp and Dispatcher then
-            local state = _dispatcherState(cfg)
-            local before = state and state.recheck and _readState(state)
             local ok, err = pcall(function()
                 Dispatcher:execute({ [cfg.dispatcher_action] = true })
             end)
-            if ok and state and state.recheck then
-                _recheckState(state, before)
-            elseif not ok then
+            if not ok then
                 logger.warn("simpleui: dispatcher_action failed:", cfg.dispatcher_action, tostring(err))
                 _unavail(string.format(_("System action error: %s"), tostring(err)))
             end

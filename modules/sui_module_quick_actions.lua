@@ -477,6 +477,7 @@ local function makeInstance(inst_id)
         local qa_ids = validIds(ctx)
         return QA.resumeInPlace(content, qa_ids, function(w) return render(w, ctx, qa_ids) end)
     end
+    S.onActionStates = S.onResume
 
     function S.getHeight(ctx)
         local qa_pfx      = ctx.pfx_qa or ctx.pfx

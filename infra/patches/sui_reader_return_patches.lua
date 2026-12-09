@@ -625,7 +625,8 @@ end
 -- delivers only to the top widget. Since the screen sits on top, events like
 -- ShowColl / ShowCollList / ProfileExecute are never received by the FM. Fix:
 -- temporarily sink the screen to the bottom of the window stack so the FM's
--- plugins receive sendEvent normally, then restore.
+-- plugins receive sendEvent normally, then restore. Afterwards the quick
+-- actions follow any state the action changed (e.g. a server switched).
 -- ---------------------------------------------------------------------------
 
 local DISPATCHER_STATE = "_simpleui_dispatcher"
@@ -637,7 +638,7 @@ function M.patchDispatcher(plugin)
     if state then
         local orig_execute = Dispatcher.execute
 
-        HookState.add(state, Dispatcher, "execute", function(self, settings, exec_props)
+        local function executeUnderScreen(self, settings, exec_props)
             local SE = liveEngine()
             if not SE then return orig_execute(self, settings, exec_props) end
 
@@ -682,6 +683,13 @@ function M.patchDispatcher(plugin)
             if not ok2 then
                 logger.warn("simpleui: Dispatcher:execute error:", err)
             end
+        end
+
+        HookState.add(state, Dispatcher, "execute", function(self, settings, exec_props)
+            local res = executeUnderScreen(self, settings, exec_props)
+            local QA = package.loaded["features/sui_quickactions"]
+            if QA then QA.afterDispatch(settings) end
+            return res
         end)
     end
 end

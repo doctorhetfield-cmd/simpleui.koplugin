@@ -303,6 +303,7 @@ function M.onResume(content, ctx)
     if res == true and stops then registerStops(ctx, stops) end
     return res
 end
+M.onActionStates = M.onResume
 
 function M.getHeight(ctx)
     local qa_ids = SUISettings:readSetting(ctx.pfx .. ITEMS_KEY) or {}

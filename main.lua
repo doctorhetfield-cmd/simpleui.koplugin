@@ -38,46 +38,15 @@ local STATS_SYNC_STATE = "_simpleui_stats_sync"
 -- ---------------------------------------------------------------------------
 -- ReaderStatistics class-table accessor
 -- ---------------------------------------------------------------------------
--- KOReader loads plugins via dofile(), not require(), so the statistics plugin
--- is never registered in package.loaded under a predictable key. The path also
--- differs between platforms (Kobo: relative "plugins/…", Linux deb/Android:
--- absolute path under /usr/lib/koreader or the data dir). We try every known
--- strategy in order and cache the result so subsequent calls are free.
-local _rs_module_cache  -- nil = not yet resolved, false = not available
-
+-- The class table PluginLoader loaded and instantiates, so a patch on it
+-- reaches every live ReaderStatistics instance. nil when the statistics
+-- plugin is disabled or missing.
 local function _requireStatistics()
-    if _rs_module_cache ~= nil then return _rs_module_cache or nil end
-
-    -- 1. Check package.loaded for any key containing "statistics.koplugin".
-    --    On Kobo the key is "plugins/statistics.koplugin/main"; on other
-    --    platforms it may differ, so we scan all loaded modules.
-    for key, m in pairs(package.loaded) do
-        if type(key) == "string" and key:find("statistics.koplugin", 1, true) then
-            _rs_module_cache = m
-            return m
-        end
+    local ok, PluginLoader = pcall(require, "pluginloader")
+    if not (ok and PluginLoader) then return nil end
+    for _i, plugin in ipairs(PluginLoader.enabled_plugins or {}) do
+        if plugin.name == "statistics" then return plugin end
     end
-
-    -- 2. Scan package.path for a statistics.koplugin directory and dofile it,
-    --    exactly as PluginLoader does. This works on all platforms because
-    --    PluginLoader:loadPlugins() already added every plugin root to
-    --    package.path before SimpleUI:init() runs.
-    for path_entry in package.path:gmatch("[^;]+") do
-        -- path_entry looks like "/some/dir/statistics.koplugin/?.lua"
-        local plugin_root = path_entry:match("^(.*statistics%.koplugin)/")
-        if plugin_root then
-            local mainfile = plugin_root .. "/main.lua"
-            local ok, m = pcall(dofile, mainfile)
-            if ok and m then
-                _rs_module_cache = m
-                return m
-            end
-        end
-    end
-
-    -- Not available (statistics plugin disabled or not installed).
-    _rs_module_cache = false
-    return nil
 end
 
 local SimpleUIPlugin = WidgetContainer:new{
@@ -765,7 +734,6 @@ function SimpleUIPlugin:onTeardown()
     local style = package.loaded["features/sui_style"]
     if style and style.restoreUIFont then pcall(style.restoreUIFont) end
     pcall(function() QSBar.uninstall() end)
-    I18n.uninstall()
     -- Give modules with internal caches and scheduled work a chance to
     -- release them before their package.loaded entry is cleared, so the GC
     -- can collect the old tables right away.

@@ -79,6 +79,7 @@ M.ORDER = {
     close = {
         NATIVE_SHEETS         = 5,
         NATIVE_WIDGETS        = 6,
+        MENU_CLOSE            = 7,
         NAVBAR_RESTORE        = 10,
         BAR_INJECTION_CLOSE   = 20,
         RELOAD_BLOCKER        = 30,
