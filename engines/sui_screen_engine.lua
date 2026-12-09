@@ -345,22 +345,16 @@ local function buildEmptyState(w, h)
         dimen = Geom:new{ w = w, h = h },
         VerticalGroup:new{
             align = "center",
-            CenterContainer:new{
-                dimen = Geom:new{ w = w },
-                TextWidget:new{
-                    text = _("No books opened yet"),
-                    face = _face_empty_title,  -- smallinfofont: 22pt
-                    bold = true,
-                },
+            TextWidget:new{
+                text = _("No books opened yet"),
+                face = _face_empty_title,  -- smallinfofont: 22pt
+                bold = true,
             },
             VerticalSpan:new{ width = _EMPTY_GAP },
-            CenterContainer:new{
-                dimen = Geom:new{ w = w },
-                UI.makeColoredText{
-                    text    = _("Open a book to get started"),
-                    face    = _face_empty_sub,  -- x_smallinfofont: 20pt
-                    fgcolor = SUIStyle.COLOR.text_primary,
-                },
+            UI.makeColoredText{
+                text    = _("Open a book to get started"),
+                face    = _face_empty_sub,  -- x_smallinfofont: 20pt
+                fgcolor = SUIStyle.COLOR.text_primary,
             },
         },
     }
