@@ -31,6 +31,10 @@ msgstr "Todos os livros"
 msgid "Also used by the Collections module on the Home Screen."
 msgstr "Também usado pelo módulo Coleções na Tela Inicial."
 
+#: screens/sui_menu.lua:3163
+msgid "Always shows the file size, whatever the sort order. Turned off, the sort order picks the detail shown."
+msgstr "Sempre mostra o tamanho do arquivo, qualquer que seja a ordenação. Desativado, a ordenação define o detalhe exibido."
+
 msgid "Another"
 msgstr "Outro"
 
@@ -116,6 +120,10 @@ msgstr ""
 
 msgid "File Properties in List"
 msgstr "Propriedades do Arquivo na Lista"
+
+#: screens/sui_menu.lua:3160
+msgid "File Size in List"
+msgstr "Tamanho do Arquivo na Lista"
 
 #: features/library/sui_search_action.lua:47
 msgid "File search"

@@ -3157,6 +3157,10 @@ SimpleUIPlugin._buildMenus = function(self)
                     sub_item_table = {
                         bimCheck(_("File Properties in List"), "hide_file_info", true,
                             { help_text = _("Shows the file type and size of each book.") }),
+                        check(_("File Size in List"), FC.getListFileSize,
+                            function() FC.setListFileSize(not FC.getListFileSize()) end,
+                            { enabled_func = function() return not BIM:getSetting("hide_file_info") end,
+                              help_text = _("Always shows the file size, whatever the sort order. Turned off, the sort order picks the detail shown.") }),
                         -- Turning it on keeps a series mode already chosen in the file browser.
                         check(_("Series in List"),
                             function() return BIM:getSetting("series_mode") ~= nil end,
