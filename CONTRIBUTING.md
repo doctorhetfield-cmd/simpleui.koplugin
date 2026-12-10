@@ -126,21 +126,22 @@ git commit -m "Fix progress bar not updating after resume"
 
 ### Extracting translatable strings
 
-If you have Python 3 available, you can regenerate `simpleui.pot` from the source files by running the extraction script from the plugin root:
+If you have Python 3 available, you can regenerate `simpleui.pot` from the source files by running the extraction script:
 
 ```bash
-python3 extract_strings.py
+python3 scripts/extract_strings.py
 ```
 
 This script extracts both regular strings (`_()` and `_lc()`) and plural strings (`N_()` and `N_lc()`) with proper POT file formatting including file locations.
 
 ### Updating translation files
 
-After regenerating `simpleui.pot`, update existing `.po` files to include new strings:
+After regenerating `simpleui.pot`, add the new strings to each existing `.po` file as new entries, in alphabetical order, and leave the existing entries where they are. Do not run `msgmerge` on the `.po` files: it rewrites them in template order, which buries the new entries in a diff of thousands of lines.
+
+Check each file afterwards:
 
 ```bash
-# Using gettext tools (if available)
-msgmerge --update locale/<lang>.po locale/simpleui.pot
+msgfmt --statistics -c -o /dev/null locale/<lang>.po
 ```
 
 ### Code style

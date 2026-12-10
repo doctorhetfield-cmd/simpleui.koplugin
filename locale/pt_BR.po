@@ -45,6 +45,14 @@ msgstr "Autor A–Z"
 msgid "Badges"
 msgstr "Emblemas"
 
+#: screens/sui_menu.lua:1032
+msgid "Battery Icon"
+msgstr "Ícone da Bateria"
+
+#: screens/sui_menu.lua:1043
+msgid "Battery Percentage"
+msgstr "Porcentagem da Bateria"
+
 msgid "Book Covers"
 msgstr "Capas dos Livros"
 
@@ -59,6 +67,10 @@ msgstr "Navegação"
 
 msgid "Browsing, covers and folders"
 msgstr "Navegação, capas e pastas"
+
+#: screens/sui_menu.lua:1035
+msgid "Charge bar"
+msgstr "Barra de carga"
 
 #: modules/cover_stack/sui_cover_stack_sources.lua:452
 #: modules/cover_stack/sui_cover_stack_sources.lua:483
@@ -183,6 +195,10 @@ msgstr "Meus livros"
 msgid "Not configured"
 msgstr "Não configurado"
 
+#: screens/sui_menu.lua:1036
+msgid "Number inside"
+msgstr "Número dentro"
+
 msgid "On Hold (List View)"
 msgstr "Em Pausa (Visualização em Lista)"
 
@@ -227,6 +243,10 @@ msgstr "Barra de Progresso no Mosaico"
 
 msgid "Progress and Details"
 msgstr "Progresso e Detalhes"
+
+#: screens/sui_menu.lua:4380
+msgid "Progress bars get fully rounded ends, flat or framed."
+msgstr "As barras de progresso ficam com as pontas totalmente arredondadas, simples ou com moldura."
 
 msgid "Progress in List"
 msgstr "Progresso na Lista"
@@ -288,6 +308,10 @@ msgstr "Remover a imagem da capa desta pasta?"
 msgid "Reverse Sorting"
 msgstr "Inverter Ordenação"
 
+#: screens/sui_menu.lua:4379
+msgid "Rounded"
+msgstr "Arredondado"
+
 msgid "Search all subfolders"
 msgstr "Pesquisar em todas as subpastas"
 
@@ -325,6 +349,10 @@ msgstr "Pilhas por linha"
 #: modules/cover_stack/sui_cover_stack_menu.lua:146
 msgid "Subtitle"
 msgstr "Subtítulo"
+
+#: screens/sui_menu.lua:1034
+msgid "Symbol"
+msgstr "Símbolo"
 
 #: modules/cover_stack/sui_cover_stack_sources.lua:291
 msgid "Title A–Z"
@@ -1610,14 +1638,6 @@ msgstr "Barras"
 msgid "Battery"
 msgstr "Bateria"
 
-#: screens/sui_menu.lua:1032
-msgid "Battery Icon"
-msgstr "Ícone da Bateria"
-
-#: screens/sui_menu.lua:1043
-msgid "Battery Percentage"
-msgstr "Porcentagem da Bateria"
-
 #: modules/critter/reaction_lines.lua:184
 msgid "Battery low! Quick, adventure's calling!"
 msgstr "Bateria fraca! Rápido, a aventura chama!"
@@ -2059,10 +2079,6 @@ msgstr "Altera o tamanho dos menus ou das fontes"
 #: modules/critter/dialog.lua:331
 msgid "Chaos. I respect it."
 msgstr "Caos. Eu respeito."
-
-#: screens/sui_menu.lua:1035
-msgid "Charge bar"
-msgstr "Barra de carga"
 
 #: modules/critter/voice_lines.lua:86
 msgid "Charger. Now. Please."
@@ -6418,10 +6434,6 @@ msgstr "Agora só resta o livro."
 msgid "Nowhere exciting yet."
 msgstr "A lugar nenhum, por enquanto."
 
-#: screens/sui_menu.lua:1036
-msgid "Number inside"
-msgstr "Número dentro"
-
 #: engines/sui_book_grid.lua:1895 engines/sui_book_grid.lua:1896
 msgid "Number of Books"
 msgstr "Número de Livros"
@@ -8892,10 +8904,6 @@ msgstr "Barra de Deslize"
 #: screens/sui_menu.lua:991
 msgid "Swipe Indicator"
 msgstr "Indicador de Deslize"
-
-#: screens/sui_menu.lua:1034
-msgid "Symbol"
-msgstr "Símbolo"
 
 #: features/sui_quickactions.lua:1832 features/sui_quickactions.lua:1835
 #: features/sui_quickactions.lua:2519 features/sui_quickactions.lua:2607
