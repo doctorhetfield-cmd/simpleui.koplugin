@@ -33,6 +33,7 @@ local SUIStyle     = require("features/sui_style")
 local BookStats    = require("infra/stats/sui_stats_book")
 local Text         = require("infra/sui_text")
 local Chrome       = require("features/sui_module_chrome")
+local TagPills     = require("engines/sui_tag_pills")
 local PAD          = UI.PAD
 local LABEL_H      = UI.LABEL_H
 
@@ -54,6 +55,7 @@ local _BASE_COVER_GAP  = Screen:scaleBySize(16)  -- between cover and text colum
 local _BASE_TITLE_GAP  = Screen:scaleBySize(4)   -- before title
 local _BASE_AUTHOR_GAP = Screen:scaleBySize(6)   -- before author
 local _BASE_SERIES_GAP = Screen:scaleBySize(4)   -- before series (smaller — visually grouped with author)
+local _BASE_TAGS_GAP   = Screen:scaleBySize(6)   -- before the tag pills
 local _BASE_DESC_GAP   = Screen:scaleBySize(6)   -- before description
 -- Vertical gaps around the progress bar.
 -- The bar (LineWidget) has no internal padding — it starts and ends at exact pixels.
@@ -244,7 +246,7 @@ end
 -- "stats" item is one line made of the visible statistics, in their own order.
 -- Both orders go through Config.makeOrderedItems in the settings menu.
 
-local ITEM_IDS  = { "title", "author", "series", "description", "progress", "stats" }
+local ITEM_IDS  = { "title", "author", "series", "tags", "description", "progress", "stats" }
 local STAT_IDS  = { "percent", "book_days", "book_time", "book_remaining" }
 local MAIN_ORDER_KEY  = "currently_main_order"   -- pfx .. this
 local STATS_ORDER_KEY = "currently_stats_order"  -- pfx .. this
@@ -268,14 +270,18 @@ local function itemLabel(id)
     if id == "title"       then return _("Title") end
     if id == "author"      then return _("Author") end
     if id == "series"      then return _("Series") end
+    if id == "tags"        then return _("Tags") end
     if id == "description" then return _("Description") end
     if id == "progress"    then return _("Progress bar") end
     return _("Statistics")
 end
 
 -- Visibility of an item or statistic. The shipped default of every key is
--- written by sui_config.lua's applyFirstRunDefaults().
+-- written by sui_config.lua's applyFirstRunDefaults(); items in
+-- DEFAULT_OFF_ITEMS stay hidden while unset, on every screen.
+local DEFAULT_OFF_ITEMS = { series = true, tags = true }
 local function _showElem(pfx, key)
+    if DEFAULT_OFF_ITEMS[key] then return SUISettings:isTrue(pfx .. "currently_show_" .. key) end
     return SUISettings:nilOrTrue(pfx .. "currently_show_" .. key)
 end
 
@@ -360,6 +366,7 @@ local function _scaledLayoutDims(scale, styles)
         title_fs  = fs(_BASE_TITLE_FS,  8, styles.title),
         author_fs = fs(_BASE_AUTHOR_FS, 8, styles.author),
         series_fs = fs(_BASE_SERIES_FS, 7, styles.series),
+        tags_fs   = fs(_BASE_SERIES_FS, 7),
         desc_fs   = fs(_BASE_DESC_FS,   8, styles.description),
         stats_fs  = fs(_BASE_STATS_FS,  7, styles.stats),
 
@@ -367,6 +374,7 @@ local function _scaledLayoutDims(scale, styles)
         title_gap      = math.max(1, math.floor(_BASE_TITLE_GAP      * scale)),
         author_gap     = math.max(1, math.floor(_BASE_AUTHOR_GAP     * scale)),
         series_gap     = math.max(1, math.floor(_BASE_SERIES_GAP     * scale)),
+        tags_gap       = math.max(1, math.floor(_BASE_TAGS_GAP       * scale)),
         desc_gap       = math.max(1, math.floor(_BASE_DESC_GAP       * scale)),
         bar_gap_before = math.max(1, math.floor(_BASE_BAR_GAP_BEFORE * scale)),
         bar_gap_after  = math.max(1, math.floor(_BASE_BAR_GAP_AFTER  * scale)),
@@ -564,6 +572,14 @@ function M.build(w, ctx)
         end
     end
 
+    -- Tags of the book: its own keywords, or its Calibre tags. Only looked up
+    -- when the item is visible; none when the book ignores its metadata.
+    local tags = {}
+    if show.tags and not bd.ignore_meta then
+        tags = TagPills.tagList(require("features/library/sui_metadata_source")
+            .getBookKeywords(ctx.current_fp, bd.keywords))
+    end
+
     -- Text column width: full width minus the box's insets (padding plus
     -- any active border), cover, and cover gap. This is the BASE width,
     -- computed from the base cover size (D.COVER_W). When dynamic cover
@@ -702,6 +718,14 @@ function M.build(w, ctx)
                 truncation_char = "…",  -- ellipsis
             }
             meta_has_content = true
+
+        elseif elem == "tags" and show.tags and #tags > 0 then
+            local pills = TagPills.build{ tags = tags, size = LD.tags_fs, color = CLR_TEXT_SUB_EFF, max_w = tw }
+            if pills then
+                gap_before(LD.tags_gap)
+                meta[#meta+1] = pills
+                meta_has_content = true
+            end
 
         elseif elem == "description" and show.description and bd.description and bd.description ~= ""
                and not suppress_desc and desc_max_lines > 0 then
@@ -935,7 +959,7 @@ function M.build(w, ctx)
     local function resolvePlan()
         local plan_key = c and _layoutPlanKey({
             w, lf, raw_scale, raw_thumb_scale, layout, cover_gap,
-            _cover_ratio, ctx.has_wallpaper and 1 or 0, series_text, D.COVER_W,
+            _cover_ratio, ctx.has_wallpaper and 1 or 0, series_text, D.COVER_W, #tags > 0 and 1 or 0,
         }, bd)
         local found = plan_key and _findLayoutPlan(c, plan_key)
         if found then return found end
@@ -1167,6 +1191,10 @@ function M.getHeight(_ctx)
         -- Conservative: reserve one line regardless of whether the current
         -- book actually belongs to a series (same policy as author above).
         elems[#elems+1] = { series_gap, series_lh }
+    end
+    if show.tags then
+        -- Conservative, like the series: one pill line for every book.
+        elems[#elems+1] = { LD.tags_gap, TagPills.height(LD.tags_fs) }
     end
     if show.description then
         -- Conservative: reserve full DESC_MAX_LINES height regardless of

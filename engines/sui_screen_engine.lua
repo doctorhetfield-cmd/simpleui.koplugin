@@ -1584,7 +1584,8 @@ function ScreenWidget:_buildCtx()
                 show = {
                     title       = SUISettings:nilOrTrue(self._pfx .. "currently_show_title"),
                     author      = SUISettings:nilOrTrue(self._pfx .. "currently_show_author"),
-                    series      = SUISettings:nilOrTrue(self._pfx .. "currently_show_series"),
+                    series      = SUISettings:isTrue(self._pfx .. "currently_show_series"),
+                    tags        = SUISettings:isTrue(self._pfx .. "currently_show_tags"),
                     description = SUISettings:nilOrTrue(self._pfx .. "currently_show_description"),
                     progress    = SUISettings:nilOrTrue(self._pfx .. "currently_show_progress"),
                     stats       = SUISettings:nilOrTrue(self._pfx .. "currently_show_stats"),

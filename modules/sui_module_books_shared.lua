@@ -642,7 +642,8 @@ local function _bimFields(fp)
     end
     fields = {
         title = info.title, authors = info.authors, pages = info.pages,
-        description = description, ignore_meta = info.ignore_meta and true or false,
+        description = description, keywords = info.keywords,
+        ignore_meta = info.ignore_meta and true or false,
         resolved_at = os.time(),
     }
     _bim_fields[fp] = fields
@@ -706,6 +707,8 @@ function SH.getBookData(filepath, prefetched)
         title       = title,
         authors     = authors or "",
         description = not ignore_meta and bim and bim.description or "",
+        keywords    = not ignore_meta and bim and bim.keywords or nil,
+        ignore_meta = ignore_meta or false,
         pages       = pages,
         avg_time    = _avgPageTime(filepath, data),
         status      = type(summary) == "table" and summary.status or nil, -- "complete" | "abandoned" | nil
