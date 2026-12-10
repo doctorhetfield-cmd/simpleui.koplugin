@@ -1610,6 +1610,14 @@ msgstr "Barras"
 msgid "Battery"
 msgstr "Bateria"
 
+#: screens/sui_menu.lua:1032
+msgid "Battery Icon"
+msgstr "Ícone da Bateria"
+
+#: screens/sui_menu.lua:1043
+msgid "Battery Percentage"
+msgstr "Porcentagem da Bateria"
+
 #: modules/critter/reaction_lines.lua:184
 msgid "Battery low! Quick, adventure's calling!"
 msgstr "Bateria fraca! Rápido, a aventura chama!"
@@ -2051,6 +2059,10 @@ msgstr "Altera o tamanho dos menus ou das fontes"
 #: modules/critter/dialog.lua:331
 msgid "Chaos. I respect it."
 msgstr "Caos. Eu respeito."
+
+#: screens/sui_menu.lua:1035
+msgid "Charge bar"
+msgstr "Barra de carga"
 
 #: modules/critter/voice_lines.lua:86
 msgid "Charger. Now. Please."
@@ -6406,6 +6418,10 @@ msgstr "Agora só resta o livro."
 msgid "Nowhere exciting yet."
 msgstr "A lugar nenhum, por enquanto."
 
+#: screens/sui_menu.lua:1036
+msgid "Number inside"
+msgstr "Número dentro"
+
 #: engines/sui_book_grid.lua:1895 engines/sui_book_grid.lua:1896
 msgid "Number of Books"
 msgstr "Número de Livros"
@@ -8876,6 +8892,10 @@ msgstr "Barra de Deslize"
 #: screens/sui_menu.lua:991
 msgid "Swipe Indicator"
 msgstr "Indicador de Deslize"
+
+#: screens/sui_menu.lua:1034
+msgid "Symbol"
+msgstr "Símbolo"
 
 #: features/sui_quickactions.lua:1832 features/sui_quickactions.lua:1835
 #: features/sui_quickactions.lua:2519 features/sui_quickactions.lua:2607

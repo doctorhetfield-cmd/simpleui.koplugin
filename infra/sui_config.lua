@@ -398,6 +398,23 @@ function M.setWifiHideWhenOff(v)
     SUISettings:set("simpleui_topbar_wifi_hide_when_off", v)
 end
 
+-- Status bar battery: "glyph" (symbol font), "fill" (drawn, charge as a
+-- fill) or "number" (drawn, charge number inside).
+M.TOPBAR_BATTERY_STYLES = { "glyph", "fill", "number" }
+function M.getTopbarBatteryStyle()
+    return M.readChoice("simpleui_topbar_battery_style", M.TOPBAR_BATTERY_STYLES, "fill")
+end
+function M.setTopbarBatteryStyle(v)
+    SUISettings:set("simpleui_topbar_battery_style", v)
+end
+-- Charge percentage next to the battery (not used by the "number" style).
+function M.getTopbarBatteryPercent()
+    return SUISettings:isTrue("simpleui_topbar_battery_percent")
+end
+function M.setTopbarBatteryPercent(v)
+    SUISettings:set("simpleui_topbar_battery_percent", v)
+end
+
 -- "Start with Home Screen" lives in KOReader's own "start_with" setting, so the
 -- native Start With menu and the plugin menu share a single source of truth.
 local START_WITH_KEY        = "start_with"

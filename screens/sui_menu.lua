@@ -1028,6 +1028,27 @@ SimpleUIPlugin._buildMenus = function(self)
                     plugin:_scheduleRebuild()
                 end,
             },
+            Config.makeRadioSubmenuItem{
+                text    = _("Battery Icon"),
+                options = {
+                    { value = "glyph",  label = _("Symbol") },
+                    { value = "fill",   label = _("Charge bar") },
+                    { value = "number", label = _("Number inside") },
+                },
+                get     = Config.getTopbarBatteryStyle,
+                set     = Config.setTopbarBatteryStyle,
+                refresh = function() plugin:_scheduleRebuild() end,
+            },
+            {
+                text           = _("Battery Percentage"),
+                keep_menu_open = true,
+                enabled_func   = function() return Config.getTopbarBatteryStyle() ~= "number" end,
+                checked_func   = function() return Config.getTopbarBatteryPercent() end,
+                callback = function()
+                    Config.setTopbarBatteryPercent(not Config.getTopbarBatteryPercent())
+                    plugin:_scheduleRebuild()
+                end,
+            },
             {
                 text         = _("Settings on Long Tap"),
                 help_text    = _("When enabled, long-pressing the top bar opens its settings menu.\nDisable this to prevent the settings menu from appearing on long tap."),

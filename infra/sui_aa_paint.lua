@@ -21,7 +21,8 @@
 -- Used by modules/sui_module_clock.lua (analogue clock face),
 -- modules/sui_module_reading_goals.lua (goal progress rings),
 -- infra/sui_backdrop.lua (rounded backdrops and frames),
--- and features/library/sui_cover_widgets.lua (progress pentagon badge).
+-- features/library/sui_cover_widgets.lua (progress pentagon badge)
+-- and screens/sui_topbar_battery.lua (status bar battery and bolt).
 
 local Blitbuffer  = require("ffi/blitbuffer")
 local RasterCache = require("infra/sui_raster_cache")
@@ -99,6 +100,60 @@ function M.strokeCapsule(bb, ax, ay, bx, by, width, color, x0, y0, x1, y1)
     for py = miny, maxy do
         for px = minx, maxx do
             local cov = _capsuleCoverage(px, py, ax, ay, dx, dy, len2, half)
+            if cov > 0 then
+                if cov > 1 then cov = 1 end
+                local old = bb:getPixel(px, py):getColorRGB32()
+                bb:setPixel(px, py, Blitbuffer.ColorRGB32(
+                    math.floor(old.r + (ink.r - old.r) * cov + 0.5),
+                    math.floor(old.g + (ink.g - old.g) * cov + 0.5),
+                    math.floor(old.b + (ink.b - old.b) * cov + 0.5), 0xFF))
+            end
+        end
+    end
+end
+
+-- Signed distance from (px,py) to the edge of polygon `pts` ({x1,y1, x2,y2,
+-- ...}, closed). Negative = inside (even-odd rule), positive = outside.
+local function _polygonSDF(px, py, pts)
+    local n = #pts
+    local best, inside = math.huge, false
+    local jx, jy = pts[n - 1], pts[n]
+    for i = 1, n, 2 do
+        local ix, iy = pts[i], pts[i + 1]
+        local ex, ey = jx - ix, jy - iy
+        local len2 = ex * ex + ey * ey
+        local t = len2 > 0 and ((px - ix) * ex + (py - iy) * ey) / len2 or 0
+        if t < 0 then t = 0 elseif t > 1 then t = 1 end
+        local dx, dy = px - (ix + t * ex), py - (iy + t * ey)
+        local d2 = dx * dx + dy * dy
+        if d2 < best then best = d2 end
+        if (iy > py) ~= (jy > py) and px < ix + (py - iy) * (jx - ix) / (jy - iy) then
+            inside = not inside
+        end
+        jx, jy = ix, iy
+    end
+    local d = math.sqrt(best)
+    return inside and -d or d
+end
+
+-- Fills polygon `pts` ({x1,y1, x2,y2, ...}, in screen coordinates) grown by
+-- `grow` pixels on every side, in `color`, onto a screen buffer: each pixel
+-- is blended over what is already there. Clipped to [x0,x1] x [y0,y1] and to
+-- the buffer.
+function M.fillPolygon(bb, pts, grow, color, x0, y0, x1, y1)
+    local minx, miny, maxx, maxy = math.huge, math.huge, -math.huge, -math.huge
+    for i = 1, #pts, 2 do
+        minx, maxx = math.min(minx, pts[i]), math.max(maxx, pts[i])
+        miny, maxy = math.min(miny, pts[i + 1]), math.max(maxy, pts[i + 1])
+    end
+    local ink = color:getColorRGB32()
+    minx = math.max(x0, 0, math.floor(minx - grow - 1))
+    maxx = math.min(x1, bb:getWidth() - 1, math.floor(maxx + grow + 1))
+    miny = math.max(y0, 0, math.floor(miny - grow - 1))
+    maxy = math.min(y1, bb:getHeight() - 1, math.floor(maxy + grow + 1))
+    for py = miny, maxy do
+        for px = minx, maxx do
+            local cov = grow + 0.5 - _polygonSDF(px + 0.5, py + 0.5, pts)
             if cov > 0 then
                 if cov > 1 then cov = 1 end
                 local old = bb:getPixel(px, py):getColorRGB32()

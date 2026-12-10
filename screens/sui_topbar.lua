@@ -26,6 +26,7 @@ local SUIStyle    = require("features/sui_style")
 local Accent      = require("infra/sui_accent")
 local Bluetooth   = require("screens/sui_bluetooth")
 local Wifi        = require("infra/sui_wifi")
+local BatteryIcon = require("screens/sui_topbar_battery")
 
 local M = {}
 
@@ -207,12 +208,14 @@ function M.getTopbarInfo()
             info.charging    = powerd:isCharging() == true
             local chd        = powerd:isCharged()
             info.battery_sym = SUIStyle.batteryIcon(cap, info.charging, chd)
+            info.battery_bolt = info.charging and not chd
             if Device:hasAuxBattery() and powerd:isAuxBatteryConnected() then
                 local aux_cap = powerd:getAuxCapacity()
                 if type(aux_cap) == "number" then
-                    info.aux_battery     = aux_cap
-                    info.aux_battery_sym = SUIStyle.batteryIcon(
-                        aux_cap, powerd:isAuxCharging(), powerd:isAuxCharged())
+                    local aux_charging, aux_charged = powerd:isAuxCharging(), powerd:isAuxCharged()
+                    info.aux_battery      = aux_cap
+                    info.aux_battery_sym  = SUIStyle.batteryIcon(aux_cap, aux_charging, aux_charged)
+                    info.aux_battery_bolt = aux_charging == true and not aux_charged
                 end
             end
         end)
@@ -312,8 +315,11 @@ end
 -- ---------------------------------------------------------------------------
 
 -- Resolves what the bar shows right now into plain data:
---   zones  — visible items per zone, each { icon, label, nerd, max_w }
+--   zones  — visible items per zone, each { icon, label, nerd, max_w }, or
+--            { parts } for drawn batteries: a list of { battery = { level,
+--            charging, style } } and { text } entries
 --   labels — every label text, in build order (left, right, center)
+--   batteries — every drawn battery's charge level, in build order
 --   shape  — everything that determines the rendered layout except the label
 --            texts; two bars with the same shape differ only in their labels
 local function resolveBar()
@@ -358,9 +364,27 @@ local function resolveBar()
         end,
         battery = function()
             if not info.battery then return nil, nil end
-            local label = info.battery .. "%"
+            local style   = Config.getTopbarBatteryStyle()
+            local percent = Config.getTopbarBatteryPercent()
+            if style ~= "glyph" then
+                -- Drawn batteries: charge inside each one ("number"), or
+                -- optionally as a label after it ("fill").
+                local parts = {}
+                local function add(level, bolt)
+                    level = math.floor(level)
+                    parts[#parts + 1] = { battery = { level = level, charging = bolt, style = style } }
+                    if style == "fill" and percent then parts[#parts + 1] = { text = " " .. level .. "%" } end
+                end
+                add(info.battery, info.battery_bolt)
+                if info.aux_battery then
+                    parts[#parts + 1] = { text = " +" }
+                    add(info.aux_battery, info.aux_battery_bolt)
+                end
+                return nil, nil, false, nil, parts
+            end
+            local label = percent and (info.battery .. "%") or ""
             if info.aux_battery then
-                label = label .. " +" .. (info.aux_battery_sym or "") .. info.aux_battery .. "%"
+                label = label .. " +" .. (info.aux_battery_sym or "") .. (percent and (info.aux_battery .. "%") or "")
             end
             return info.battery_sym, label, true
         end,
@@ -388,9 +412,11 @@ local function resolveBar()
         for _, key in ipairs(order) do
             local builder = item_builders[key]
             if builder and (tb_cfg.side[key] or "hidden") ~= "hidden" then
-                local icon, label, nerd, max_w = builder()
+                local icon, label, nerd, max_w, parts = builder()
                 if label == "" then label = nil end
-                if icon or label then
+                if parts then
+                    items[#items + 1] = { parts = parts }
+                elseif icon or label then
                     items[#items + 1] = { icon = icon, label = label, nerd = nerd, max_w = max_w }
                 end
             end
@@ -416,6 +442,7 @@ local function resolveBar()
         },
         show_swipe = (not center_has_items) and SUISettings:nilOrTrue("simpleui_topbar_swipe_indicator"),
         labels     = {},
+        batteries  = {},
     }
     bar.surface = _getBarSurface()
 
@@ -427,9 +454,24 @@ local function resolveBar()
     for _, zone in ipairs({ "left", "right", "center" }) do
         local parts = {}
         for i, item in ipairs(bar.zones[zone] or {}) do
-            parts[i] = table.concat({ item.icon or "", item.nerd and "n" or "t",
-                                      item.label and "L" or "-", item.max_w or "" }, "|")
-            if item.label then bar.labels[#bar.labels + 1] = item.label end
+            if item.parts then
+                -- Labels and charge levels change in place; the rest is shape.
+                local kinds = {}
+                for j, part in ipairs(item.parts) do
+                    if part.battery then
+                        kinds[j] = "B" .. part.battery.style .. (part.battery.charging and "+" or "")
+                        bar.batteries[#bar.batteries + 1] = part.battery.level
+                    else
+                        kinds[j] = "L"
+                        bar.labels[#bar.labels + 1] = part.text
+                    end
+                end
+                parts[i] = table.concat(kinds, ",")
+            else
+                parts[i] = table.concat({ item.icon or "", item.nerd and "n" or "t",
+                                          item.label and "L" or "-", item.max_w or "" }, "|")
+                if item.label then bar.labels[#bar.labels + 1] = item.label end
+            end
         end
         shapes[#shapes + 1] = table.concat(parts, ";")
     end
@@ -450,8 +492,20 @@ function M.buildTopbarWidget(bar)
     local icon_face = Font:getFace(SUIStyle.FACE_ICONS, M.TOPBAR_FS())
     local fg        = Backdrop.contentColors(bar.surface)
 
-    -- Label widgets in the order of bar.labels, kept for in-place updates.
-    local label_widgets = {}
+    -- Label and battery widgets in the order of bar.labels and bar.batteries,
+    -- kept for in-place updates.
+    local label_widgets, battery_widgets = {}, {}
+
+    local function addLabel(group, text, max_w)
+        local label = Core.trackDimen(TextWidget:new{
+            text      = text,
+            face      = face,
+            fgcolor   = fg,
+            max_width = max_w,
+        })
+        group[#group + 1] = label
+        label_widgets[#label_widgets + 1] = label
+    end
 
     local function buildSideGroup(items)
         local group = HorizontalGroup:new{}
@@ -468,15 +522,21 @@ function M.buildTopbarWidget(bar)
                     fgcolor = fg,
                 }
             end
-            if item.label then
-                local label = Core.trackDimen(TextWidget:new{
-                    text      = item.label,
-                    face      = face,
-                    fgcolor   = fg,
-                    max_width = item.max_w,
-                })
-                group[#group + 1] = label
-                label_widgets[#label_widgets + 1] = label
+            if item.label then addLabel(group, item.label, item.max_w) end
+            for _, part in ipairs(item.parts or {}) do
+                if part.battery then
+                    local battery = BatteryIcon:new{
+                        style    = part.battery.style,
+                        level    = part.battery.level,
+                        charging = part.battery.charging,
+                        face     = face,
+                        fgcolor  = fg,
+                    }
+                    group[#group + 1] = battery
+                    battery_widgets[#battery_widgets + 1] = battery
+                else
+                    addLabel(group, part.text)
+                end
             end
         end
         return group
@@ -525,7 +585,7 @@ function M.buildTopbarWidget(bar)
         background    = nil,
         row,
     }
-    root._sui_bar = { shape = bar.shape, labels = label_widgets }
+    root._sui_bar = { shape = bar.shape, labels = label_widgets, batteries = battery_widgets }
     local surface = bar.surface
     if surface.strength > 0 or surface.border_sz > 0 then
         local orig_paint = root.paintTo
@@ -552,7 +612,12 @@ local function patchLabels(topbar, bar)
     for i, widget in ipairs(built.labels) do
         updates[i] = { widget = widget, text = bar.labels[i] }
     end
-    return _getCore().setTextsInPlace(updates)
+    local changed = _getCore().setTextsInPlace(updates)
+    if not changed then return nil end
+    for i, widget in ipairs(built.batteries) do
+        if widget:setLevel(bar.batteries[i]) then changed[#changed + 1] = widget end
+    end
+    return changed
 end
 
 local function _showTopbarSettingsWindow(plugin)
