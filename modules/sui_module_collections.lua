@@ -26,7 +26,6 @@ local GridRenderer   = require("engines/sui_book_grid")
 local GroupCell      = require("engines/sui_group_cell")
 local CoverOverrides = require("features/library/sui_cover_overrides")
 local GroupActions   = require("features/library/sui_group_actions")
-local ScreenNav      = require("infra/sui_screen_nav")
 local SUISettings    = require("infra/sui_store")
 local SUIStyle       = require("features/sui_style")
 local Chrome       = require("features/sui_module_chrome")
@@ -270,30 +269,7 @@ end
 -- Opening a collection
 -- ---------------------------------------------------------------------------
 
--- Shows the collection in the file manager. Showing it closes the open
--- screen, whose state is kept; going back returns to that screen instead of
--- the list of collections.
-local function openCollection(coll_name)
-    local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
-    local fm = ok_fm and FM and FM.instance
-    if not fm then return end
-
-    local screen_id = ScreenNav.handOff(function()
-        if fm.collections and type(fm.collections.onShowColl) == "function" then
-            pcall(function() fm.collections:onShowColl(coll_name) end)
-        elseif fm.collections and type(fm.collections.onShowCollList) == "function" then
-            pcall(function() fm.collections:onShowCollList() end)
-        end
-    end)
-
-    local booklist = fm.collections and fm.collections.booklist_menu
-    if booklist and screen_id then
-        booklist.onReturn = function()
-            booklist.close_callback()
-            ScreenNav.reopen(screen_id)
-        end
-    end
-end
+local openCollection = GroupActions.openCollection
 
 -- ---------------------------------------------------------------------------
 -- Cell

@@ -29,6 +29,14 @@
 --     args.connect_rule         -- source metadata rule instead (see sui_rule_collections)
 --     args.parent               -- optional flow sheet to show the pages on; the sheet
 --                                  closes once the collection is created
+--
+--   GroupActions.openCollection(name)
+--     Shows the collection in the file manager; going back returns to the
+--     screen it was opened from.
+--
+--   GroupActions.openFolder(path, fm)
+--     Navigates the live file manager to `path`. `fm` is used only when no
+--     live instance exists. Returns false when there is no file chooser.
 
 local _ = require("infra/sui_i18n").translate
 local N_ = require("infra/sui_i18n").ngettext
@@ -168,6 +176,54 @@ function GroupActions.createCollection(args)
         page.flow = true
         sheet = ActionSheet.show(page)
     end
+end
+
+-- Shows the collection in the file manager. Showing it closes the open
+-- screen, whose state is kept; going back returns to that screen instead of
+-- the list of collections.
+function GroupActions.openCollection(coll_name)
+    local ScreenNav = require("infra/sui_screen_nav")
+    local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
+    local fm = ok_fm and FM and FM.instance
+    if not fm then return end
+
+    local screen_id = ScreenNav.handOff(function()
+        if fm.collections and type(fm.collections.onShowColl) == "function" then
+            pcall(function() fm.collections:onShowColl(coll_name) end)
+        elseif fm.collections and type(fm.collections.onShowCollList) == "function" then
+            pcall(function() fm.collections:onShowCollList() end)
+        end
+    end)
+
+    local booklist = fm.collections and fm.collections.booklist_menu
+    if booklist and screen_id then
+        booklist.onReturn = function()
+            booklist.close_callback()
+            ScreenNav.reopen(screen_id)
+        end
+    end
+end
+
+-- Opens `path` in the live file manager (`fm` is the fallback when none is
+-- live). Returns false when there is no file chooser to navigate.
+function GroupActions.openFolder(path, fm)
+    local live_fm = package.loaded["apps/filemanager/filemanager"]
+    live_fm = live_fm and live_fm.instance
+    local effective_fm = live_fm or fm
+    if not (effective_fm and effective_fm.file_chooser) then return false end
+    -- The pending flag makes _doShowHS abort: the FileChooser teardown inside
+    -- changeToPath looks like a fullscreen close to the window hooks. The
+    -- suppress flag marks the path change as programmatic.
+    effective_fm._sui_show_folder_pending    = true
+    effective_fm._navbar_suppress_path_change = true
+    effective_fm.file_chooser:changeToPath(path)
+    effective_fm._navbar_suppress_path_change = nil
+    effective_fm._sui_show_folder_pending = nil
+    -- onPathChanged was suppressed, so refresh the title bar breadcrumb here.
+    if effective_fm.updateTitleBarPath then
+        pcall(function() effective_fm:updateTitleBarPath(path, false) end)
+    end
+    return true
 end
 
 return GroupActions

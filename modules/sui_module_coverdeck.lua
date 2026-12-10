@@ -1328,14 +1328,18 @@ local function build(id, w, ctx)
     end
 
     -- Progress bar: wrapped in a single-child container so updateStats can
-    -- replace the bar without touching the surrounding VerticalGroup.
+    -- replace the bar without touching the surrounding VerticalGroup. The
+    -- container spans the centre slot; the bar spans only the cover, which
+    -- leaves the slot's right edge to the cover shadow. Not mirrored in RTL,
+    -- like the covers.
     local progress_widget
     if show_progress then
-        local _bar_w = center_w
+        local _bar_w = math.max(1, center_w - SUIStyle.coverShadowOffset(SUIStyle.SHADOW_MODULES))
         local _bar_h = bar_h
         local _init_bar = UI.progressBar(_bar_w, bd.percent, _bar_h, ink.bar_fg, ink.bar_bg)
         local bar_container = OverlapGroup:new{
-            dimen = _init_bar:getSize(),
+            dimen = Geom:new{ w = center_w, h = _init_bar:getSize().h },
+            allow_mirroring = false,
             _init_bar,
         }
         local function _update_bar(_nb, nd)
@@ -1671,7 +1675,7 @@ local function getMenuItems(id, ctx_menu)
             end
             if pcall(require, "readcollection") then
                 options[#options + 1] = {
-                    label    = _lc("Collections"),
+                    label    = _lc("Collection"),
                     selected = function(source) return collectionNameOf(source) ~= nil end,
                     sub_item_table_func = function()
                         return Config.appendRadioItems({}, {

@@ -3077,37 +3077,9 @@ function QA.executeCustomQA(action_id, fm, show_unavailable_fn)
         end
 
     elseif cfg.path and cfg.path ~= "" then
-        -- Same live-FM resolution as above — this is what makes a folder
-        -- Quick Action land on the tapped folder every time instead of
-        -- silently updating a detached/stale FM object while the visible
-        -- one stays on whatever folder it last showed.
-        local live_fm = package.loaded["apps/filemanager/filemanager"]
-        live_fm = live_fm and live_fm.instance
-        local effective_fm = live_fm or fm
-        if effective_fm and effective_fm.file_chooser then
-            -- Set _sui_show_folder_pending before changeToPath: the FileChooser
-            -- teardown that changeToPath triggers internally is seen by
-            -- the window hooks as a fullscreen-widget close, which would
-            -- otherwise schedule a spurious _doShowHS. The flag tells
-            -- _doShowHS to abort. _navbar_suppress_path_change additionally
-            -- tells fm_self.onPathChanged this is programmatic navigation,
-            -- not a user-driven directory change (see infra/patches/sui_filemanager_patches.lua).
-            -- Mirrors the identical pattern in _goHome() above.
-            effective_fm._sui_show_folder_pending    = true
-            effective_fm._navbar_suppress_path_change = true
-            effective_fm.file_chooser:changeToPath(cfg.path)
-            effective_fm._navbar_suppress_path_change = nil
-            -- _doShowHS clears the flag; clear it here too in case it was
-            -- never consumed (e.g. _doShowHS was skipped for another reason).
-            effective_fm._sui_show_folder_pending = nil
-            -- onPathChanged (skipped above via _navbar_suppress_path_change)
-            -- is what normally updates the title bar breadcrumb on a folder
-            -- change — since it didn't run, do it explicitly here, exactly
-            -- like _goHome() does for its own suppressed changeToPath call.
-            if effective_fm.updateTitleBarPath then
-                pcall(function() effective_fm:updateTitleBarPath(cfg.path, false) end)
-            end
-        end
+        -- Live FM resolution lives in the helper, so a folder Quick Action always
+        -- lands on the tapped folder.
+        require("features/library/sui_group_actions").openFolder(cfg.path, fm)
 
     else
         _unavail(_("No folder, collection or plugin configured.\nGo to Simple UI → Settings → Quick Actions to set one."))

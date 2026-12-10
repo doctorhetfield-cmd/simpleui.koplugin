@@ -2439,15 +2439,22 @@ function SUIWindow.ListRow(opts)
         end
 
         if has_value then
+            -- A mark or icon after the value is kept apart from it by the
+            -- gap the chevron has.
+            local val_gap = (opts.checked ~= nil or (opts.right_icon and opts.right_icon ~= ""))
+                and SZ(Screen:scaleBySize(6)) or 0
             table.insert(right_hg, RightContainer:new{
                 dimen = Geom:new{ w = val_w, h = left_h },
-                UI.makeAccentText({
-                    text                   = opts.right_value,
-                    face                   = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_DETAIL)),
-                    max_width              = val_w,
-                    alignment              = "right",
-                    truncate_with_ellipsis = true,
-                }, _clrPrimary()),
+                HorizontalGroup:new{ align = "center",
+                    UI.makeAccentText({
+                        text                   = opts.right_value,
+                        face                   = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_DETAIL)),
+                        max_width              = val_w - val_gap,
+                        alignment              = "right",
+                        truncate_with_ellipsis = true,
+                    }, _clrPrimary()),
+                    HorizontalSpan:new{ width = val_gap },
+                },
             })
         end
 

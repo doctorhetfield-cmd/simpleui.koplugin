@@ -14,11 +14,29 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Generator: Poedit 3.9\n"
 
+#: modules/cover_stack/sui_cover_stack_sources.lua:53
+msgid "%d BOOK"
+msgid_plural "%d BOOKS"
+msgstr[0] "%d LIVRO"
+msgstr[1] "%d LIVROS"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:225
+msgid "(missing)"
+msgstr "(em falta)"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:545
+msgid "All books"
+msgstr "Todos os livros"
+
 msgid "Also used by the Collections module on the Home Screen."
 msgstr "Também usado pelo módulo Coleções no Ecrã Inicial."
 
 msgid "Another"
 msgstr "Outro"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:292
+msgid "Author A–Z"
+msgstr "Autor A–Z"
 
 msgid "Badges"
 msgstr "Emblemas"
@@ -38,6 +56,11 @@ msgstr "Navegação"
 msgid "Browsing, covers and folders"
 msgstr "Navegação, capas e pastas"
 
+#: modules/cover_stack/sui_cover_stack_sources.lua:452
+#: modules/cover_stack/sui_cover_stack_sources.lua:483
+msgid "COLLECTION"
+msgstr "COLEÇÃO"
+
 #: features/library/sui_search_action.lua:49
 msgid "Calibre metadata search"
 msgstr "Procurar em metadados do Calibre"
@@ -51,11 +74,20 @@ msgstr "Escolher um livro"
 msgid "Choose cover image…"
 msgstr "Escolher imagem da capa…"
 
+#: modules/cover_stack/sui_cover_stack_sources.lua:293
+msgid "Collection order"
+msgstr "Ordem da coleção"
+
 msgid "Colors, fonts and icons"
 msgstr "Cores, tipos de letra e ícones"
 
 msgid "Could not copy the image to this folder."
 msgstr "Não foi possível copiar a imagem para esta pasta."
+
+#: modules/cover_stack/sui_module_cover_stack.lua:286
+#: modules/sui_moduleregistry.lua:193
+msgid "Cover Stack"
+msgstr "Pilha de Capas"
 
 msgid "Covers in List View"
 msgstr "Capas na Vista de Lista"
@@ -107,6 +139,10 @@ msgstr "Itens por Página"
 msgid "Landscape Mosaic Mode"
 msgstr "Modo de Mosaico na Horizontal"
 
+#: modules/cover_stack/sui_cover_stack_sources.lua:289
+msgid "Last opened"
+msgstr "Última abertura"
+
 #: features/library/sui_search_action.lua:48
 msgid "Library search"
 msgstr "Pesquisa na biblioteca"
@@ -120,6 +156,24 @@ msgid ""
 msgstr ""
 "Aspeto das barras de progresso no Ecrã Inicial. As barras de progresso da "
 "lista da Biblioteca definidas como \"Estilo\" seguem esta opção."
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:218
+#: modules/cover_stack/sui_cover_stack_sources.lua:225
+msgid "Long press to configure"
+msgstr "Pressão longa para configurar"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:281
+msgid "More Books"
+msgstr "Mais livros"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:442
+msgid "My Books"
+msgstr "Os meus livros"
+
+#: modules/cover_stack/sui_module_cover_stack.lua:145
+#: modules/cover_stack/sui_module_cover_stack.lua:188
+msgid "Not configured"
+msgstr "Não configurado"
 
 msgid "On Hold (List View)"
 msgstr "Em Pausa (Vista de Lista)"
@@ -169,6 +223,54 @@ msgstr "Progresso e Detalhes"
 msgid "Progress in List"
 msgstr "Progresso na Lista"
 
+#: modules/cover_stack/sui_cover_stack_sources.lua:508
+msgid "READ %d DAY AGO"
+msgid_plural "READ %d DAYS AGO"
+msgstr[0] "LIDO HÁ %d DIA"
+msgstr[1] "LIDO HÁ %d DIAS"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:505
+msgid "READ %d HOUR AGO"
+msgid_plural "READ %d HOURS AGO"
+msgstr[0] "LIDO HÁ %d HORA"
+msgstr[1] "LIDO HÁ %d HORAS"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:501
+msgid "READ %d MINUTE AGO"
+msgid_plural "READ %d MINUTES AGO"
+msgstr[0] "LIDO HÁ %d MINUTO"
+msgstr[1] "LIDO HÁ %d MINUTOS"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:516
+msgid "READ %d MONTH AGO"
+msgid_plural "READ %d MONTHS AGO"
+msgstr[0] "LIDO HÁ %d MÊS"
+msgstr[1] "LIDO HÁ %d MESES"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:512
+msgid "READ %d WEEK AGO"
+msgid_plural "READ %d WEEKS AGO"
+msgstr[0] "LIDO HÁ %d SEMANA"
+msgstr[1] "LIDO HÁ %d SEMANAS"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:519
+msgid "READ %d YEAR AGO"
+msgid_plural "READ %d YEARS AGO"
+msgstr[0] "LIDO HÁ %d ANO"
+msgstr[1] "LIDO HÁ %d ANOS"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:498
+msgid "READ JUST NOW"
+msgstr "LIDO AGORA MESMO"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:547
+msgid "Random collection"
+msgstr "Coleção aleatória"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:290
+msgid "Recently added"
+msgstr "Adicionados recentemente"
+
 msgid "Remove cover image"
 msgstr "Remover imagem da capa"
 
@@ -195,6 +297,30 @@ msgstr "Mostrar todos os livros aqui"
 
 msgid "Show Uncategorized Books"
 msgstr "Mostrar Livros Sem Categoria"
+
+#: modules/cover_stack/sui_cover_stack_menu.lua:80
+msgid "Sort covers by"
+msgstr "Ordenar capas por"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:549
+msgid "Specific collection"
+msgstr "Coleção específica"
+
+#: modules/cover_stack/sui_cover_stack_menu.lua:123
+msgid "Stack %1"
+msgstr "Pilha %1"
+
+#: modules/cover_stack/sui_cover_stack_menu.lua:113
+msgid "Stacks per row"
+msgstr "Pilhas por linha"
+
+#: modules/cover_stack/sui_cover_stack_menu.lua:146
+msgid "Subtitle"
+msgstr "Subtítulo"
+
+#: modules/cover_stack/sui_cover_stack_sources.lua:291
+msgid "Title A–Z"
+msgstr "Título A–Z"
 
 msgid "Uniform Aspect Ratio (2:3)"
 msgstr "Proporção Uniforme (2:3)"

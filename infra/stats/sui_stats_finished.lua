@@ -518,9 +518,20 @@ local function _goneEntry(ledger, md5)
     return entry and entry.gone and entry or nil
 end
 
+--- Rebuilds the screens on display, which the stale flag alone leaves as they
+--- are until they are shown again. For edits made from a window over them.
+function Finished.refreshShownScreens()
+    local ScreenEngine = package.loaded["engines/sui_screen_engine"]
+    if not (ScreenEngine and ScreenEngine.visibleScreenIds) then return end
+    for _i, id in ipairs(ScreenEngine.visibleScreenIds()) do
+        ScreenEngine.refreshScreen(id, false)
+    end
+end
+
 local function _commitGone(ledger)
     _finishedBooksStore().save(ledger)
     _countsChanged(false)
+    Finished.refreshShownScreens()
 end
 
 --- Removes the entry of a finished book whose file is gone.
@@ -552,6 +563,7 @@ end
 local function _commitManual(ledger)
     _finishedBooksStore().save(ledger)
     _countsChanged(false)
+    Finished.refreshShownScreens()
 end
 
 local function _bulkKey(year)

@@ -789,11 +789,15 @@ end
 local WIDGET_SOURCE_METHODS = { "init", "onCloseWidget", "onShow", "onClose" }
 
 -- True when the widget class is implemented by a plugin other than this one.
--- Native widgets resolve to files under frontend/, so they never match.
+-- Native widgets resolve to files under frontend/, so they never match. The
+-- methods are read from the class: a native widget whose instance had
+-- methods replaced by another plugin is still native.
 local function _isForeignPluginWidget(widget)
+    local class = getmetatable(widget)
+    if type(class) ~= "table" then return false end
     local own_dir = SUIPaths.getPluginDir()
     for _, name in ipairs(WIDGET_SOURCE_METHODS) do
-        local fn = widget[name]
+        local fn = class[name]
         local info = type(fn) == "function" and debug.getinfo(fn, "S")
         local src = info and info.source
         if src and src:find("plugins/", 1, true) and not src:find(own_dir, 1, true) then

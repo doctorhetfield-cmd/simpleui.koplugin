@@ -103,11 +103,12 @@ local function newTextBox(text, size, width, max_h)
 end
 
 -- Returns a text box no taller than max_h: the largest font size in
--- [min_size, max_size] that fits, else an ellipsised box at min_size.
+-- [min_size, max_size] that fits with no word split across lines, else an
+-- ellipsised box at min_size.
 local function fitText(text, width, max_h, max_size, min_size)
     for size = max_size, min_size, -1 do
         local box = newTextBox(text, size, width)
-        if box:getSize().h <= max_h then return box end
+        if box:getSize().h <= max_h and not box.has_split_inside_word then return box end
         box:free(true)
     end
     local face = Font:getFace(SUIStyle.FACE_REGULAR, min_size)

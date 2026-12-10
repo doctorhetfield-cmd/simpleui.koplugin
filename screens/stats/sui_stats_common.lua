@@ -142,10 +142,18 @@ local function _writeSummaryStarted(filepath, date_str)
     end)
 end
 
+-- Rebuilds the screens on display after an edit made from a window over them.
+local function _refreshShownScreens()
+    local Finished = package.loaded["infra/stats/sui_stats_finished"]
+    if Finished then Finished.refreshShownScreens() end
+end
+
 local function _writeSummaryExclude(filepath, excluded)
-    return _updateSummary(filepath, function(summary)
+    local ok = _updateSummary(filepath, function(summary)
         summary.exclude_from_goals = excluded and true or nil
     end)
+    if ok then _refreshShownScreens() end
+    return ok
 end
 
 -- Sets the book's status (nil for none) the way KOReader's status buttons do.
@@ -170,7 +178,9 @@ end
 
 -- Sets the book's status to "reading", so it leaves the finished books.
 local function _markBookReading(filepath)
-    return _setBookStatus(filepath, "reading")
+    local ok = _setBookStatus(filepath, "reading")
+    if ok then _refreshShownScreens() end
+    return ok
 end
 
 -- Removes keys from the summary (used by the Reset button to revert to the
@@ -242,6 +252,7 @@ local function _makeDateCard(inner_w, PAD_H,
             on_submit   = function(text)
                 if write_fn(filepath, text) then
                     on_saved(text)
+                    _refreshShownScreens()
                 end
             end,
             buttons     = {
@@ -251,6 +262,7 @@ local function _makeDateCard(inner_w, PAD_H,
                     callback = function()
                         delete_fn(filepath)
                         on_saved(original)
+                        _refreshShownScreens()
                     end,
                 },
             },
