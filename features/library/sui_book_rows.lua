@@ -1,6 +1,6 @@
 -- sui_book_rows.lua — Simple UI
 -- Book rows of the detailed list views: cover, title over series and authors,
--- and the reading progress over the file info on the right.
+-- and the reading progress over the file info pill on the right.
 --
 -- Public API:
 --   BookRows.progressText(book_info, pages, settings)   -- "4 %", "Finished – 3 pages", nil
@@ -111,11 +111,11 @@ local function _dotsBar(w, h, filled, big, pitch)
     return _Dots:new{ dimen = Geom:new{ w = w, h = h }, filled = filled, big = big, pitch = pitch }
 end
 
--- "EPUB  4.5 MB", with a shade mark for a book that has annotations.
+-- "EPUB · 4.5 MB", with a shade mark for a book that has annotations.
 function M.fileInfoText(filetype, size, annotated, no_provider)
     if no_provider then return size end
     local text = (annotated and "\u{2592}  " or "") .. filetype
-    return size and (text .. "  " .. size) or text
+    return size and (text .. " · " .. size) or text
 end
 
 function M.seriesLine(series, index)
@@ -219,9 +219,12 @@ function M.build(item, dimen, opts)
         pills_line = fitsUnder(extra)
     end
     if progress and not bar_line then right[#right + 1] = line(progress, info_size) end
-    if not settings.hide_file_info and opts.fileinfo then
+    local wfile = not settings.hide_file_info and opts.fileinfo
+        and require("engines/sui_tag_pills").build{ tags = { opts.fileinfo }, size = pill_size,
+            color = SUIStyle.COLOR.text_primary, fill = SUIStyle.COLOR.surface_flat, max_w = dimen.w }
+    if wfile then
         if #right > 0 then right[#right + 1] = VerticalSpan:new{ width = gap } end
-        right[#right + 1] = line(opts.fileinfo, math.max(10, info_size - 1))
+        right[#right + 1] = wfile
     end
     if #right > 0 then
         right_w = right:getSize().w

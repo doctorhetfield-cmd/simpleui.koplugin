@@ -1,14 +1,14 @@
 -- sui_tag_pills.lua — Simple UI
 -- One line of tag pills: up to TagPills.MAX outlined tags, then a "+N" pill
 -- for the tags left out. The caller passes the tags, font size, colour and
--- width.
+-- width, and optionally a fill colour for filled pills.
 --
 -- Public API:
 --   TagPills.MAX                                  -- most tags shown on a line
 --   TagPills.tagList(keywords)                    -- "a\nb" -> { "a", "b" }
 --   TagPills.fit(widths, avail_w, gap, more_w)    -- shown, hidden
 --   TagPills.height(size)                         -- pill height for a font size
---   TagPills.build{ tags, size, color, max_w }    -- the line widget, or nil
+--   TagPills.build{ tags, size, color, max_w, fill } -- the line widget, or nil
 
 local TagPills = {}
 
@@ -63,7 +63,13 @@ local function _lineClass()
         for _, text in ipairs(self.texts) do
             local tsize = text:getSize()
             local w = tsize.w + 2 * self.pad_x
-            AAPaint.strokeRoundedRect(bb, px, y, w, h, math.floor(h / 3), self.border, self.color)
+            if self.fill then
+                if not AAPaint.fillRoundedRect(bb, px, y, w, h, math.floor(h / 3), self.fill, 255) then
+                    AAPaint.fillRect(bb, px, y, w, h, self.fill, 255)
+                end
+            else
+                AAPaint.strokeRoundedRect(bb, px, y, w, h, math.floor(h / 3), self.border, self.color)
+            end
             text:paintTo(bb, px + self.pad_x, y + math.floor((h - tsize.h) / 2))
             px = px + w + self.gap
         end
@@ -75,8 +81,9 @@ local function _lineClass()
     return _Line
 end
 
--- `opts`: tags (list), size (font size), color, max_w (line width). Each tag
--- is cut with an ellipsis at a share of the line.
+-- `opts`: tags (list), size (font size), color, max_w (line width), fill
+-- (optional: fills the pills with this colour in place of the outline). Each
+-- tag is cut with an ellipsis at a share of the line.
 function TagPills.build(opts)
     if #opts.tags == 0 then return nil end
     local UI     = require("infra/sui_core")
@@ -114,7 +121,7 @@ function TagPills.build(opts)
     for _, t in ipairs(line) do w = w + t:getSize().w + 2 * pad_x end
     return _lineClass():new{
         dimen  = Geom:new{ w = w, h = TagPills.height(opts.size) },
-        texts  = line, color = opts.color, gap = gap, pad_x = pad_x,
+        texts  = line, color = opts.color, fill = opts.fill, gap = gap, pad_x = pad_x,
         border = math.max(1, Screen:scaleBySize(1)),
     }
 end
