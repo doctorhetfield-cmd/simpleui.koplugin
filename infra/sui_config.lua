@@ -409,7 +409,7 @@ function M.setTopbarBatteryStyle(v)
 end
 -- Charge percentage next to the battery (not used by the "number" style).
 function M.getTopbarBatteryPercent()
-    return SUISettings:isTrue("simpleui_topbar_battery_percent")
+    return SUISettings:nilOrTrue("simpleui_topbar_battery_percent")
 end
 function M.setTopbarBatteryPercent(v)
     SUISettings:set("simpleui_topbar_battery_percent", v)

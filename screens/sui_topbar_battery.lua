@@ -39,17 +39,18 @@ local BatteryIcon = Widget:extend{
 local BOLT = { 2.6, 0,  5, 0,  3.6, 3.4,  5.6, 3.4,  1.6, 9,  2.4, 4.8,  0.4, 4.8 }
 local BOLT_W, HALO   = 5.6, 0.8
 local BODY_H, BODY_W = 9, 17
-local STROKE, GAP    = 1.5, 1
+local STROKE, GAP    = 1, 1
 local RADIUS         = 1
 local TIP_W, TIP_H   = 2, 4
 local NUMBER_PAD     = 1     -- side room left around the number
+local NUMBER_PAD_Y   = 1.25  -- room left above and below the number
 local LOW_LEVEL      = 20    -- at or under this, "number" turns solid
 local WIDEST         = "100"
 local DIGITS         = "0123456789"
 
 function BatteryIcon:init()
     local em = self.face.size
-    local u = em * 0.8 / BODY_H
+    local u = em * 0.9 / BODY_H
     local function px(v) return math.max(1, math.floor(v * u + 0.5)) end
     self._stroke = px(STROKE)
     self._gap    = px(GAP)
@@ -59,6 +60,7 @@ function BatteryIcon:init()
     self._tip_w  = px(TIP_W)
     self._tip_h  = px(TIP_H)
     self._pad    = px(NUMBER_PAD)
+    self._pad_y  = px(NUMBER_PAD_Y)
     self.dimen = Geom:new{ x = 0, y = 0, w = self._body_w + self._tip_w, h = self._body_h }
 end
 
@@ -71,7 +73,7 @@ function BatteryIcon:_isLow()
 end
 
 -- Largest font size, in unscaled points, at which WIDEST fits inside the body
--- and the digits' ink leaves a pixel above and below.
+-- and the digits' ink leaves _pad_y above and below.
 function BatteryIcon:_numberSize()
     local s = self._stroke
     local inner_w = self._body_w - 2 * (s + self._pad)
@@ -80,7 +82,7 @@ function BatteryIcon:_numberSize()
     while size > 6 do
         local face = Font:getFace(SUIStyle.FACE_BOLD, size)
         local ink = RenderText:sizeUtf8Text(0, nil, face, DIGITS, true)
-        if ink.y_top + ink.y_bottom <= inner_h - 2 then
+        if ink.y_top + ink.y_bottom <= inner_h - 2 * self._pad_y then
             local probe = TextWidget:new{ text = WIDEST, face = face }
             local fits = probe:getWidth() <= inner_w
             probe:free()
