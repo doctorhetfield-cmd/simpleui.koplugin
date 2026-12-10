@@ -48,6 +48,8 @@ The view is also set in *Settings › Library › Views › Collections › View
 
 A fast search across the whole library by title, author, series or filename, using the plugin's own cache instead of walking the filesystem on every query (unlike KOReader's filename-only File Search).
 
+The search button of the library title bar opens File Search by default; *Settings › Bars › Title Bar › Search Button* switches it to this library search or, with the Calibre plugin enabled, to Calibre metadata search (books sent from Calibre only). Opened from the button, the Calibre search window takes the SimpleUI look; its results and browse lists are Calibre's own. A long press on the button shows the three searches: tapping one makes it the button's search and opens it. If the chosen search is not available, the button opens File Search.
+
 ## Flat view
 
 Turn on *Flat view* (in the Library tab's long-press sheet, or *Settings › Library › Views › Library*) and the Library tab lists every book under the home folder in one list or mosaic, without folders. It is meant for a library imported with many nested folders, to see everything at once. The tab's view, sort and items per page apply as in a folder. The setting stays on until you turn it off; tapping the Library tab, or leaving an Authors/Series/Tags tab, lands on the flat view. Opening the file manager (app start, closing a book) lands on the flat view too.
@@ -64,10 +66,15 @@ Consecutive books of a series in a real folder are shown as one folder-like entr
 
 Custom cover art for folders in the mosaic view:
 
-- Uses the **first book cover** found inside a folder by default.
+- Uses the **first book cover** found inside a folder by default. When the folder's own books don't fill the cover, it is completed from its **subfolders**, up to 3 levels down, so a folder that only holds other folders (`Author/Series/book`) still gets a cover. *Library › Folders › Scan Subfolders for Covers* (on by default) turns this off; it does not depend on *Placeholder Cover for Empty Folders*. A book added to a subfolder shows up on the folder's cover the next time the folder is listed.
 - A **`.cover.*` image file** placed in the folder takes priority.
 - A folder whose books have no cover (or have it ignored) shows a placeholder with its name; this includes series groups and author/series/tag entries.
-- **Long-press a folder** (or a series group, or an author/series/tag entry) and choose *Set folder cover…* to pick a specific book's cover.
+- **Long-press a folder** and choose *Folder cover* for a page with everything that sets its cover:
+  - *Choose a book*: use a specific book's cover (not in a four-cover cell of the mosaic, which shows several books).
+  - *Choose cover image…*: pick an image (jpg, png, webp or gif) with the same file browser as the wallpapers. It is copied into the folder as `.cover.<ext>`, so it stays when the original moves and travels with the folder; a book chosen before is dropped so the image shows. A failed copy leaves the old image in place.
+  - *Remove cover image* (shown when the folder has one): deletes the folder's `.cover.*` after a confirmation.
+  - *Search all subfolders*: this folder looks for a cover in every subfolder level (up to 10), even with *Scan Subfolders for Covers* off. The option follows the folder when it is renamed or moved in KOReader and is dropped when the folder is deleted.
+- **Long-press a series group or an author/series/tag entry** and choose *Set folder cover* to pick a specific book's cover.
 - Optional **folder name label** with configurable position (top, centre, bottom) and style (solid or transparent background).
 - Optional **item count badge** with configurable position.
 - Optional **book stack** and **hide selection underline**.
@@ -93,6 +100,6 @@ Covers are stored with KOReader's own custom cover (`cover.*` in the book's side
 
 ## Create collections from groups
 
-From a folder, series group or author/series/tag entry you can create a collection holding its books.
+From a folder, series group or author/series/tag entry you can create a collection holding its books. A folder's connected collection includes its subfolders when *Scan Subfolders for Covers* is on.
 
 Back to the [README](../README.md).

@@ -10,7 +10,7 @@ The centrepiece of SimpleUI: a home screen built from modules you choose, size a
 - **Recent Books** — a row of up to 5 recent books with cover thumbnails and progress indicators; tap one to resume reading.
 - **New Books** — recently added books sorted by file date. Unread books are labelled "New" and started books show their read percentage. Opt-in.
 - **To Be Read (TBR)** — books you marked as "to be read", backed by a real KOReader collection.
-- **Cover Deck** — your recent or TBR books as a cover carousel. *Classic* shows the outer slice of each neighbouring cover; *Flow* shows each whole cover tilted in perspective.
+- **Cover Deck** — your recent or TBR books as a cover carousel. *Classic* shows the outer slice of each neighbouring cover; *Flow* shows each whole cover tilted in perspective. You can add several instances, each with its own source and settings.
 - **Flat Library** — a single grid of every book in your library, regardless of folder structure.
 - **Tabbed Grid** — a book grid with a tab bar in place of the section label. Each tab binds the grid to a source: reading history, new books, the To Be Read list, any collection, or the authors, series and tags of your library (group tabs list groups of books and open them in the library). Choose round, square or plain tabs, and a page indicator as numbers, a bar or none; swipe to turn the page. You can add several instances.
 - **Collections** — your KOReader collections as tappable cover cards, with an **Auto** cover style that switches between a single cover and a 4-cover grid depending on collection size.

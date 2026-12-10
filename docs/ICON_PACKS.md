@@ -177,7 +177,7 @@ All files are optional — a valid pack can contain as few as one icon.
 The lightweight, single-icon alternative to a full pack. Place `.svg` files in:
 
 ```
-<KOReader settings dir>/simpleui/custom_icons/
+<KOReader settings dir>/simpleui/sui_icons/
 ```
 
 to make them available in the icon picker when creating or editing a custom Quick Action (**Quick Actions → Edit → Icon**). Like `packs/`, this folder is created automatically on first run and left untouched by updates. Use an Icon Pack when you want to restyle many icons at once with a shared identity; use this folder when you just want one specific icon for one specific action.

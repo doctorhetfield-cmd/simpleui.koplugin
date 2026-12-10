@@ -51,14 +51,14 @@ A clean, distraction-free UI plugin for KOReader. SimpleUI adds a **dedicated Ho
    * Kobo: `/.adds/koreader/plugins`
    * Kindle: `/koreader/plugins`
    * Android: `koreader/plugins` at the root of onboard storage.
-5. Restart KOReader — Simple UI enables itself automatically and, on this first launch only, walks you through a short **Welcome Screen** (pick a starter layout, a few quick tips) before landing on your new Home Screen
+5. Restart KOReader — Simple UI enables itself automatically and, on this first launch only, walks you through a short **Welcome Screen** (pick a starter layout, set your books folder, a few quick tips) before landing on your new Home Screen
 6. From there, tap the **Settings** button (gear icon) on the Navigation Bar any time to open the SUI Settings Window and configure the plugin further
 
 > **Tip:** If the plugin does not appear after restarting, check that the folder is named exactly `simpleui.koplugin`, sits directly inside `plugins/`, and is not nested (`plugins/simpleui.koplugin/simpleui.koplugin`).
 
 > **Tip:** If you skip or close the Welcome Screen, tap the **Home Screen** tab in the Navigation Bar to open your new home screen.
 
-> **Tip:** "Start with Home Screen" is already on after the Welcome Screen finishes, so KOReader opens directly to your Home Screen every time you turn on your device. You can toggle it any time from the Settings button under **Home Screen → Behaviour → Start with Home Screen**.
+> **Tip:** After the Welcome Screen finishes, **Start with** is already set to **Home Screen**, so KOReader opens directly to your Home Screen every time you turn on your device. You can change it any time from the Settings button under **Home Screen → Behaviour → Start with**.
 
 
 > **Updating:** Simple UI checks for new releases at most once a day (and on demand from **About → Check for Updates**). When one is available a banner appears at the top of the About menu; you can read the release notes and install it from there. Your settings and your own files (wallpapers, icons, quotes, critters) are never touched by an update.
@@ -75,7 +75,7 @@ See [docs/HOME_SCREEN.md](docs/HOME_SCREEN.md) for every module and the layout t
 
 ### Tiny Critter
 
-A pixel-art companion that comments on your reading, remembers its mood, reacts to events (a finished book, a long session, low battery), offers daily challenges and suggests what to read next. Seven critters are bundled, and you can add your own critters, decorations and phrases. See [docs/CRITTER.md](docs/CRITTER.md).
+A pixel-art companion that comments on your reading, remembers its mood, reacts to events (a finished book, a long session, low battery), offers daily challenges and suggests what to read next. Eight critters are bundled, and you can add your own critters, decorations and phrases. See [docs/CRITTER.md](docs/CRITTER.md).
 
 ### Reading Stats & Streaks
 
@@ -89,9 +89,9 @@ Browse by author, series or tags, search the whole library by metadata, group se
 
 A persistent tab bar at the bottom of the screen for one-tap navigation:
 
-- Up to **6 fully customisable tabs**: Library, History, Collections, Favourites, Continue Reading, Home Screen, Wi-Fi Toggle, Brightness, Stats, Bookmark Browser, Browse by Author/Series/Tags, and custom folder, collection or Custom Screen shortcuts
+- Up to **6 fully customisable tabs** (4 in Navpager mode): Library, Home Screen, History, Recent, Collections, Favourites, Continue Reading, Random, Bookmark Browser, Search, Wi-Fi Toggle, Brightness, Night Mode, Stats, Power, Settings, Browse by Author/Series/Tags, and custom folder, collection or Custom Screen shortcuts
 - **3 display modes**: icons only, text only, or icons + text
-- **2 layouts**: Full-width and Floating, each with white or gray tone, optional frame and adjustable opacity
+- **2 layouts**: Full-width and Floating, each with a white or gray background (or your accent colours on colour screens), optional frame and adjustable opacity
 - **Adjustable bar size, icon size, and label size**
 - **Navpager mode** — replaces the pagination bar with Prev/Next arrows at the edges of the Navigation Bar; arrows dim when there is no previous or next page
 - **Hold anywhere on the bar** to instantly open navigation settings
@@ -100,7 +100,7 @@ A persistent tab bar at the bottom of the screen for one-tap navigation:
 
 A slim status bar always visible at the top of the screen:
 
-- Displays **clock, Wi-Fi status, Bluetooth, frontlight brightness, battery level, disk usage and RAM**, plus custom text — all configurable. Items the device cannot show (for example Bluetooth on a device without it) are not offered
+- Displays **clock, Wi-Fi status, Bluetooth, frontlight brightness, warmth, battery level, disk usage and RAM**, plus custom text — all configurable. Items the device cannot show (for example Bluetooth on a device without it) are not offered
 - Each item can be placed on the **left, centre or right** of the bar independently; items in the centre replace the swipe indicator
 - Adjustable bar size, with an optional swipe indicator
 
@@ -117,10 +117,12 @@ An extra panel tab injected into KOReader's native touch menu, giving one-tap ac
 A reworked title bar for the Library, History, Collections, and other full-screen views:
 
 - **Back button** — a cleaner chevron; hides automatically at the root folder, and also when the Library's *Lock Home Folder* setting is active and you are already at the home folder
-- **Search button** — quick access to file search, compacts into the freed slot when the back button is hidden
+- **Search button** — opens file search, library search or Calibre metadata search (set under **Search Button**; a long press also lets you choose), and compacts into the freed slot when the back button is hidden
+- **Browse button** — switches the Library between its default view and browsing by author, series or tags
 - **Menu button** — opens the KOReader main menu
 - **Page number in title** — shows "Page X of Y" in the subtitle when browsing multi-page views (enabled automatically by Navpager)
-- **Button size** — Compact, Default or Large
+- **Style** — Classic or Tabs
+- **Size** — scales the title bar buttons and tabs, as a percentage of the default size
 - **Separate layouts** — Library buttons and sub-page buttons (History, Collections, etc.) can be configured independently
 
 ### Quick Actions
@@ -146,7 +148,7 @@ Shortcut buttons configurable on the Home Screen, the Navigation Bar, the Title 
 
 ### Settings
 
-All features are accessible from the **SUI Settings Window** — a full-screen, touch-friendly panel with sections for Home Screen, Bars, Library, Style, Quick Actions and About. Open it by tapping the **Settings** button (gear icon), which sits in the Navigation Bar and Quick Settings Bar by default and can also be bound to a Quick Action or gesture. Long-pressing most bars or modules jumps straight to their own settings.
+All features are accessible from the **SUI Settings Window** — a full-screen, touch-friendly panel with sections for Home Screen, Bars, Library, Style, Tiny Critter, Quick Actions and About. Open it by tapping the **Settings** button (gear icon), which sits in the Navigation Bar and Quick Settings Bar by default and can also be bound to a Quick Action or gesture. Long-pressing most bars or modules jumps straight to their own settings.
 
 ### Backup & Restore
 
@@ -204,7 +206,7 @@ The plugin first tries an exact match for the locale code (e.g. `pt_PT.po`), the
 
 ## Icon Packs
 
-An icon pack replaces many SimpleUI icons at once — titlebar buttons, pagination chevrons, navigation tab icons, tab bar icons and quick-action icons. Install one from **Style → Icons → Icon Packs → Install pack from ZIP…**, or drop it into `<KOReader settings dir>/simpleui/sui_icons/packs/`. For a single icon, put an `.svg` in `<KOReader settings dir>/simpleui/custom_icons/` and pick it when editing a Quick Action.
+An icon pack replaces many SimpleUI icons at once — titlebar buttons, pagination chevrons, navigation tab icons, tab bar icons and quick-action icons. Install one from **Style → Icons → Icon Packs → Install pack from ZIP…**, or drop it into `<KOReader settings dir>/simpleui/sui_icons/packs/`. For a single icon, put an `.svg` in `<KOReader settings dir>/simpleui/sui_icons/` and pick it when editing a Quick Action.
 
 File names, the optional `pack.lua` manifest and authoring notes are in [docs/ICON_PACKS.md](docs/ICON_PACKS.md).
 
@@ -220,6 +222,8 @@ To report a bug, open an **Issue** and include your KOReader version and device 
 
 ## License
 
-Copyright (c) 2026 doctorhetfield-cmd
+Copyright (c) 2026 doctorhetfield-cmd and contributors
 
 Licensed under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later) — see [LICENSE](LICENSE) for details.
+
+Bundled fonts (Inter, Geist Pixel) are licensed under the SIL Open Font License 1.1; see `fonts/*/OFL.txt`.

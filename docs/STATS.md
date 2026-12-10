@@ -37,6 +37,23 @@ A highlighted card is drawn with a solid background in the module's **Highlight 
 
 Annual, monthly and daily goals are set from the Reading Goals module settings. Books read on paper can be added by hand, either one at a time or as a count for a given year.
 
+## Where each figure comes from
+
+Every screen that shows a statistic reads it from one of these sources, so the home screen, Reading Insights, the Streak Manager and the book windows always agree.
+
+| Figure | Source |
+| --- | --- |
+| Daily history: time, pages, page turns and active days per day, week, month and year; streaks; heatmap days; Reading Insights totals; pages per month | `infra/stats/sui_stats_ledger.lua` (`Ledger.get`, `Snapshot`). Period totals come from `SP.periodTotals`; streak walks from `infra/stats/sui_stats_streak.lua`. |
+| Finished books, goals, books per month | `infra/stats/sui_stats_finished.lua` (`Finished.getFinishedBooks`, `Finished.countFinished`). |
+| Per-book figures: days, time, pages read, time per page, book detail | `infra/stats/sui_stats_book.lua` (`BookStats.fetch`, `BookStats.fetchDetail`), capped by KOReader's statistics "max time per page". |
+| Reading sessions | `SP.getSessionRecords` (row-level query). |
+| Weekday × hour | `infra/stats/sui_stats_heatmap.lua` (row-level query). |
+| Database access | Only `Config.openStatsDB()`. |
+
+A new figure is taken from these sources. A new query on the statistics database is added only for row-level data the daily ledger does not hold, inside the file that owns that figure. `scripts/tests/stats_sources_spec.lua` checks that no other file queries or opens the database.
+
+`scripts/tests/e2e/run.sh stats` checks the figures end to end in the KOReader emulator: it builds a statistics database with known reading, opens the Home Screen and every statistics window through their real entry points, and compares what each screen shows with the database and with the other screens.
+
 ## Technical note
 
 Simple UI keeps a small change-tracking table and three triggers in KOReader's statistics database, so the home screen can update after a reading session without rescanning your whole history.
