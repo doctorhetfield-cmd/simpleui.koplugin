@@ -1254,6 +1254,56 @@ function M.makeAccentText(opts, fallback)
 end
 
 -- ---------------------------------------------------------------------------
+-- Rounded progress bar: a pill track (inside an optional border) with a pill
+-- fill of `fill_w` from the left, painted straight into the buffer.
+-- ---------------------------------------------------------------------------
+local _RoundedBar
+local function _roundedBar(w, h, fill_w, fg, track, border, border_color)
+    if not _RoundedBar then
+        local Widget  = require("ui/widget/widget")
+        local AAPaint = require("infra/sui_aa_paint")
+        -- Pill of pw x ph with exact semicircular ends, clipped to its first
+        -- clip_w columns: the ends get per-pixel coverage, the middle is a
+        -- plain rectangle.
+        local function pill(bb, x, y, pw, ph, color, clip_w)
+            if pw <= 0 or ph <= 0 then return end
+            local c   = (ph - 1) / 2
+            local cy  = y + c
+            local ax  = x + c
+            local bx  = math.max(ax, x + pw - 1 - c)
+            local cap = math.ceil(ph / 2)
+            local x1  = x + (clip_w or pw) - 1
+            local y1  = y + ph - 1
+            local right = math.max(x + cap, x + pw - cap)
+            AAPaint.strokeCapsule(bb, ax, cy, bx, cy, ph, color, x, y, math.min(x1, x + cap - 1), y1)
+            local mid_r = math.min(x1, right - 1)
+            if mid_r >= x + cap then
+                AAPaint.fillRect(bb, x + cap, y, mid_r - x - cap + 1, ph, color, 255)
+            end
+            if x1 >= right then
+                AAPaint.strokeCapsule(bb, ax, cy, bx, cy, ph, color, right, y, x1, y1)
+            end
+        end
+        _RoundedBar = Widget:extend{}
+        function _RoundedBar:paintTo(bb, x, y)
+            self.dimen.x, self.dimen.y = x, y
+            local bw, bh, b = self.dimen.w, self.dimen.h, self.border
+            local iw, ih = bw - 2 * b, bh - 2 * b
+            if b > 0 then pill(bb, x, y, bw, bh, self.border_color) end
+            pill(bb, x + b, y + b, iw, ih, self.track)
+            -- A fill narrower than the bar's height is cut by the track's left end.
+            if self.fill_w > 0 then
+                pill(bb, x + b, y + b, math.min(iw, math.max(self.fill_w, ih)), ih, self.fg, self.fill_w)
+            end
+        end
+    end
+    return _RoundedBar:new{
+        dimen = Geom():new{ w = w, h = h }, fill_w = fill_w, fg = fg, track = track,
+        border = border, border_color = border_color,
+    }
+end
+
+-- ---------------------------------------------------------------------------
 -- Shared Progress Bar
 -- ---------------------------------------------------------------------------
 function M.progressBar(w, pct, bar_h, fg_color, bg_color)
@@ -1263,7 +1313,19 @@ function M.progressBar(w, pct, bar_h, fg_color, bg_color)
 
     local bg = bg_color or SUIStyle.COLOR.track
     local fg = fg_color or SUIStyle.accent(SUIStyle.COLOR.gray)
-    
+
+    if SUISettings:isTrue("simpleui_style_progress_bar_rounded") then
+        local framed = style == "framed"
+        local border = framed and SUIStyle.BADGE_BORDER_SZ or 0
+        local track  = framed and SUIStyle.COLOR.surface or bg
+        -- Same contrast rule as the square framed bar below.
+        if framed and not Accent.contrastsWith(track, 100, fg) then
+            fg = SUIStyle.COLOR.text_primary
+        end
+        local fill_w = math.max(0, math.floor(math.max(0, w - 2 * border) * math.min(pct or 0, 1.0)))
+        return _roundedBar(w, bar_h, fill_w, fg, track, border, SUIStyle.COLOR.text_primary)
+    end
+
     if style == "framed" then
         local border = SUIStyle.BADGE_BORDER_SZ
         local border_color = SUIStyle.COLOR.text_primary

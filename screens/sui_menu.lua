@@ -4343,8 +4343,21 @@ SimpleUIPlugin._buildMenus = function(self)
                         radio          = true,
                         checked_func   = function() return (SUISettings:get("simpleui_style_progress_bar_type") or "flat") == "framed" end,
                         keep_menu_open = true,
+                        separator      = true,
                         callback       = function()
                             SUISettings:set("simpleui_style_progress_bar_type", "framed")
+                            refreshHomescreen()
+                            if ctx_menu and ctx_menu.refresh then ctx_menu.refresh() end
+                        end,
+                    },
+                    {
+                        text           = _("Rounded"),
+                        help_text      = _("Progress bars get fully rounded ends, flat or framed."),
+                        checked_func   = function() return SUISettings:isTrue("simpleui_style_progress_bar_rounded") end,
+                        keep_menu_open = true,
+                        callback       = function()
+                            SUISettings:set("simpleui_style_progress_bar_rounded",
+                                not SUISettings:isTrue("simpleui_style_progress_bar_rounded"))
                             refreshHomescreen()
                             if ctx_menu and ctx_menu.refresh then ctx_menu.refresh() end
                         end,

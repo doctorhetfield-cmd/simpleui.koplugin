@@ -40,6 +40,7 @@ local SLOT_KEY    = "_slot"     -- .. slot index
 local GAP         = 20          -- space between the stacks of a row
 local TEXT_GAP    = 8           -- space between a stack and its title
 local MAX_H_FRAC  = 0.35        -- stack height cap, as a fraction of the screen height
+local MAX_SCALE_PCT = 100       -- the module's own scale stops here
 
 local DEFAULT_SOURCES = { { src = "all" }, { src = "random_coll" }, { src = "recent" } }
 
@@ -62,6 +63,14 @@ local function readSlot(id, pfx, i)
     return DEFAULT_SOURCES[i]
 end
 
+-- Module scale: its own stops at MAX_SCALE_PCT, past which the covers no
+-- longer grow; a linked scale follows the global one as is.
+local function readScale(id, pfx)
+    local scale = Config.getModuleScale(id, pfx)
+    if Config.isScaleLinked() then return scale end
+    return math.min(MAX_SCALE_PCT / 100, scale)
+end
+
 -- Settings snapshot the screen engine keeps in ctx.cfg[id] between builds.
 local function readCfg(id, pfx)
     local sources = {}
@@ -69,7 +78,7 @@ local function readCfg(id, pfx)
     return {
         slots   = readCount(id, pfx),
         sources = sources,
-        scale   = Config.getModuleScale(id, pfx),
+        scale   = readScale(id, pfx),
     }
 end
 
@@ -297,6 +306,7 @@ for i = 1, MAX_SLOTS do M.setting_suffixes[#M.setting_suffixes + 1] = SLOT_KEY .
 M.settings = {
     MAX_SLOTS   = MAX_SLOTS,
     SLOT_COUNTS = SLOT_COUNTS,
+    MAX_SCALE_PCT = MAX_SCALE_PCT,
     countKey    = countKey,
     slotKey     = slotKey,
     readCount   = readCount,
