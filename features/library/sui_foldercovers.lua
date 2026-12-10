@@ -1161,6 +1161,11 @@ local function _installStripPatch(MosaicMenuItem, BookInfoManager, _STRIP_H,
                                 end
                             end)
 
+                            -- No title: the file name without its extension, as the native grid.
+                            if not title or title == "" then
+                                title = self.text and util.splitFileNameSuffix(self.text) or nil
+                                if title == "" then title = nil end
+                            end
                             -- Only the first author is shown.
                             authors = Text.firstLine(authors)
                             if title or authors then
