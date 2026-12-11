@@ -6,9 +6,7 @@ local Device          = require("device")
 local Font            = require("ui/font")
 local RoundedFrame    = require("infra/sui_backdrop").RoundedFrame
 local Geom            = require("ui/geometry")
-local GestureRange    = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
-local InputContainer  = require("ui/widget/container/inputcontainer")
 local TextWidget      = require("ui/widget/textwidget")
 local Screen          = Device.screen
 local _               = require("infra/sui_i18n").translate
@@ -213,9 +211,11 @@ end
 --   on_end_saved      – function(new_date) called after a valid end edit or reset
 --   reset_status      – status the book had before it got an end date, restored
 --                       when the end date is reset to none (original_end_str "–")
+--   tapable           – function(widget, handlers, dimen) of the window, which
+--                       makes a widget a tap and D-pad target
 --
--- Returns a FrameContainer with each date half wrapped in its own
--- InputContainer.  Tapping opens the text prompt with Cancel / Reset / Save.
+-- Returns a FrameContainer with each date half its own tap and D-pad target,
+-- which opens the text prompt with Cancel / Reset / Save.
 -- SZ is threaded in by the caller (ctx.SZ) since this is a standalone helper,
 -- not itself a screen builder with ctx in scope; falls back to UI.SZ if ever
 -- called without one (identical value during a synchronous window build).
@@ -223,7 +223,7 @@ local function _makeDateCard(inner_w, PAD_H,
                              date_start_str, date_end_str,
                              original_start_str, original_end_str,
                              filepath,
-                             on_start_saved, on_end_saved, SZ, reset_status)
+                             on_start_saved, on_end_saved, SZ, reset_status, tapable)
     SZ = SZ or UI.SZ
     local face_date  = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_BODY))
     local face_arrow = Font:getFace(SUIStyle.FACE_ICONS,   SZ(SUIStyle.FS_BODY))
@@ -283,25 +283,15 @@ local function _makeDateCard(inner_w, PAD_H,
             tw,
         }
         if not filepath then return cc end
-        local ic = InputContainer:new{
-            dimen = Geom:new{ w = date_third, h = date_row_h },
-            cc,
-        }
-        ic.ges_events = {
-            Tap = { GestureRange:new{
-                ges   = "tap",
-                range = function() return ic.dimen end,
-            }},
-        }
         -- has_custom: the displayed value differs from the DB fallback, meaning
         -- a sidecar value is in effect and Reset makes sense.
         local has_custom = (display_str ~= original_str)
-        function ic:onTap()
-            openDateDialog(title_str, display_str, write_fn, delete_fn,
-                           original_str, has_custom, on_saved_cb)
-            return true
-        end
-        return ic
+        return tapable(cc, {
+            on_tap = function()
+                openDateDialog(title_str, display_str, write_fn, delete_fn,
+                               original_str, has_custom, on_saved_cb)
+            end,
+        }, Geom:new{ w = date_third, h = date_row_h })
     end
 
     local start_widget = makeSideTappable(

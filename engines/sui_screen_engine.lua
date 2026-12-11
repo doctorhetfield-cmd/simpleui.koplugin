@@ -1458,7 +1458,9 @@ function ScreenWidget:_initLayout()
     -- the device/screen background colour shows through when no wallpaper is
     -- active.  When a wallpaper is set we simply paint it behind the widget
     -- tree via a paintTo override — no conditional background juggling needed.
-    local _lf_bg = SUIWallpaper.styleGetBgWidget()
+    -- A wallpaper hidden on this screen is still painted while a bar reveals
+    -- it; the solid Home Screen scrim then covers the content area.
+    local _lf_bg = SUIWallpaper.isWallpaperPaintedOnHome() or SUIWallpaper.barsRevealWallpaper()
 
     local content_widget = FrameContainer:new{
         bordersize   = 0, padding = 0,
@@ -1478,8 +1480,10 @@ function ScreenWidget:_initLayout()
         local _orig_paintTo = content_widget.paintTo
         function content_widget:paintTo(bb, x, y)
             -- Always paint from y=0 so the wallpaper is anchored at the top
-            -- and covers the full screen area.
+            -- and covers the full screen area; the scrim covers the content
+            -- area only, so the bars keep the wallpaper.
             SUIWallpaper.paintBackground(bb, x)
+            SUIWallpaper.paintHomeScrim(bb, x, y, sw, content_h)
             _orig_paintTo(self, bb, x, y)
         end
     end
@@ -1817,7 +1821,7 @@ function ScreenWidget:_buildCtx()
         _show_r                = show_r,
         _has_content           = (bs.current_fp and show_c) or (#bs.recent_fps > 0 and show_r),
         cfg                    = cfg,
-        has_wallpaper          = (SUIWallpaper.styleGetBgWidget() ~= nil),
+        has_wallpaper          = SUIWallpaper.isWallpaperPaintedOnHome(),
     }
 end
 
@@ -2778,7 +2782,7 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
     -- Dithering hint for e-ink: UIManager checks widget.dithered on setDirty
     -- to trigger a full pixel refresh cycle (avoids ghosting on cover bitmaps
     -- and wallpaper images).
-    self.dithered = (page_has_covers or ctx.has_wallpaper) or nil
+    self.dithered = (page_has_covers or ctx.has_wallpaper or SUIWallpaper.barsRevealWallpaper()) or nil
     self._page_has_covers = page_has_covers
 
     -- In landscape, footer and navpager reflect spread count rather than raw pages.

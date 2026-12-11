@@ -70,6 +70,7 @@ local HS_EXACT = {
     ["simpleui_titlebar_show_frame"]          = true,
     ["simpleui_module_backdrop"]              = true,
     ["simpleui_library_backdrop"]             = true,
+    ["simpleui_home_backdrop"]                = true,
     ["simpleui_reading_goals_show_annual"]    = true,
     ["simpleui_reading_goals_show_monthly"]   = true,
     ["simpleui_reading_goals_show_daily"]     = true,

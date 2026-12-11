@@ -14,14 +14,14 @@
 -- in infra/sui_backdrop.lua; this module only stores the per-surface values
 -- and gates them on a wallpaper being active.
 --
--- All settings live under the "simpleui_style_wallpaper_*" namespace (plus
--- the standalone "simpleui_library_backdrop" key) — unchanged from
--- before this module existed, since these are user-persisted keys.
+-- All settings live under the "simpleui_style_wallpaper_*" namespace, plus
+-- the standalone scrim keys "simpleui_library_backdrop" and
+-- "simpleui_home_backdrop". These are user-persisted keys.
 --
 -- Consumers:
---   * engines/sui_screen_engine.lua — paints the wallpaper behind the
---     Homescreen / Custom Screens body, and derives ctx.has_wallpaper for
---     content modules from styleGetBgWidget().
+--   * engines/sui_screen_engine.lua — paints the wallpaper and the Home
+--     Screen scrim behind the Homescreen / Custom Screens body, and derives
+--     ctx.has_wallpaper for content modules from isWallpaperPaintedOnHome().
 --   * features/sui_wallpaper_patch.lua — paints the same wallpaper behind FM,
 --     Collections, History and other fullscreen overlays unless the
 --     library scrim is fully solid.
@@ -91,6 +91,10 @@ end
 -- all screens" flag instead: on → 0, off → 100 (the default).
 local KEY_LIBRARY = "simpleui_library_backdrop"
 local KEY_LEGACY_SHOW_IN_FM = "simpleui_wallpaper_show_in_fm"
+
+-- Opacity of the scrim over the wallpaper on the Home Screen and Custom
+-- Screens. 0 (the default) shows the wallpaper, 100 hides it.
+local KEY_HOME = "simpleui_home_backdrop"
 
 -- Returns DataStorage/simpleui/sui_wallpapers/, creating it if needed.
 local function _styleWallpapersDir()
@@ -208,6 +212,7 @@ end
 local function _resetWallpaperDependents()
     SUISettings:del(KEY_LEGACY_SHOW_IN_FM)
     SUISettings:del(KEY_LIBRARY)
+    SUISettings:del(KEY_HOME)
 end
 
 function M.styleSetWallpaper(path)
@@ -281,6 +286,26 @@ end)
 -- the answer is kept until a setting changes.
 M.isWallpaperPaintedInFM = SUISettings.memoize(function()
     return M.styleGetWallpaperShowInFM() and _styleGetBgWidget() ~= nil
+end)
+
+function M.getHomeStrength()
+    return Backdrop.readBackdropStrength(KEY_HOME, Backdrop.STRENGTH_MIN)
+end
+
+function M.setHomeStrength(n)
+    Backdrop.saveBackdropStrength(KEY_HOME, n)
+end
+
+-- True while the wallpaper shows behind the Home Screen and Custom Screens
+-- content: a fully solid scrim hides it, and the screens then look as they do
+-- without a wallpaper.
+M.isWallpaperShownOnHome = SUISettings.memoize(function()
+    return M.isWallpaperActive() and M.getHomeStrength() < Backdrop.STRENGTH_MAX
+end)
+-- True while a wallpaper is painted behind the Home Screen content: it is
+-- shown there and its image could be loaded (see isWallpaperPaintedInFM).
+M.isWallpaperPaintedOnHome = SUISettings.memoize(function()
+    return M.isWallpaperShownOnHome() and _styleGetBgWidget() ~= nil
 end)
 
 function M.styleGetWallpaperEnabled()
@@ -462,10 +487,10 @@ function M.barsRevealWallpaper()
     return _styleGetBgWidget() ~= nil
 end
 
--- Look of a card or button surface as painted. Opacity applies only over a
--- wallpaper; without one the surface is solid.
+-- Look of a Home Screen card or button surface as painted. Opacity applies
+-- only over a wallpaper; without one the surface is solid.
 function M.resolveSurface(surface)
-    return Backdrop.resolve(surface, not M.isWallpaperActive() and STRENGTH_MAX or nil)
+    return Backdrop.resolve(surface, not M.isWallpaperShownOnHome() and STRENGTH_MAX or nil)
 end
 
 -- Paints the pagination bar surface (tone, opacity and frame) across the full
@@ -514,12 +539,13 @@ function M.setNavbarLayout(layout)
     SUISettings:saveSetting(KEY_NAVBAR_LAYOUT, layout)
 end
 
--- Module opacity; without a wallpaper there is no backdrop to paint.
+-- Module opacity; without a wallpaper on the Home Screen there is no backdrop
+-- to paint.
 -- With (pfx, id): per-module override, migrating legacy solid_bg once. Without
 -- an override the result is `default`, or the global default when that is nil.
 -- With no args: global default.
 function M.getModuleBackdropStrength(pfx, id, default)
-    if not M.isWallpaperActive() then return STRENGTH_MIN end
+    if not M.isWallpaperShownOnHome() then return STRENGTH_MIN end
     if type(pfx) ~= "string" or not id then
         return Backdrop.readStrength(MODULE_SURFACE)
     end
@@ -565,6 +591,12 @@ function M.paintLibraryScrim(bb, x, y, w, h)
     Backdrop.paintBackdrop(bb, x, y, w, h, M.getLibraryStrength())
 end
 
+-- Paints the Home Screen scrim over the rect (x, y, w, h); nothing while it
+-- is fully transparent.
+function M.paintHomeScrim(bb, x, y, w, h)
+    Backdrop.paintBackdrop(bb, x, y, w, h, M.getHomeStrength())
+end
+
 -- Paints the wallpaper full-screen, anchored at y=0, then its tint. The raster
 -- is opaque, so whatever the buffer held before (e.g. a closed book page) is
 -- replaced.
@@ -575,8 +607,44 @@ function M.paintBackground(bb, x)
     M.paintTint(bb, x, 0, sw, sh)
 end
 
--- Restore a dirty rect to the same appearance module chrome leaves behind:
--- wallpaper (or solid surface) plus an optional backdrop scrim.
+-- Blits the wallpaper sub-rect (x, y, w, h), clipped to the screen, then its
+-- tint. Returns the clipped rect, or nil when nothing was painted.
+local function _blitWallpaperRect(bb, x, y, w, h)
+    local src = _styleGetBgWidget() and _raster
+    if not src then return nil end
+    local sw, sh = src:getWidth(), src:getHeight()
+    if x < 0 then w = w + x; x = 0 end
+    if y < 0 then h = h + y; y = 0 end
+    if x >= sw or y >= sh then return nil end
+    if x + w > sw then w = sw - x end
+    if y + h > sh then h = sh - y end
+    if w <= 0 or h <= 0 then return nil end
+    local ok = pcall(function()
+        bb:blitFrom(src, x, y, x, y, w, h)
+        M.paintTint(bb, x, y, w, h)
+    end)
+    if not ok then return nil end
+    return x, y, w, h
+end
+
+local function _paintSurface(bb, x, y, w, h)
+    local SUIStyle = require("features/sui_style")
+    Backdrop.withInverseGuard(bb, function()
+        bb:paintRect(x, y, w, h, SUIStyle.COLOR.surface)
+    end)
+end
+
+-- Restores the rect (x, y, w, h) to the bare wallpaper with its tint, or to
+-- the solid surface when no wallpaper is loaded.
+function M.paintWallpaperRect(bb, x, y, w, h)
+    if w <= 0 or h <= 0 then return end
+    if not _blitWallpaperRect(bb, x, y, w, h) then _paintSurface(bb, x, y, w, h) end
+end
+
+-- Restore a dirty rect of Home Screen content to the same appearance module
+-- chrome leaves behind: wallpaper with the Home Screen scrim (or solid
+-- surface when the wallpaper is not shown there) plus an optional backdrop
+-- scrim.
 --
 -- strength / radius / color are optional. Omit them (or pass strength 0) for
 -- a plain base restore. Pass the module's chrome strength and colour so gaps
@@ -596,31 +664,15 @@ function M.paintEraser(bb, x, y, w, h, strength, radius, color)
         return
     end
 
-    -- Base layer: wallpaper sub-rect, or solid surface when none is set.
-    local src = _styleGetBgWidget() and _raster
-    local restored = false
-    if src then
-        local sw = src:getWidth()
-        local sh = src:getHeight()
-        local rx, ry, rw, rh = x, y, w, h
-        if rx < 0 then rw = rw + rx; rx = 0 end
-        if ry < 0 then rh = rh + ry; ry = 0 end
-        if rx < sw and ry < sh then
-            if rx + rw > sw then rw = sw - rx end
-            if ry + rh > sh then rh = sh - ry end
-            if rw > 0 and rh > 0 then
-                restored = pcall(function()
-                    bb:blitFrom(src, rx, ry, rx, ry, rw, rh)
-                    M.paintTint(bb, rx, ry, rw, rh)
-                end)
-            end
-        end
+    -- Base layer: the Home Screen background as painted behind the content.
+    local rx, ry, rw, rh
+    if M.isWallpaperShownOnHome() then
+        rx, ry, rw, rh = _blitWallpaperRect(bb, x, y, w, h)
     end
-    if not restored then
-        local SUIStyle = require("features/sui_style")
-        Backdrop.withInverseGuard(bb, function()
-            bb:paintRect(x, y, w, h, SUIStyle.COLOR.surface)
-        end)
+    if rx then
+        M.paintHomeScrim(bb, rx, ry, rw, rh)
+    else
+        _paintSurface(bb, x, y, w, h)
     end
 
     Backdrop.paintBackdrop(bb, x, y, w, h, strength, radius or 0, color)

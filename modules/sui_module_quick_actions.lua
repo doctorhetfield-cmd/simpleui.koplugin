@@ -592,10 +592,11 @@ local function makeInstance(inst_id)
             refresh = refresh,
         }
         appearance_extra[#appearance_extra + 1] = Config.makeSurfaceMenu{
-            surface      = buttonSurface(pfx),
-            enabled_func = function() return getShape(pfx) ~= "bare" end,
-            refresh      = refresh,
-            _lc          = _lc,
+            surface       = buttonSurface(pfx),
+            enabled_func  = function() return getShape(pfx) ~= "bare" end,
+            refresh       = refresh,
+            with_strength = SUIWallpaper.isWallpaperShownOnHome,
+            _lc           = _lc,
         }
         appearance_extra[#appearance_extra + 1] = Config.makeRadioSubmenuItem{
             text         = _lc("Alignment"),

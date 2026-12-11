@@ -68,8 +68,8 @@ local function _paintBarBands(bb, x)
     if _wallpaperBg() or not SUIWallpaper.barsRevealWallpaper() then return end
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local bottom_h = Bottombar.TOTAL_H()
-    SUIWallpaper.paintEraser(bb, x, 0, sw, UI.getTopInset(), 0)
-    SUIWallpaper.paintEraser(bb, x, sh - bottom_h, sw, bottom_h, 0)
+    SUIWallpaper.paintWallpaperRect(bb, x, 0, sw, UI.getTopInset())
+    SUIWallpaper.paintWallpaperRect(bb, x, sh - bottom_h, sw, bottom_h)
 end
 
 -- Recursively nil all COLOR_WHITE backgrounds in a widget tree.

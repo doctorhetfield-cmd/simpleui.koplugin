@@ -3277,28 +3277,14 @@ local function _recentOpenBook(filepath)
 end
 
 local function _recentMakeCoverCell(SH, fp, bd, cw, ch)
-    local Geom            = require("ui/geometry")
-    local GestureRange    = require("ui/gesturerange")
-    local InputContainer  = require("ui/widget/container/inputcontainer")
+    local Geom = require("ui/geometry")
 
     local cover = SH.getBookCover(fp, cw, ch)
         or SH.coverPlaceholder(bd.title, bd.authors, cw, ch)
 
-    local ic = InputContainer:new{
-        dimen = Geom:new{ w = cw, h = ch },
-        cover,
-    }
-    ic.ges_events = {
-        Tap = { GestureRange:new{
-            ges   = "tap",
-            range = function() return ic.dimen end,
-        }},
-    }
-    function ic:onTap()
-        _recentOpenBook(fp)
-        return true
-    end
-    return ic
+    return require("engines/sui_window").Input.tapable(cover,
+        { on_tap = function() _recentOpenBook(fp) end },
+        Geom:new{ w = cw, h = ch })
 end
 
 local function _recentBuildRootScreen(ctx)

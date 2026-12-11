@@ -7,10 +7,8 @@ local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local RoundedFrame    = require("infra/sui_backdrop").RoundedFrame
 local Geom            = require("ui/geometry")
-local GestureRange    = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
-local InputContainer  = require("ui/widget/container/inputcontainer")
 local LineWidget      = require("ui/widget/linewidget")
 local TextWidget      = require("ui/widget/textwidget")
 local VerticalGroup   = require("ui/widget/verticalgroup")
@@ -88,6 +86,8 @@ end
 function M.buildScreen(ctx, book, stats, opts)
     opts = opts or {}
     local inner_w = ctx.inner_w
+    -- Makes a widget a tap and D-pad target of the window.
+    local tapable = require("engines/sui_window").Input.tapable
     -- Recompute the date-range-dependent aggregates (days, avg/day,
     -- avg/page, total time, pages read) whenever the user has edited the
     -- start/end date on this book. `stats` (the full-history fetch) is the
@@ -193,21 +193,9 @@ function M.buildScreen(ctx, book, stats, opts)
     local tappable_title
     if fp then
         local ta_h = title_author_group:getSize().h
-        local ic = InputContainer:new{
-            dimen = Geom:new{ w = inner_w, h = ta_h },
-            title_author_group,
-        }
-        ic.ges_events = {
-            Tap = { GestureRange:new{
-                ges   = "tap",
-                range = function() return ic.dimen end,
-            }},
-        }
-        function ic:onTap()
-            _openBookFromStats(fp)
-            return true
-        end
-        tappable_title = ic
+        tappable_title = tapable(title_author_group,
+            { on_tap = function() _openBookFromStats(fp) end },
+            Geom:new{ w = inner_w, h = ta_h })
     else
         tappable_title = title_author_group
     end
@@ -278,15 +266,8 @@ function M.buildScreen(ctx, book, stats, opts)
             row_content,
         }
         if not on_tap then return padded end
-        local ic = InputContainer:new{
-            dimen = Geom:new{ w = inner_w, h = ROW_H },
-            padded,
-        }
-        ic.ges_events = {
-            Tap = { GestureRange:new{ ges = "tap", range = function() return ic.dimen end }},
-        }
-        function ic:onTap() on_tap(); return true end
-        return ic
+        return tapable(padded, { on_tap = on_tap },
+            Geom:new{ w = inner_w, h = ROW_H })
     end
 
     local function makeRowSep()
@@ -335,24 +316,23 @@ function M.buildScreen(ctx, book, stats, opts)
             }
         end
 
-        local function wrapTap(widget, w, on_tap)
-            if not on_tap then return widget end
-            local ic = InputContainer:new{
-                dimen = Geom:new{ w = w, h = ROW_H },
+        -- Each half takes the space around it (the row's side padding and
+        -- the gap to the divider), so the focus frame of a tappable half
+        -- sits in that space, clear of its label and value, as on full rows.
+        local function wrapTap(widget, w, pad_left, pad_right, on_tap)
+            local padded = FrameContainer:new{
+                bordersize = 0, padding = 0,
+                padding_left = pad_left, padding_right = pad_right,
+                dimen = Geom:new{ w = pad_left + w + pad_right, h = ROW_H },
                 widget,
             }
-            ic.ges_events = {
-                Tap = { GestureRange:new{
-                    ges   = "tap",
-                    range = function() return ic.dimen end,
-                }},
-            }
-            function ic:onTap() on_tap(); return true end
-            return ic
+            if not on_tap then return padded end
+            return tapable(padded, { on_tap = on_tap },
+                Geom:new{ w = pad_left + w + pad_right, h = ROW_H })
         end
 
-        local half1 = wrapTap(makeHalf(icon1, label1, value1, half_w1), half_w1, on_tap1)
-        local half2 = wrapTap(makeHalf(icon2, label2, value2, half_w2), half_w2, on_tap2)
+        local half1 = wrapTap(makeHalf(icon1, label1, value1, half_w1), half_w1, PAD_H, sep_gap, on_tap1)
+        local half2 = wrapTap(makeHalf(icon2, label2, value2, half_w2), half_w2, sep_gap, PAD_H, on_tap2)
 
         local separator = CenterContainer:new{
             dimen = Geom:new{ w = sep_w, h = ROW_H },
@@ -362,21 +342,11 @@ function M.buildScreen(ctx, book, stats, opts)
             },
         }
 
-        local row_content = HorizontalGroup:new{
+        return HorizontalGroup:new{
             align = "center",
             half1,
-            HorizontalSpan:new{ width = sep_gap },
             separator,
-            HorizontalSpan:new{ width = sep_gap },
             half2,
-        }
-
-        return FrameContainer:new{
-            bordersize    = 0, padding = 0,
-            padding_left  = PAD_H,
-            padding_right = PAD_H,
-            dimen         = Geom:new{ w = inner_w, h = ROW_H },
-            row_content,
         }
     end
 
@@ -432,7 +402,8 @@ function M.buildScreen(ctx, book, stats, opts)
             ctx.repaint()
         end,
         ctx.SZ,
-        opened.status
+        opened.status,
+        tapable
     )
 
     local block_gap = VerticalSpan:new{ width = ctx.SZ(Screen:scaleBySize(10)) }

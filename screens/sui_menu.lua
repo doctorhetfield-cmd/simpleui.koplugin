@@ -2288,6 +2288,13 @@ SimpleUIPlugin._buildMenus = function(self)
         local function surfaceOpacityItems()
             return {
                 strengthItem({
+                    title         = _("Home Screen"),
+                    info          = _("Scrim over the wallpaper on the Home Screen and Custom Screens. 0% shows the wallpaper, 100% hides it."),
+                    get           = SUIWallpaper.getHomeStrength,
+                    set           = SUIWallpaper.setHomeStrength,
+                    default_value = Backdrop.STRENGTH_MIN,
+                }),
+                strengthItem({
                     title         = _("Library/History/Collections"),
                     info          = _("Scrim over the wallpaper in Library, History and Collections. 0% shows the wallpaper, 100% hides it."),
                     get           = SUIWallpaper.getLibraryStrength,

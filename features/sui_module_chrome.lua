@@ -41,11 +41,11 @@ function M.surface(pfx, id, kind)
     return Backdrop.surface(kind or "module", pfx .. id)
 end
 
--- Opacity of a module surface. Over a wallpaper it is the stored one; without
--- one the tone decides: a coloured tone is solid and white is transparent,
+-- Opacity of a module surface. Over a wallpaper shown on the Home Screen it is
+-- the stored one; otherwise the tone decides: a coloured tone is solid and white is transparent,
 -- which leaves the plain background.
 function M.strength(surface, pfx, id, default_strength)
-    if SUIWallpaper.isWallpaperActive() then
+    if SUIWallpaper.isWallpaperShownOnHome() then
         return SUIWallpaper.getModuleBackdropStrength(pfx, id, default_strength)
     end
     return Backdrop.readTone(surface) ~= Backdrop.TONE.WHITE and Backdrop.STRENGTH_MAX
@@ -271,17 +271,18 @@ function M.inset(content, col_w, scale)
 end
 
 -- "Background" submenu of a module: Color, Frame and Background Opacity. The
--- opacity row is listed only while a wallpaper is active. Returns nil for modules that skip module-wide chrome.
+-- opacity row is listed only while a wallpaper shows on the Home Screen. Returns nil for modules that skip module-wide chrome.
 -- `kind` is as in M.resolve.
 function M.makeBackgroundItem(pfx, id, refresh, _lc, kind)
     if M.skipsModuleChrome(id) then return nil end
     local Config = require("infra/sui_config")
     return Config.makeSurfaceMenu{
-        surface      = M.surface(pfx, id, kind),
-        refresh      = refresh,
-        get_strength = function() return M.resolve(pfx, id, kind).strength end,
-        set_strength = function(n) SUIWallpaper.setModuleBackdropStrength(n, pfx, id) end,
-        _lc          = _lc or _,
+        surface       = M.surface(pfx, id, kind),
+        refresh       = refresh,
+        with_strength = SUIWallpaper.isWallpaperShownOnHome,
+        get_strength  = function() return M.resolve(pfx, id, kind).strength end,
+        set_strength  = function(n) SUIWallpaper.setModuleBackdropStrength(n, pfx, id) end,
+        _lc           = _lc or _,
     }
 end
 

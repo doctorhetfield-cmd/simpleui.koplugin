@@ -1682,10 +1682,11 @@ local function getMenuItems(id, ctx_menu)
             refresh = refresh,
         },
         Config.makeSurfaceMenu({
-            surface      = cardSurface(id, pfx),
-            enabled_func = function() return getType(id, pfx) ~= "list" end,
-            refresh      = refresh,
-            _lc          = _lc,
+            surface       = cardSurface(id, pfx),
+            enabled_func  = function() return getType(id, pfx) ~= "list" end,
+            refresh       = refresh,
+            with_strength = SUIWallpaper.isWallpaperShownOnHome,
+            _lc           = _lc,
         }),
         Config.makeRadioSubmenuItem{
             text         = _lc("Highlight color"),
