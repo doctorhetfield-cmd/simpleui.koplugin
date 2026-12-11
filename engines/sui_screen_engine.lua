@@ -4041,11 +4041,6 @@ function ScreenWidget:onSetRotationMode(mode)
         return
     end
 
-    -- Free the wallpaper cache now — it was drawn for the old orientation
-    -- and this screen is about to close and reopen at the new one.
-    SUIWallpaper.freeCache()
-    UI.invalidateDimCache()
-
     -- Cross-family flip (dimensions actually swap).
     --
     -- We never call Screen:setRotationMode() ourselves here. This widget
@@ -4058,12 +4053,18 @@ function ScreenWidget:onSetRotationMode(mode)
     -- reopening, and let the event carry on down to FileManager, whose
     -- patched setupLayout (infra/patches/sui_filemanager_patches.lua) does the real relayout
     -- and then reopens us once it's done.
-    --
-    -- _navbar_closing_intentionally makes onCloseWidget() treat this like a
-    -- tab-switch close rather than a real dismissal, so _cached_books_state
-    -- / _current_page carry over to the reopened screen. _cfg_cache is the
-    -- one exception -- cleared first -- since it caches orientation-
-    -- dependent scale values that must be recomputed for the new dimensions.
+    self:_closeForRotationReopen()
+end
+
+-- Closes this screen and registers it for reopening by FileManager's patched
+-- setupLayout (infra/patches/sui_filemanager_patches.lua) at the new
+-- orientation. _navbar_closing_intentionally makes onCloseWidget() treat this
+-- like a tab-switch close, so _cached_books_state / _current_page carry over
+-- to the reopened screen. _cfg_cache, the wallpaper cache and the dimension
+-- cache are dropped first: they were built for the old orientation.
+function ScreenWidget:_closeForRotationReopen()
+    SUIWallpaper.freeCache()
+    UI.invalidateDimCache()
     self._cfg_cache = nil
     UI.setPendingRotationReopen(self._id, self.instance, self._on_qa_tap, self._on_goal_tap)
 
@@ -4072,7 +4073,7 @@ function ScreenWidget:onSetRotationMode(mode)
     self._navbar_closing_intentionally = nil
 
     logger.dbg("simpleui[rotation]: screen", tostring(self._id),
-        "closed for cross-family flip, waiting for FileManager to reopen it")
+        "closed for rotation, waiting for FileManager to reopen it")
 end
 
 function ScreenWidget:onCloseWidget()

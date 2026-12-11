@@ -27,6 +27,11 @@ end
 -- until it is exposed (see _materializeLazyListing).
 M.lazy_listing_pending = false
 
+-- The screen Dispatcher:execute sank to the bottom of the window stack while
+-- a dispatcher action runs (see sui_reader_return_patches), or nil. It stays
+-- the topmost screen for anything that orders screens meanwhile.
+M.sunk_screen = nil
+
 -- Coalescence flag: true while a navpager arrow-update is already scheduled,
 -- so duplicate scheduleIn(0) calls are dropped within the same event-loop tick.
 M.navpager_rebuild_pending = false

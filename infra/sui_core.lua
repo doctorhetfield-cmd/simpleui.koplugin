@@ -366,20 +366,30 @@ end
 -- engines/sui_screen_engine.lua). FileManager's patched setupLayout
 -- (infra/patches/sui_filemanager_patches.lua) drains this list once it has rebuilt itself at the
 -- new screen dimensions, and reopens each screen in turn.
+-- Screens close from the top of the window stack down, so reopening them in
+-- reverse closing order restores their stacking.
 -- ---------------------------------------------------------------------------
 local _pending_rotation_reopen = {}
 
 function M.setPendingRotationReopen(id, instance_cfg, on_qa_tap, on_goal_tap)
-    _pending_rotation_reopen[id] = {
+    for i = #_pending_rotation_reopen, 1, -1 do
+        if _pending_rotation_reopen[i].id == id then
+            table.remove(_pending_rotation_reopen, i)
+        end
+    end
+    _pending_rotation_reopen[#_pending_rotation_reopen + 1] = {
+        id           = id,
         instance_cfg = instance_cfg,
         on_qa_tap    = on_qa_tap,
         on_goal_tap  = on_goal_tap,
     }
 end
 
--- Returns the pending list and clears it. Called once per setupLayout.
+-- Returns the pending screens, bottom-most first, and clears the list.
+-- Called once per setupLayout.
 function M.takePendingRotationReopens()
-    local pending = _pending_rotation_reopen
+    local pending, n = {}, #_pending_rotation_reopen
+    for i = n, 1, -1 do pending[n - i + 1] = _pending_rotation_reopen[i] end
     _pending_rotation_reopen = {}
     return pending
 end

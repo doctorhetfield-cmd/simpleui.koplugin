@@ -231,7 +231,28 @@ function M.patchFileManagerClass(plugin)
         -- We cannot rely on onShow here because the FM is already on the
         -- UIManager stack during reinit -- onShow only fires on first push.
         local SE = liveEngine()
-        for _, pending in pairs(UI.takePendingRotationReopens()) do
+        -- A rotation sent to the FileManager alone (gesture and key actions go
+        -- through DeviceListener) never reaches the screens or the SUIWindows:
+        -- queue every visible screen for the reopen below, drop the parked one
+        -- and reorient the windows.
+        local prior_mode = fm_self._navbar_layout_mode
+        if prior_mode ~= nil and prior_mode ~= Screen:getRotationMode() then
+            if SE then
+                SE.configChanged(nil)
+                -- From the top of the stack down, as a broadcast reaches them;
+                -- a screen sunk for a dispatcher action is the topmost one.
+                local sunk = NavState.sunk_screen
+                if sunk and SE.visible(sunk._id) == sunk then sunk:_closeForRotationReopen() end
+                local stack = UIManager._window_stack
+                for i = #stack, 1, -1 do
+                    local w = stack[i] and stack[i].widget
+                    if w and w._id and SE.visible(w._id) == w then w:_closeForRotationReopen() end
+                end
+            end
+            local SUIWindow = package.loaded["engines/sui_window"]
+            if SUIWindow then SUIWindow._scheduleReorient() end
+        end
+        for _, pending in ipairs(UI.takePendingRotationReopens()) do
             -- Clear the FM invisible flag so it's repaintable again once the
             -- reopened screen is later closed normally.
             local fm2 = liveFM()

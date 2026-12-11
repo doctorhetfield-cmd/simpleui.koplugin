@@ -666,7 +666,10 @@ function M.patchDispatcher()
                 table.insert(stack, 1, entry)
             end
 
+            local prev_sunk = NavState.sunk_screen
+            if hs_idx and hs_idx > 1 then NavState.sunk_screen = hs_inst end
             local ok2, err = pcall(orig_execute, self, settings, exec_props)
+            NavState.sunk_screen = prev_sunk
 
             -- Navigation can park the screen below the FileManager. Restore
             -- it only if the same instance is still the visible screen.
