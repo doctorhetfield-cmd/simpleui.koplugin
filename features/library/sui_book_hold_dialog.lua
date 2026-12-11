@@ -36,6 +36,8 @@ local BookList         = require("ui/widget/booklist")
 local DocumentRegistry = require("document/documentregistry")
 local filemanagerutil  = require("apps/filemanager/filemanagerutil")
 local SH               = require("modules/sui_module_books_shared")
+local UI               = require("infra/sui_core")
+local WindowStack      = require("infra/sui_window_stack")
 local _                = require("infra/sui_i18n").translate
 
 local Rows = require("features/library/sui_hold_rows")
@@ -84,58 +86,76 @@ local function refreshOrReveal(opts)
     end
 end
 
--- Calls `on_closed` once the collections list has been dismissed. The list
--- can be replaced by another instance while open, and its close callback
--- also fires after every tap on a collection; only the reference being
--- dropped counts as a dismissal.
-local function watchCollectionsList(file_manager, on_closed)
-    local function hook(list)
-        if not list then return end
-        local previous_close = list.close_callback
-        list.close_callback = function(...)
+-- Follows a native window that KOReader may replace by a new instance while
+-- it is open: Book information after an edit, the collections list on a
+-- rotation. While followed, every instance `owner[method]` shows stays over
+-- the home screen and has its close watched; `current()` returns the live
+-- instance. `on_closed` runs once no instance is left in the window stack. A
+-- new follow on the same owner ends the previous one without its `on_closed`.
+-- Returns the check that ends the follow when no instance is open.
+local function followNativeWindow(owner, method, current, on_closed)
+    if owner._sui_unfollow then owner._sui_unfollow() end
+    local own_method = rawget(owner, method)
+    local orig_method = owner[method]
+    local hooked = setmetatable({}, { __mode = "k" })
+
+    local function unfollow()
+        owner[method] = own_method
+        owner._sui_unfollow = nil
+    end
+
+    local check
+    local function hook(window)
+        if not window or hooked[window] then return end
+        hooked[window] = true
+        local previous_close = window.close_callback
+        window.close_callback = function(...)
             if previous_close then previous_close(...) end
-            UIManager:nextTick(function()
-                local current = file_manager.collections
-                    and file_manager.collections.coll_list
-                if current == list then return end
-                if current then
-                    hook(current)
-                    return
-                end
-                on_closed()
-            end)
+            UIManager:nextTick(check)
         end
     end
-    return hook
-end
 
-local function wrapCollectionsButton(button, file_manager, opts)
-    local open = button.callback
-    button.callback = function(...)
-        keepHomescreenForNextShow()
-        open(...)
-        watchCollectionsList(file_manager, function() refreshOrReveal(opts) end)(
-            file_manager.collections.coll_list)
-    end
-end
-
-local function wrapBookInfoButton(button, opts)
-    local open = button.callback
-    button.callback = function(...)
-        keepHomescreenForNextShow()
-        open(...)
-        local ok, ui = pcall(function()
-            return require("apps/reader/readerui").instance
-                or require("apps/filemanager/filemanager").instance
-        end)
-        local page = ok and ui and ui.bookinfo and ui.bookinfo.kvp_widget
-        if not page then return end
-        local previous_close = page.close_callback
-        page.close_callback = function(...)
-            if previous_close then previous_close(...) end
-            refreshOrReveal(opts)
+    check = function()
+        if owner._sui_unfollow ~= unfollow then return end
+        local window = current()
+        if window and WindowStack.indexOf(UI.getWindowStack(), window) then
+            hook(window)
+            return
         end
+        unfollow()
+        on_closed()
     end
+
+    owner[method] = function(...)
+        keepHomescreenForNextShow()
+        local result = orig_method(...)
+        hook(current())
+        return result
+    end
+    owner._sui_unfollow = unfollow
+    return check
+end
+
+-- Makes `button` follow the window its tap opens: `owner_fn()` returns the
+-- module that shows it through `method` and keeps the live instance in
+-- `field`. The caller is refreshed, or revealed, once the window is gone.
+local function followFromButton(button, opts, owner_fn, method, field)
+    local open = button.callback
+    button.callback = function(...)
+        local owner = owner_fn()
+        if not owner then return open(...) end
+        local check = followNativeWindow(owner, method,
+            function() return owner[field] end,
+            function() refreshOrReveal(opts) end)
+        open(...)
+        UIManager:nextTick(check)
+    end
+end
+
+local function bookInfoModule()
+    local ui = require("apps/reader/readerui").instance
+        or require("apps/filemanager/filemanager").instance
+    return ui and ui.bookinfo
 end
 
 -- ---------------------------------------------------------------------------
@@ -208,7 +228,9 @@ local function collectionsItem(ctx)
     local fm = ctx.file_manager
     if not (ctx.is_book and fm and fm.collections) then return nil end
     local item = fm.collections:genAddToCollectionButton(ctx.path, ctx.close, ctx.refresh)
-    if ctx.opts.reveal_fn then wrapCollectionsButton(item, fm, ctx.opts) end
+    if ctx.opts.reveal_fn then
+        followFromButton(item, ctx.opts, function() return fm.collections end, "onShowCollList", "coll_list")
+    end
     return Rows.tag(item, "collections")
 end
 
@@ -255,7 +277,7 @@ local function actionRows(ctx)
 
     local info = Rows.tag(
         filemanagerutil.genBookInformationButton(ctx.state, ctx.book_props, ctx.close), "info")
-    if ctx.opts.reveal_fn then wrapBookInfoButton(info, ctx.opts) end
+    if ctx.opts.reveal_fn then followFromButton(info, ctx.opts, bookInfoModule, "show", "kvp_widget") end
     Rows.pushRow(rows, openWithItem(ctx), info)
 
     if ctx.has_provider then

@@ -169,6 +169,17 @@ end
 
 M.materializeLazyListing = _materializeLazyListing
 
+-- Marks file manager `fm` as navigated on purpose, so the screen reopen that
+-- a close in this same tick schedules leaves the screen closed. The mark is
+-- dropped the tick after next, once that reopen has run; a newer mark is kept.
+function M.markShowFolderPending(fm)
+    local mark = {}
+    fm._sui_show_folder_pending = mark
+    UIManager:tickAfterNext(function()
+        if fm._sui_show_folder_pending == mark then fm._sui_show_folder_pending = nil end
+    end)
+end
+
 -- Lists the folders behind the folder covers of the live file manager's page.
 local function _warmFolderCovers()
     local fm = liveFM()

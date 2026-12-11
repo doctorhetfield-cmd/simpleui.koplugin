@@ -5,6 +5,7 @@
 
 local logger    = require("logger")
 local HookState = require("infra/sui_hook_state")
+local NavState  = require("infra/patches/sui_nav_state")
 
 local M = {}
 
@@ -22,7 +23,7 @@ local M = {}
 -- Fix: wrap filemanagerutil.genBookInformationButton so that, when the caller
 -- is the FM (not the reader), we (a) record the current file_chooser path
 -- before the dialog opens and (b) inject a wrapper around the KVP's
--- close_callback that sets _sui_show_folder_pending = true (suppresses
+-- close_callback that marks _sui_show_folder_pending (suppresses
 -- _doShowHS) and calls changeToPath to restore the folder if the FM drifted.
 -- ---------------------------------------------------------------------------
 
@@ -62,7 +63,7 @@ function M.patchBookInfoNavigation()
                 -- will be checked and the HS open will be skipped.
                 local fm2 = require("apps/filemanager/filemanager").instance
                 if fm2 then
-                    fm2._sui_show_folder_pending = true
+                    NavState.markShowFolderPending(fm2)
                     -- Restore the folder the user was browsing, in case the FM
                     -- drifted (e.g. a metadata write triggered a path change).
                     if fm2.file_chooser and fm2.file_chooser.path ~= saved_path then

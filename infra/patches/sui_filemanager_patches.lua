@@ -107,7 +107,7 @@ local function _installFileChooserNavbar()
                 -- ReaderUI to get the "No reader engine" error.
                 local RUI = package.loaded["apps/reader/readerui"]
                 if not (RUI and RUI.instance) then
-                    fm_ref._sui_show_folder_pending = true
+                    NavState.markShowFolderPending(fm_ref)
                 end
             end
             return orig_fc_changeToPath(fc_self, path, focused_path)
@@ -368,7 +368,7 @@ function M.patchFileManagerClass(plugin)
                 -- 5. Suppress _doShowHS for the TouchMenu that closes after
                 --    the calling menu callback returns (relevant for hs_inst
                 --    case; harmless when only an overlay is present).
-                fm_self._sui_show_folder_pending = true
+                NavState.markShowFolderPending(fm_self)
             end
             HookState.track(reinit_state, { { FileManager, "reinit", orig_reinit } })
         end

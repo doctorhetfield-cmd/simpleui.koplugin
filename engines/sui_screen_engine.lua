@@ -1375,6 +1375,7 @@ end
 
 function ScreenWidget:_setPage(page)
     self._current_page = page
+    self._rotation_page = nil
     self.page          = page
     self:_refresh(true, nil, nil, true)
 end
@@ -1492,6 +1493,7 @@ function ScreenWidget:_initLayout()
         target_raw = math.max(1, math.min(target_raw, total))
         if target_raw ~= cur_raw then
             self_ref._current_page = target_raw
+            self_ref._rotation_page = nil
             self_ref:_refresh(true)
         end
     end
@@ -3844,6 +3846,7 @@ function ScreenWidget:_resumeFromPark(page)
     if turn then
         self._current_page = page
         self.page          = page
+        self._rotation_page = nil
     end
     if not self._ctx_cache then
         self:_updatePage(false)
@@ -4050,10 +4053,18 @@ function ScreenWidget:onSetRotationMode(mode)
     -- reaches it further down the stack, and skip its own setupLayout --
     -- the only place that actually rebuilds the FileChooser/content at the
     -- new dimensions. So instead we close this screen, register it for
-    -- reopening, and let the event carry on down to FileManager, whose
-    -- patched setupLayout (infra/patches/sui_filemanager_patches.lua) does the real relayout
-    -- and then reopens us once it's done.
+    -- reopening, and hand the rotation to FileManager, whose patched
+    -- setupLayout (infra/patches/sui_filemanager_patches.lua) does the real
+    -- relayout and then reopens us once it's done.
+    --
+    -- A G-sensor rotation is sent to the topmost window only, so FileManager
+    -- is called directly, as KOReader's Menu does. A broadcast reaching it
+    -- afterwards finds the mode already applied and does nothing.
     self:_closeForRotationReopen()
+    local FM = package.loaded["apps/filemanager/filemanager"]
+    local fm = FM and FM.instance
+    if fm then fm:onSetRotationMode(mode) end
+    return true
 end
 
 -- Closes this screen and registers it for reopening by FileManager's patched
@@ -4066,6 +4077,15 @@ function ScreenWidget:_closeForRotationReopen()
     SUIWallpaper.freeCache()
     UI.invalidateDimCache()
     self._cfg_cache = nil
+    -- The page shown after the rotation. A landscape spread starts on the page
+    -- before an even one, so the page the last rotation opened on is kept
+    -- while its spread is shown and no page was turned since.
+    local page = self._current_page
+    if page and self._rotation_page and page == self._rotation_page - 1 then
+        page = self._rotation_page
+    end
+    self._current_page = page
+    _sset(self._id, "_rotation_page", page)
     UI.setPendingRotationReopen(self._id, self.instance, self._on_qa_tap, self._on_goal_tap)
 
     self._navbar_closing_intentionally = true
@@ -4266,8 +4286,10 @@ function ScreenEngine._open(instance_cfg, on_qa_tap, on_goal_tap)
         _on_goal_tap         = on_goal_tap,
         _cached_books_state  = _sget(id, "_cached_books_state"),
         _current_page        = _sget(id, "_current_page") or 1,
+        _rotation_page       = _sget(id, "_rotation_page"),
         _cfg_cache           = _sget(id, "_cfg_cache"),
     }
+    _sset(id, "_rotation_page", nil)
     _sset(id, "_instance", w)
     UIManager:show(w)
 
