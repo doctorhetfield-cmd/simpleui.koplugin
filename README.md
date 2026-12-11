@@ -25,11 +25,17 @@ A clean, distraction-free UI plugin for KOReader. SimpleUI adds a **dedicated Ho
 - [Contributing](#contributing)
 - [License](#license)
 
+
+
 <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px; max-width: 1000px; justify-content: center;">
-<img src="https://github.com/user-attachments/assets/4ea92760-c2bf-488b-9f5a-1f663157c97f" width="240" height="324" alt="simpleUI1" style="object-fit: contain;" />
-<img src="https://github.com/user-attachments/assets/a1a7a2c7-6c0f-484e-b6fa-c78474661480" width="240" height="324" alt="simpleUI2" style="object-fit: contain;" />
-<img src="https://github.com/user-attachments/assets/1707f5c2-e367-47b8-90a9-9a9549bd9e67" width="240" height="324" alt="simpleUI3" style="object-fit: contain;" />
-<img src="https://github.com/user-attachments/assets/fd443a96-e12c-4dc7-9e69-103c444458af" width="240" height="324" alt="simpleUI4" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/51d7272d-2a0b-4fe1-b43d-cdd4726aa3c9" width="24%" alt="simpleUI1" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/85486a7e-9650-41ec-b617-f9bb7d6320c8" width="24%" alt="simpleUI2" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/aab08379-f402-4a08-942d-b9cdbf88e325" width="24%" alt="simpleUI3" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/42a6116d-5d23-4ef5-91a2-c92717bcd695" width="24%" alt="simpleUI4" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/d8a4f941-c388-4ed7-9121-15fdbad8c66f" width="24%" alt="simpleUI5" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/5107c6c0-cdc0-41e9-a5ad-3d41c423ff9b" width="24%" alt="simpleUI6" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/d0e2e4fb-f973-40e4-9a26-2c3576a4b98e" width="24%" alt="simpleUI7" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/5de43056-b719-40e6-90b1-f5859323240c" width="24%" alt="simpleUI8" style="object-fit: contain;" />
 </div>
 
 ---
