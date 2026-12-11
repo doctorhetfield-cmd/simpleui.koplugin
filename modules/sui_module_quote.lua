@@ -97,6 +97,10 @@ local SETTING_SOURCE      = "simpleui_quote_source"
 local SETTING_CUSTOM_FILE = "simpleui_quote_custom_file"
 local SETTING_ALIGN       = "simpleui_quote_align"
 local SETTING_FIXED_H     = "simpleui_quote_fixed_height"
+local SETTING_HL_SKIP     = "simpleui_quote_hl_skip"  -- { [drawer] = true } styles left out
+
+-- Style KOReader applies when an annotation has no drawer.
+local DEFAULT_DRAWER = "lighten"
 
 local _FIXED_LINES = 3  -- number of quote-body lines when fixed height is active
 
@@ -131,6 +135,20 @@ end
 
 local function getCustomFile(pfx)
     return SUISettings:readSetting((pfx or "") .. SETTING_CUSTOM_FILE) or ""
+end
+
+-- Highlight styles left out of the pool: (set, key), where set maps drawer
+-- ids to true (nil when every style is shown) and key identifies the set.
+local function getSkippedStyles(pfx)
+    local raw = SUISettings:readSetting((pfx or "") .. SETTING_HL_SKIP)
+    if type(raw) ~= "table" then return nil, "" end
+    local ids = {}
+    for id, on in pairs(raw) do
+        if on == true then ids[#ids + 1] = id end
+    end
+    if #ids == 0 then return nil, "" end
+    table.sort(ids)
+    return raw, table.concat(ids, ",")
 end
 
 -- Returns the absolute path to the sui_quotes directory.
@@ -484,7 +502,8 @@ end
 
 --
 
--- The pool is rebuilt once per session (on invalidateCache from onResume).
+-- One pool is kept per set of skipped styles, so screens sharing a filter
+-- share a pool. Pools are rebuilt once per session (on invalidateCache from onResume).
 
 -- Within a session, pickHighlight() is O(1) with no I/O.
 
@@ -492,7 +511,7 @@ end
 
 
 
-local _hl_pool = nil
+local _hl_pools = {}  -- skipped-styles key -> pool
 
 
 
@@ -506,13 +525,13 @@ local MIN_HL_CHARS = 10
 
 -- up to `remaining` of them to `pool`, in randomised order if the book has
 
--- more than that on its own. Returns (opened, added):
+-- more than that on its own, leaving out the styles in `skip`. Returns (opened, added):
 
 --   opened — true if the sidecar was successfully read (for book-count stats)
 
 --   added  — number of entries appended to pool
 
-local function _collectFromSidecar(fp, DocSettings, pool, remaining)
+local function _collectFromSidecar(fp, DocSettings, pool, remaining, skip)
 
     local ok_ds, ds = pcall(DocSettings.open, DocSettings, fp)
 
@@ -552,9 +571,10 @@ local function _collectFromSidecar(fp, DocSettings, pool, remaining)
 
     local annots = {}
 
-    local function add(text, page, pos0)
+    local function add(text, page, pos0, drawer)
 
         if type(text) ~= "string" then return end
+        if skip and skip[drawer or DEFAULT_DRAWER] then return end
 
         if #text > MIN_HL_CHARS and #text <= MAX_HL_CHARS then
 
@@ -582,7 +602,7 @@ local function _collectFromSidecar(fp, DocSettings, pool, remaining)
 
             if type(a) == "table" and a.drawer then
 
-                add(a.text, a.page, a.pos0)
+                add(a.text, a.page, a.pos0, a.drawer)
 
             end
 
@@ -606,7 +626,7 @@ local function _collectFromSidecar(fp, DocSettings, pool, remaining)
 
                         if type(h) == "table" then
 
-                            add(h.text, tonumber(page) or page, h.pos0)
+                            add(h.text, tonumber(page) or page, h.pos0, h.drawer)
 
                         end
 
@@ -658,7 +678,7 @@ end
 
 
 
-local function _buildPool()
+local function _buildPool(skip)
 
     local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
 
@@ -708,7 +728,7 @@ local function _buildPool()
         if books_read >= MAX_POOL_BOOKS or #pool >= MAX_POOL_HIGHLIGHTS then break end
 
         local remaining = MAX_POOL_HIGHLIGHTS - #pool
-        local opened = _collectFromSidecar(cand.fp, DocSettings, pool, remaining)
+        local opened = _collectFromSidecar(cand.fp, DocSettings, pool, remaining, skip)
         if opened then books_read = books_read + 1 end
     end
 
@@ -721,16 +741,14 @@ end
 
 
 
-local function getPool()
-
-    if not _hl_pool then
-
-        _hl_pool = _buildPool()
-
+local function getPool(pfx)
+    local skip, key = getSkippedStyles(pfx)
+    local pool = _hl_pools[key]
+    if not pool then
+        pool = _buildPool(skip)
+        _hl_pools[key] = pool
     end
-
-    return _hl_pool
-
+    return pool
 end
 
 
@@ -789,9 +807,9 @@ end
 
 
 
-local function pickHighlight()
+local function pickHighlight(pfx)
 
-    local pool = getPool()
+    local pool = getPool(pfx)
 
     local n = #pool
 
@@ -1000,9 +1018,9 @@ end
 
 
 
-local function buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
+local function buildFromHighlight(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
-    local h = pickHighlight()
+    local h = pickHighlight(pfx)
 
     if not h then
 
@@ -1012,7 +1030,9 @@ local function buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quo
 
             inner_w,
 
-            _("No highlights found. Open a book and highlight some passages."),
+            getSkippedStyles(pfx)
+                and _("No highlights match the selected styles.")
+                or _("No highlights found. Open a book and highlight some passages."),
 
             _("Your highlights"),
 
@@ -1048,9 +1068,9 @@ end
 
 
 
-local function buildFromMixed(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
+local function buildFromMixed(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
-    local has_highlights = #getPool() > 0
+    local has_highlights = #getPool(pfx) > 0
 
     local has_quotes     = #loadQuotes() > 0
 
@@ -1058,7 +1078,7 @@ local function buildFromMixed(inner_w, fonts, vspan_gap, text_alpha, clr_quote, 
 
         if math.random(2) == 1 then
 
-            return buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
+            return buildFromHighlight(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
         else
 
@@ -1068,7 +1088,7 @@ local function buildFromMixed(inner_w, fonts, vspan_gap, text_alpha, clr_quote, 
 
     elseif has_highlights then
 
-        return buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
+        return buildFromHighlight(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
     else
 
@@ -1084,7 +1104,7 @@ end
 -- custom quotes file instead of the built-in sui_quotes.lua pool.
 local function buildFromCustomMixed(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
-    local has_highlights = #getPool() > 0
+    local has_highlights = #getPool(pfx) > 0
 
     local custom_quotes  = loadCustomQuotes(getCustomFile(pfx))
     local has_custom     = custom_quotes ~= nil and #custom_quotes > 0
@@ -1093,7 +1113,7 @@ local function buildFromCustomMixed(inner_w, fonts, vspan_gap, pfx, text_alpha, 
 
         if math.random(2) == 1 then
 
-            return buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
+            return buildFromHighlight(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
         else
 
@@ -1103,7 +1123,7 @@ local function buildFromCustomMixed(inner_w, fonts, vspan_gap, pfx, text_alpha, 
 
     elseif has_highlights then
 
-        return buildFromHighlight(inner_w, fonts, vspan_gap, text_alpha, clr_quote, clr_attr, alignment)
+        return buildFromHighlight(inner_w, fonts, vspan_gap, pfx, text_alpha, clr_quote, clr_attr, alignment)
 
     else
 
@@ -1165,7 +1185,7 @@ end
 
 function M.invalidateCache()
 
-    _hl_pool = nil
+    _hl_pools = {}
 
     -- Clear the highlight deck so it is rebuilt from the new pool.
 
@@ -1222,11 +1242,11 @@ local function renderBody(w, ctx, fixed_h)
 
     if source == "highlights" then
 
-        content, hl_filepath, hl_pos0, hl_page = buildFromHighlight(w, fonts, vspan_gap, text_alpha, _clr_quote, _clr_attr, alignment)
+        content, hl_filepath, hl_pos0, hl_page = buildFromHighlight(w, fonts, vspan_gap, ctx and ctx.pfx, text_alpha, _clr_quote, _clr_attr, alignment)
 
     elseif source == "mixed" then
 
-        content, hl_filepath, hl_pos0, hl_page = buildFromMixed(w, fonts, vspan_gap, text_alpha, _clr_quote, _clr_attr, alignment)
+        content, hl_filepath, hl_pos0, hl_page = buildFromMixed(w, fonts, vspan_gap, ctx and ctx.pfx, text_alpha, _clr_quote, _clr_attr, alignment)
 
     elseif source == "custom" then
 
@@ -1443,6 +1463,41 @@ function M.getMenuItems(ctx_menu)
         return items
     end
 
+    -- One checkbox per KOReader highlight style; an unchecked style is left
+    -- out of the highlight pool.
+    local function makeStyleItems()
+        local key = (pfx or "") .. SETTING_HL_SKIP
+        local items = {}
+        for _i, style in ipairs({
+            { id = "lighten",    label = _lc("Lighten") },
+            { id = "underscore", label = _lc("Underline") },
+            { id = "strikeout",  label = _lc("Strikethrough") },
+            { id = "invert",     label = _lc("Invert") },
+        }) do
+            items[#items + 1] = {
+                text           = style.label,
+                keep_menu_open = true,
+                checked_func   = function()
+                    local skip = getSkippedStyles(pfx)
+                    return not (skip and skip[style.id])
+                end,
+                callback       = function()
+                    local skip, new = getSkippedStyles(pfx), {}
+                    for id in pairs(skip or {}) do new[id] = true end
+                    new[style.id] = (not new[style.id]) or nil
+                    if next(new) then
+                        SUISettings:saveSetting(key, new)
+                    else
+                        SUISettings:delSetting(key)
+                    end
+                    M.invalidateCache()
+                    refresh()
+                end,
+            }
+        end
+        return items
+    end
+
     local rows = {
         Config.makeRadioSubmenuItem{
             text    = _lc("Source"),
@@ -1464,6 +1519,14 @@ function M.getMenuItems(ctx_menu)
             get     = function() return getSource(pfx) end,
             set     = saveSource,
             refresh = refresh,
+        },
+        {
+            text           = _lc("Highlight styles"),
+            enabled_func   = function()
+                local source = getSource(pfx)
+                return source ~= "quotes" and source ~= "custom"
+            end,
+            sub_item_table = makeStyleItems(),
         },
         _makeScaleItem(ctx_menu),
 

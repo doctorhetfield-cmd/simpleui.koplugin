@@ -153,6 +153,14 @@ msgstr "Pastas e Ficheiros Misturados"
 msgid "Group by Series"
 msgstr "Agrupar por Série"
 
+#: modules/sui_module_quote.lua:1524
+msgid "Highlight styles"
+msgstr "Estilos de destaque"
+
+#: modules/sui_module_quote.lua:1475
+msgid "Invert"
+msgstr "Inverter"
+
 msgid "Items per Page"
 msgstr "Itens por Página"
 
@@ -189,6 +197,10 @@ msgstr "Mais livros"
 #: modules/cover_stack/sui_cover_stack_sources.lua:442
 msgid "My Books"
 msgstr "Os meus livros"
+
+#: modules/sui_module_quote.lua:1034
+msgid "No highlights match the selected styles."
+msgstr "Nenhum destaque corresponde aos estilos selecionados."
 
 #: modules/cover_stack/sui_module_cover_stack.lua:145
 #: modules/cover_stack/sui_module_cover_stack.lua:188
@@ -346,6 +358,10 @@ msgstr "Pilha %1"
 msgid "Stacks per row"
 msgstr "Pilhas por linha"
 
+#: modules/sui_module_quote.lua:1474
+msgid "Strikethrough"
+msgstr "Texto tachado"
+
 #: modules/cover_stack/sui_cover_stack_menu.lua:146
 msgid "Subtitle"
 msgstr "Subtítulo"
@@ -357,6 +373,10 @@ msgstr "Símbolo"
 #: modules/cover_stack/sui_cover_stack_sources.lua:291
 msgid "Title A–Z"
 msgstr "Título A–Z"
+
+#: modules/sui_module_quote.lua:1473
+msgid "Underline"
+msgstr "Sublinhar"
 
 msgid "Uniform Aspect Ratio (2:3)"
 msgstr "Proporção Uniforme (2:3)"
