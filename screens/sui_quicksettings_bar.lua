@@ -1268,6 +1268,14 @@ local function patchTouchMenu()
                 .. " " .. BD.wrap("⌁")
                 .. BD.wrap(sym)
                 .. BD.wrap(lvl .. "%")
+            if Device:hasAuxBattery() and powerd:isAuxBatteryConnected() then
+                local aux_lvl = powerd:getAuxCapacity()
+                local aux_sym = powerd:getBatterySymbol(
+                    powerd:isAuxCharged(), powerd:isAuxCharging(), aux_lvl)
+                time_txt = time_txt .. " " .. BD.wrap("+")
+                    .. BD.wrap(aux_sym)
+                    .. BD.wrap(aux_lvl .. "%")
+            end
         end
         self.time_info:setText(time_txt)
 
