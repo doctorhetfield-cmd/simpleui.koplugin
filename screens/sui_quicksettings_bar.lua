@@ -822,17 +822,20 @@ local BOOK_EXIT_GAP_PCT  = 0.25    -- Exit icon ↔ text gap, relative to the bu
 local BOOK_EXIT_PAD_PCT  = 0.25    -- Exit horizontal padding, relative to the button size
 local BOOK_EXIT_TAIL_PCT = 0.12    -- Exit extra space after the text, relative to the button size
 
--- Pixel metrics of the Book layout for a panel `panel_w` wide.
+-- Pixel metrics of the Book layout for a panel `panel_w` wide. The content
+-- follows the portrait width, so in landscape it keeps its portrait size and
+-- the panel centres it.
 local function bookMetrics(panel_w)
     local dims    = _SH().getDims(1.0, 1.0)
-    local pad     = math.floor(panel_w * BOOK_PAD_PCT)
-    local gap     = math.floor(panel_w * BOOK_GAP_PCT)
-    local inner_w = panel_w - pad * 2
-    local cover_w = math.floor(panel_w * BOOK_COVER_W_PCT)
+    local base    = math.min(panel_w, (UI.getPortraitDims()))
+    local pad     = math.floor(base * BOOK_PAD_PCT)
+    local gap     = math.floor(base * BOOK_GAP_PCT)
+    local inner_w = base - pad * 2
+    local cover_w = math.floor(base * BOOK_COVER_W_PCT)
     local cover_h = math.floor(cover_w * dims.COVER_H / dims.COVER_W)
     local text_w  = inner_w - cover_w - gap
-    local btn     = math.floor(panel_w * BOOK_BTN_PCT)
-    local btn_gap = math.floor(panel_w * BOOK_BTN_GAP_PCT)
+    local btn     = math.floor(base * BOOK_BTN_PCT)
+    local btn_gap = math.floor(base * BOOK_BTN_GAP_PCT)
     -- Width of the action slots, side by side.
     local slots_w = MAX_SLOTS * btn + (MAX_SLOTS - 1) * btn_gap
     return {
@@ -1124,7 +1127,8 @@ local function buildBookPanel(touch_menu, ui)
         VerticalSpan:new{ width = m.pad },
         LeftContainer:new{ dimen = Geom:new{ w = m.inner_w, h = body:getSize().h }, body },
     }
-    local critter = _CritterRow().build(touch_menu, refs, m.inner_w)
+    -- The content keeps its portrait width, so the critter keeps its size too.
+    local critter = _CritterRow().build(touch_menu, refs, m.inner_w, 1)
     if critter then
         table.insert(content, VerticalSpan:new{ width = m.block_gap })
         table.insert(content, LeftContainer:new{

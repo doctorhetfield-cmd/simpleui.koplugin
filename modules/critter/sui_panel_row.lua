@@ -67,9 +67,10 @@ local function openSettings(touch_menu)
     win:show()
 end
 
--- The row for a panel `width` wide, nil when it is off. Registers its tap
--- target in `refs.buttons` and its focus stop in `refs.focus_rows`.
-function M.build(touch_menu, refs, width)
+-- The row for a panel `width` wide, nil when it is off. `landscape_factor`
+-- overrides the module's landscape reduction. Registers its tap target in
+-- `refs.buttons` and its focus stop in `refs.focus_rows`.
+function M.build(touch_menu, refs, width, landscape_factor)
     M.release(touch_menu)
     if not M.isEnabled() then return nil end
 
@@ -79,6 +80,7 @@ function M.build(touch_menu, refs, width)
     local cell
     local row = Critter.build(width, {
         pfx         = PFX,
+        landscape_factor = landscape_factor,
         stats       = stats or {},
         stats_stale = stats == nil,
         open_fn     = function(filepath) openBook(touch_menu, filepath) end,
