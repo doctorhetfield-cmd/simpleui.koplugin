@@ -478,6 +478,7 @@ function M.show(opts)
         -- Matches the Settings window's height (SUIWindow's own default,
         -- 23/30 of portrait height), same as the other stats windows.
         height   = math.floor((select(2, UI.getPortraitDims())) * 23 / 30),
+        fit_height = true,
         position = "bottom",
         navpager_mode = require("infra/sui_config").isNavpagerEnabled(),
         screens  = { __root__ = function(ctx) return M.buildScreen(ctx, book, d) end },

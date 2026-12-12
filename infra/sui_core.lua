@@ -172,9 +172,8 @@ M.CLR_TEXT_SUB  = SUIStyle.COLOR.text_primary
 --
 -- The home screen renders as a two-column spread in landscape (like an open
 -- book), so portrait-sized content must shrink to fit one spread column.
--- Any other SimpleUI surface that wants the same "shrink to fit" behaviour
--- in landscape (e.g. SUIWindow) reuses this exact factor rather than
--- deriving its own, so the reduction always matches the home screen's.
+-- SUIWindow is not limited to one column and sizes itself: see _windowFactor
+-- in engines/sui_window.lua.
 --
 -- getSpreadColWidth()/getPortraitInnerW() are also called directly by
 -- ScreenWidget:_updatePage() with its own inner_w, so both this file and

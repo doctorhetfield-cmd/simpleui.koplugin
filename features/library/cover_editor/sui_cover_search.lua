@@ -183,7 +183,7 @@ end
 
 -- Centred page indicator with its chevrons; they are D-pad focus stops.
 function CoverSearch:buildPager(ctx, npages)
-    local face  = PageNav.indicatorFace(UI.getLandscapeFactor())
+    local face  = PageNav.indicatorFace(1)
     local row_h = PageNav.rowHeight(face)
     local pager, stops = PageNav.buildPager(self.page, npages, row_h,
         TextWidget:new{ text = string.format("%d/%d", self.page, npages), face = face },

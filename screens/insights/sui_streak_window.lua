@@ -527,6 +527,7 @@ function M.show(opts)
         on_back       = opts.on_back,
         title         = function() return _("Streak") end,
         height        = SUIWindow.defaultHeight(),
+        fit_height    = true,
         position      = "bottom",
         navpager_mode = Config.isNavpagerEnabled and Config.isNavpagerEnabled() or false,
         screens       = {
