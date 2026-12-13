@@ -134,6 +134,7 @@ function M.show(opts)
         on_back       = opts.on_back,
         title         = _("Reading Heatmap"),
         height        = math.floor((select(2, UI.getPortraitDims())) * 23 / 30),
+        fit_height    = true,
         position      = "bottom",
         navpager_mode = Config.isNavpagerEnabled(),
         screens       = { __root__ = buildRoot },

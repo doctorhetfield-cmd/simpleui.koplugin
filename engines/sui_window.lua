@@ -136,12 +136,11 @@ local UI        = require("infra/sui_core")
 local DateNames = require("infra/sui_datenames")
 
 -- Landscape-aware size multiplier — the counterpart, inside SUIWindow, of the
--- home screen's Config-scale patch. In portrait _sui_scale is 1 (no-op); in
--- landscape it is UI.getLandscapeFactor(), the same factor the home screen
--- uses to fit its two-column spread. Every pixel/font size computed in this
--- file should be wrapped in SZ(...) so the whole window — chrome, rows,
--- buttons, text — shrinks together, proportionally, instead of just the
--- outer modal box.
+-- home screen's Config-scale patch. _sui_scale is 1 (no-op), except in
+-- landscape for a window with `fit_height` (see _windowFactor). Every pixel/font
+-- size computed in this file should be wrapped in SZ(...) so the whole window —
+-- chrome, rows, buttons, text — shrinks together, proportionally, instead of
+-- just the outer modal box.
 --
 -- Set once per window, at the top of SUIWindow:show() and SUIWindow:_repaint()
 -- (self._scale is frozen at construction time in SUIWindow:new(), same as
@@ -249,7 +248,7 @@ function SUIWindow.stackedWidth()
     local top = SUIWindow._open_instances[#SUIWindow._open_instances]
     if not top then return nil end
     local portrait_w = UI.getPortraitDims()
-    return math.max(math.floor(top._base_w * STACK_WIDTH_RATIO),
+    return math.max(math.floor(top._base_w * top._scale * STACK_WIDTH_RATIO),
                     math.floor(portrait_w * STACK_MIN_RATIO))
 end
 
@@ -333,6 +332,11 @@ end
 ---                                  stay clear of (e.g. an on-screen keyboard);
 ---                                  the modal is placed in the area above it.
 ---                                  setBottomInset() changes it before show().
+---   fit_height     bool | nil    — in landscape, shrinks the window and its
+---                                  content so its height fits between the bars.
+---                                  For content laid out to a whole page, such
+---                                  as charts. Other windows keep their portrait
+---                                  size and paginate.
 ---   navpager_mode  bool | nil    — when true, the window registers onPrevPage /
 ---                                  onNextPage / onGotoPage / page_num on its wrapper
 ---                                  so the bottom-bar navpager can drive pagination,
@@ -342,10 +346,30 @@ end
 ---
 --- @return SUIWindow
 
--- Widths of a window `width` portrait pixels wide (nil: the default width) in
--- the current orientation: base (portrait), frame, side padding and content.
-local function _frameWidths(width)
-    local landscape_factor = UI.getLandscapeFactor()
+-- Heights reserved at the top and bottom of the screen. The navbar's area is
+-- reserved whether or not the bar is enabled, so a window keeps its size and
+-- position when the bar is toggled.
+local function _reservedHeights()
+    local bot_h = 0
+    local ok, Bottombar = pcall(require, "screens/sui_bottombar")
+    if ok and Bottombar and Bottombar.AREA_H then bot_h = Bottombar.AREA_H() end
+    return UI.getTopInset(), bot_h
+end
+
+-- Landscape reduction of a window. A window is not limited to one column of
+-- the home screen's spread, so it keeps its portrait size, or with `fit_height`
+-- shrinks just enough for the default height to fit between the bars.
+local function _windowFactor(fit_height)
+    if not (fit_height and UI.isLandscape()) then return 1 end
+    local top_h, bot_h = _reservedHeights()
+    local usable_h = Screen:getHeight() - top_h - bot_h
+    return math.max(UI.getLandscapeFactor(),
+                    math.min(1, usable_h / SUIWindow.defaultHeight()))
+end
+
+-- Widths of a window `width` portrait pixels wide (nil: the default width) at
+-- `landscape_factor`: base (portrait), frame, side padding and content.
+local function _frameWidths(width, landscape_factor)
     local base_w  = width or math.floor(UI.getPortraitDims() * 5 / 6)
     local modal_w = math.floor(base_w * landscape_factor)
     local pad_h   = math.floor(Screen:scaleBySize(20) * landscape_factor)
@@ -353,9 +377,10 @@ local function _frameWidths(width)
 end
 
 --- Content width (ctx.inner_w) of a window `width` portrait pixels wide (nil:
---- the default width), for sizing content before the window is built.
+--- the default width) without `fit_height`, for sizing content before the
+--- window is built.
 function SUIWindow.innerWidth(width)
-    return (select(4, _frameWidths(width)))
+    return (select(4, _frameWidths(width, 1)))
 end
 
 -- Height of a window that passes no `height`: 23/30 of the portrait height, before
@@ -365,12 +390,8 @@ function SUIWindow.defaultHeight()
 end
 
 -- Sizes `win` for the current screen: a window `width` x `height` portrait
--- pixels (nil: the defaults), shrunk by the landscape factor.
---
--- In landscape, shrink the modal by the same factor the home screen uses
--- to fit its two-column spread (single source of truth: UI.getLandscapeFactor),
--- so a window opened while rotated looks proportionate to one instead of
--- stretching across almost the entire long axis of the screen.
+-- pixels (nil: the defaults), shrunk by _windowFactor. show() then caps the
+-- height to the space between the bars.
 --
 -- The base size that factor gets applied to must be the *notional
 -- portrait* size, not the current (possibly rotated) sw/sh: in landscape,
@@ -380,9 +401,9 @@ end
 -- scaling both axes down uniformly. opts.width/opts.height, when passed
 -- explicitly by callers, are likewise expected to be portrait-based.
 local function _applyGeometry(win, width, height)
-    local landscape_factor = UI.getLandscapeFactor()
+    local landscape_factor = _windowFactor(win._fit_height)
     win._scale         = landscape_factor
-    win._base_w, win._modal_w, win._pad_h, win._inner_w = _frameWidths(width)
+    win._base_w, win._modal_w, win._pad_h, win._inner_w = _frameWidths(width, landscape_factor)
     win._modal_h       = math.floor((height or SUIWindow.defaultHeight()) * landscape_factor)
     win._screen_w      = Screen:getWidth()
     win._screen_h      = Screen:getHeight()
@@ -397,6 +418,7 @@ function SUIWindow:new(opts)
 
     o._opt_width     = opts.width
     o._opt_height    = opts.height
+    o._fit_height    = opts.fit_height == true
     _applyGeometry(o, opts.width, opts.height)
     o._navpager_mode = opts.navpager_mode == true
     o._bottom_inset  = opts.bottom_inset or 0
@@ -486,16 +508,8 @@ function SUIWindow:show()
     local mf = self._modal_frame
 
     -- Compute the usable vertical area between the top inset and the navbar so
-    -- the modal is centred in that region and never overlaps either bar. The
-    -- navbar's area is reserved whether or not the bar is enabled, so the
-    -- modal keeps its position when the bar is toggled.
-    local top_h = UI.getTopInset()
-
-    local bot_h = 0
-    local ok_bb_early, Bottombar_early = pcall(require, "screens/sui_bottombar")
-    if ok_bb_early and Bottombar_early and Bottombar_early.AREA_H then
-        bot_h = Bottombar_early.AREA_H()
-    end
+    -- the modal is centred in that region and never overlaps either bar.
+    local top_h, bot_h = _reservedHeights()
 
     -- Usable region: from top_h to (screen_h - bot_h), where the bottom
     -- reserved by the caller covers the navbar when it is the taller of the two.
