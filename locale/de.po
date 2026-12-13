@@ -52,7 +52,7 @@ msgstr "% gelesen (absteigend)"
 
 #: modules/critter/phrases.lua:232
 msgid "%.1f hours read today!"
-msgstr ""
+msgstr "Heute %.1f Stunden gelesen!"
 
 #: features/dialogs/sui_bento_sheet.lua:75
 #: modules/reading_stats/width_sheet.lua:152
@@ -73,7 +73,7 @@ msgstr "%1 × %2"
 #: features/sui_backup.lua:697
 #, fuzzy
 msgid "%d files (%s)"
-msgstr "Module  (%d)"
+msgstr "Module (%d)"
 
 #: modules/module_reading_goals.lua:1163
 msgid "%d hr/month"
@@ -131,7 +131,7 @@ msgstr "%ds"
 
 #: screens/insights/sui_insights_charts.lua:121
 msgid "%s a day on average"
-msgstr ""
+msgstr "%s durchschnittlich pro Tag"
 
 #: screens/insights/sui_insights_charts.lua:96
 msgid "%s against the same days last week"
@@ -155,7 +155,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:195
 msgid "%s is just getting started."
-msgstr ""
+msgstr "%s hat gerade erst begonnen."
 
 #: modules/critter/reaction_lines.lua:68
 msgid "%s is over. Good for you."
@@ -163,11 +163,11 @@ msgstr ""
 
 #: modules/critter/voice_lines.lua:55
 msgid "%s is over. Mongo is appalled."
-msgstr ""
+msgstr "%s ist vorbei. Mongo ist entsetzt."
 
 #: modules/critter/phrases.lua:215
 msgid "%s is waiting for you."
-msgstr ""
+msgstr "%s wartet auf dich."
 
 #: infra/sui_book_stats.lua:192
 msgid "%s left"
@@ -272,7 +272,7 @@ msgstr ""
 
 #: modules/critter/dialog.lua:523
 msgid "A bit behind."
-msgstr ""
+msgstr "Ein wenig im Rückstand."
 
 #: modules/critter/reaction_lines.lua:75
 msgid "A book finished. I need to lie down."
@@ -550,7 +550,7 @@ msgstr ""
 
 #: screens/sui_menu.lua:3324
 msgid "Accent Color"
-msgstr ""
+msgstr "Akzentfarbe"
 
 #: features/sui_quickactions.lua:2387 features/sui_quickactions.lua:2620
 msgid "Action"
@@ -570,7 +570,7 @@ msgstr "Aktionsfehler: %s"
 
 #: features/sui_quickactions.lua:2612
 msgid "Action name…"
-msgstr "Aktionsname…"
+msgstr "Aktionsname …"
 
 #: features/sui_quickactions.lua:1160
 msgid "Action not available: %s"
@@ -583,7 +583,7 @@ msgstr ""
 #: modules/reading_stats/module_reading_stats.lua:483
 #: screens/insights/sui_insights_charts.lua:138
 msgid "Activity"
-msgstr ""
+msgstr "Aktivität"
 
 #: screens/sui_quicksettings_bar.lua:1531
 msgid "Add Action"
@@ -591,7 +591,7 @@ msgstr "Aktion hinzufügen"
 
 #: features/sui_manual_books.lua:105
 msgid "Add Book"
-msgstr ""
+msgstr "Buch hinzufügen"
 
 #: screens/sui_menu.lua:1418 screens/sui_menu.lua:1456
 msgid "Add Button"
@@ -622,7 +622,7 @@ msgstr "Seite hinzufügen"
 
 #: features/sui_manual_books.lua:167
 msgid "Add Single Book"
-msgstr ""
+msgstr "einzelnes Buch hinzufügen"
 
 #: modules/module_tab_grid.lua:869
 #, fuzzy
@@ -715,7 +715,7 @@ msgstr "Ausrichtung"
 
 #: screens/sui_menu.lua:3394 screens/sui_menu.lua:4070
 msgid "All caps"
-msgstr ""
+msgstr "Großbuchstaben"
 
 #: engines/sui_window.lua:4548 screens/sui_settings_window.lua:673
 msgid "All items have already been added."
@@ -737,11 +737,11 @@ msgstr ""
 #: modules/reading_stats/module_reading_stats.lua:453
 #: screens/sui_stats_windows.lua:1905
 msgid "All time"
-msgstr ""
+msgstr "Insgesamt"
 
 #: modules/critter/dialog.lua:161 modules/critter/voice_lines.lua:131
 msgid "Almost."
-msgstr ""
+msgstr "Fast."
 
 #: screens/sui_menu.lua:2389
 msgid "Always"
@@ -749,11 +749,11 @@ msgstr "Immer"
 
 #: modules/critter/dialog.lua:314
 msgid "Always."
-msgstr ""
+msgstr "Immer."
 
 #: modules/critter/dialog.lua:216
 msgid "An adventure."
-msgstr ""
+msgstr "Ein Abenteuer."
 
 #: modules/critter/reaction_lines.lua:278
 msgid "An anniversary. Cake? No? Nap, then."
@@ -785,7 +785,7 @@ msgstr "Jährliches Leseziel"
 
 #: modules/critter/phrases.lua:257
 msgid "Annual goal reached!"
-msgstr ""
+msgstr "Jährliches Leseziel erreicht!"
 
 #: modules/critter/reaction_lines.lua:72
 msgid "Another book on the done pile."
@@ -833,7 +833,7 @@ msgstr "Anwenden"
 #: infra/sui_core.lua:1469
 #, fuzzy
 msgid "Applying preset…"
-msgstr "Palette anwenden…"
+msgstr "Palette anwenden …"
 
 #: infra/sui_datenames.lua:31
 msgid "Apr"
@@ -845,7 +845,7 @@ msgstr "April"
 
 #: features/dialogs/sui_dialogs.lua:227
 msgid "Are you sure you want to reboot the device?"
-msgstr ""
+msgstr "Möchtest du das Gerät wirklich neu starten?"
 
 #: features/sui_arrange.lua:433 infra/sui_config.lua:2328
 msgid "Arrange"
@@ -990,7 +990,7 @@ msgstr "Zurück-Schaltfläche"
 #: features/library/sui_label_options.lua:150 infra/sui_config.lua:1542
 #: screens/sui_menu.lua:218
 msgid "Background Opacity"
-msgstr ""
+msgstr "Hintergrund-Transparenz"
 
 #: features/sui_quickactions.lua:994
 #, fuzzy
@@ -999,33 +999,33 @@ msgstr "Zurück"
 
 #: screens/sui_menu.lua:4176
 msgid "Backup & Restore"
-msgstr ""
+msgstr "Sichern und Wiederherstellen"
 
 #: features/sui_backup.lua:673
 msgid "Backup created"
-msgstr ""
+msgstr "Datensicherung erstellt"
 
 #: features/sui_backup.lua:925 features/sui_backup.lua:1127
 msgid "Backup created:"
-msgstr ""
+msgstr "Datensicherung erstellt:"
 
 #: features/sui_backup.lua:922 features/sui_backup.lua:1130
 msgid "Backup failed."
-msgstr ""
+msgstr "Datensicherung fehlgeschlagen."
 
 #: features/sui_backup.lua:984
 msgid "Backup loaded. Choose what to import, then tap \"Restore Selected…\"."
-msgstr ""
+msgstr "Datensicherung geladen. Wähle aus, was importiert werden soll, drücke anschließend auf „Ausgewählte Elemente wiederherstellen …“"
 
 #: features/sui_backup.lua:1041
 msgid ""
 "Backup restored.\n"
 "Restart KOReader now to finish applying all changes?"
-msgstr ""
+msgstr "Soll KOReader jetzt neu gestartet werden, um die Änderungen anzuwenden?"
 
 #: features/sui_backup.lua:615
 msgid "Backup was made by a newer SimpleUI version. Please update this plugin first."
-msgstr ""
+msgstr "Die Datensicherung wurde mit einer neueren SimpleUI-Version durchgeführt. Bitte aktualisiere zunächst das Plugin."
 
 #: engines/sui_book_grid.lua:2107 engines/sui_group_cell.lua:319
 #: features/sui_cover_elements.lua:81
@@ -1100,19 +1100,19 @@ msgstr "Beste Serie"
 #: modules/reading_stats/module_reading_stats.lua:1704
 #: modules/reading_stats/module_reading_stats.lua:1715
 msgid "Black"
-msgstr ""
+msgstr "Schwarz"
 
 #: infra/sui_config.lua:201
 msgid "Bluetooth"
-msgstr ""
+msgstr "Bluetooth"
 
 #: features/sui_style.lua:2520
 msgid "Bold"
-msgstr ""
+msgstr "Fett"
 
 #: features/sui_style.lua:2522
 msgid "Bold italic"
-msgstr ""
+msgstr "Fett kursiv"
 
 #: modules/critter/dialog.lua:684
 msgid "Bold. Let's see."
@@ -1124,7 +1124,7 @@ msgstr ""
 
 #: screens/sui_quicksettings_bar.lua:1624
 msgid "Book"
-msgstr ""
+msgstr "Buch"
 
 #: screens/sui_menu.lua:2432
 msgid "Book Cover Transition"
@@ -1136,7 +1136,7 @@ msgstr ""
 
 #: screens/sui_quicksettings_bar.lua:1601
 msgid "Book Details"
-msgstr ""
+msgstr "Buchdetails"
 
 #: screens/sui_menu.lua:2358
 #, fuzzy
@@ -1153,7 +1153,7 @@ msgstr "Buchmenü"
 
 #: features/sui_cover_elements.lua:107
 msgid "Book Stack"
-msgstr ""
+msgstr "Bücherstapel"
 
 #: screens/sui_stats_windows.lua:2913
 msgid "Book Statistics"
@@ -1161,7 +1161,7 @@ msgstr "Buchstatistiken"
 
 #: modules/critter/reaction_lines.lua:84
 msgid "Book finished!"
-msgstr ""
+msgstr "Buch abgeschlossen!"
 
 #: main.lua:481
 msgid "Book statistics"
@@ -1173,7 +1173,7 @@ msgstr "Lesezeichen-Browser"
 
 #: features/sui_quickactions.lua:441
 msgid "Bookmark browser requires a newer KOReader. Please update."
-msgstr ""
+msgstr "Der Lesezeichen-Browser erfordert eine neuere KOReader-Version. Bitte aktualisiere KOReader."
 
 #: features/sui_quickactions.lua:864 infra/sui_config.lua:133
 msgid "Bookmarks"
@@ -1195,28 +1195,28 @@ msgstr ""
 
 #: modules/critter/phrases.lua:303
 msgid "Books are tiny adventures."
-msgstr ""
+msgstr "Bücher sind kleine Abenteuer."
 
 #: modules/critter/dialog.lua:164
 msgid "Books don't have feelings."
-msgstr ""
+msgstr "Bücher haben keine Gefühle."
 
 #: modules/reading_stats/module_reading_stats.lua:453
 #: screens/sui_stats_windows.lua:1908
 msgid "Books finished"
-msgstr ""
+msgstr "gelesene Bücher"
 
 #: modules/reading_stats/module_reading_stats.lua:502
 msgid "Books in progress"
-msgstr ""
+msgstr "begonnene Bücher"
 
 #: modules/reading_stats/module_reading_stats.lua:501
 msgid "Books not started"
-msgstr ""
+msgstr "nicht begonnene Bücher"
 
 #: modules/critter/phrases.lua:50
 msgid "Books this year"
-msgstr ""
+msgstr "Bücher dieses Jahr"
 
 #: infra/sui_goals.lua:46
 msgid "Books to read in %s:"
@@ -1289,7 +1289,7 @@ msgstr "Stöbern"
 
 #: modules/critter/menu.lua:118
 msgid "Bubble style"
-msgstr ""
+msgstr "Sprechblasen-Stil"
 
 #: modules/module_quick_actions.lua:581 screens/sui_quicksettings_bar.lua:1680
 msgid "Button Type"
@@ -1301,7 +1301,7 @@ msgstr "Nach Autor"
 
 #: screens/insights/sui_insights_charts.lua:161
 msgid "By day of the week"
-msgstr ""
+msgstr "Nach Tag der Woche"
 
 #: screens/sui_menu.lua:2472
 msgid "By default the cover is stretched to fill the whole screen, which can distort it if its proportions don't match your screen's. When on, the cover keeps its original proportions instead, centered over a black background."
@@ -1309,11 +1309,11 @@ msgstr "Standardmäßig wird das Cover gestreckt, um den gesamten Bildschirm zu 
 
 #: screens/insights/sui_insights_charts.lua:153
 msgid "By hour of the day"
-msgstr ""
+msgstr "Nach Stunden pro Tag"
 
 #: screens/sui_stats_windows.lua:1937
 msgid "By month"
-msgstr ""
+msgstr "Nach Monat"
 
 #: screens/sui_titlebar.lua:1153
 msgid "By series"
@@ -1325,11 +1325,11 @@ msgstr "Nach Schlagwörtern"
 
 #: screens/insights/sui_insights_charts.lua:187
 msgid "By time of day"
-msgstr ""
+msgstr "Nach Tageszeit"
 
 #: screens/sui_stats_windows.lua:1941
 msgid "By year"
-msgstr ""
+msgstr "Nach Jahr"
 
 #: screens/sui_heatmap_popup.lua:67
 msgid "CALENDAR"
@@ -1341,15 +1341,15 @@ msgstr "Kalender"
 
 #: modules/critter/dialog.lua:101
 msgid "Can I stay up while you read tonight?"
-msgstr ""
+msgstr "Kann ich wach bleiben, während du heute Nacht liest?"
 
 #: modules/critter/voice_lines.lua:176
 msgid "Can we do it again?"
-msgstr ""
+msgstr "Können wir das noch mal machen?"
 
 #: modules/critter/dialog.lua:558
 msgid "Can't say. Spoilers."
-msgstr ""
+msgstr "Kann ich nicht sagen. Spoiler."
 
 #: features/dialogs/sui_dialogs.lua:176 features/dialogs/sui_dialogs.lua:299
 #: features/dialogs/sui_dialogs.lua:413
@@ -1384,7 +1384,7 @@ msgstr "Mitte"
 
 #: modules/critter/dialog.lua:678
 msgid "Challenge accepted"
-msgstr ""
+msgstr "Herausforderung angenommen"
 
 #: modules/critter/reaction_lines.lua:417
 msgid "Challenge crushed! Take a bow, champion!"
@@ -1432,11 +1432,11 @@ msgstr ""
 
 #: modules/critter/dialog.lua:320
 msgid "Chaos. I respect it."
-msgstr ""
+msgstr "Pures Chaos. Ich respektiere das."
 
 #: modules/critter/voice_lines.lua:86
 msgid "Charger. Now. Please."
-msgstr ""
+msgstr "Jetzt laden bitte."
 
 #: modules/critter/voice_lines.lua:172
 msgid "Charging! Good, good device!"
@@ -1468,7 +1468,7 @@ msgstr "Nach Aktualisierungen suchen"
 
 #: infra/sui_updater.lua:633
 msgid "Checking for updates…"
-msgstr "Nach Aktualisierungen wird gesucht..."
+msgstr "Nach Aktualisierungen wird gesucht …"
 
 #: modules/critter/voice_lines.lua:50
 msgid "Chin scratch accepted."
@@ -1476,35 +1476,35 @@ msgstr ""
 
 #: features/sui_accent_picker.lua:80
 msgid "Choose a color"
-msgstr ""
+msgstr "Wähle eine Farbe"
 
 #: screens/sui_onboarding.lua:192
 msgid "Choose a different folder"
-msgstr ""
+msgstr "Wähle einen anderen Ordner"
 
 #: features/sui_backup.lua:999
 msgid "Choose backup file"
-msgstr ""
+msgstr "Wähle eine Sicherungsdatei"
 
 #: features/sui_backup.lua:1153
 msgid "Choose backup file…"
-msgstr ""
+msgstr "Wähle eine Sicherungsdatei …"
 
 #: engines/sui_asset_browser.lua:91
 msgid "Choose file"
-msgstr ""
+msgstr "Datei wählen"
 
 #: features/sui_quickactions.lua:2155 features/sui_quickactions.lua:2177
 msgid "Choose icon"
-msgstr ""
+msgstr "Symbol wählen"
 
 #: screens/sui_menu.lua:3612
 msgid "Choose icon pack"
-msgstr ""
+msgstr "Symbolpaket wählen"
 
 #: screens/sui_onboarding.lua:211
 msgid "Choose the folder where you will place all your books. Simple UI uses it to show your books in the Library."
-msgstr ""
+msgstr "Wähle einen Ordner, in dem alle deine Bücher abgelegt sind. Simple UI verwendet ihn, um deine Bücher in der Bibliothek anzuzeigen."
 
 #: screens/sui_quicksettings_bar.lua:1716
 msgid "Choose the menus that open directly on the Quick Settings tab instead of the last used tab."
@@ -1525,7 +1525,7 @@ msgstr "Wähle dein Ausgangslayout"
 #: screens/sui_quicksettings_bar.lua:1623
 #: screens/sui_quicksettings_bar.lua:1635
 msgid "Classic"
-msgstr ""
+msgstr "Klassisch"
 
 #: features/sui_accent_picker.lua:101 screens/sui_menu.lua:3326
 msgid "Clear"
@@ -1543,7 +1543,7 @@ msgstr "Uhrenstil"
 
 #: modules/module_currently.lua:1439
 msgid "Clock icon"
-msgstr ""
+msgstr "Uhr-Symbol"
 
 #: screens/sui_titlebar.lua:119
 msgid "Close"
@@ -1551,7 +1551,7 @@ msgstr "Schließen"
 
 #: modules/critter/voice_phrases.lua:116
 msgid "Close the curtains. Read."
-msgstr ""
+msgstr "Schließ die Vorhänge. Lies."
 
 #: screens/sui_menu.lua:2385
 msgid "Closing Book Notice"
@@ -1559,7 +1559,7 @@ msgstr "Hinweis beim Schließen"
 
 #: main.lua:1170
 msgid "Closing book…"
-msgstr "Buch wird geschlossen…"
+msgstr "Buch wird geschlossen …"
 
 #: features/sui_quickactions.lua:2046
 msgid "Codepoint out of valid Unicode range (0–10FFFF)."
@@ -1615,7 +1615,7 @@ msgstr "Farbe"
 
 #: screens/sui_menu.lua:4128
 msgid "Colors"
-msgstr ""
+msgstr "Farben"
 
 #: engines/sui_book_grid.lua:1923 modules/module_quick_actions.lua:523
 #: modules/reading_stats/module_reading_stats.lua:1658
@@ -1647,7 +1647,7 @@ msgstr "Fortsetzen"
 
 #: features/sui_backup.lua:1128
 msgid "Copy this file somewhere safe (e.g. over USB)."
-msgstr ""
+msgstr "Kopiere die Datei an einen sicheren Ort (z. B. via USB)."
 
 #: engines/sui_book_grid.lua:2006
 msgid "Corner Badge"
@@ -1659,7 +1659,7 @@ msgstr ""
 
 #: modules/critter/dialog.lua:386
 msgid "Correct. You get a gold star."
-msgstr ""
+msgstr "Richtig. Du bekommst einen goldenen Stern."
 
 #: modules/critter/voice_lines.lua:194
 msgid "Cosy, crackling, wonderful."
@@ -1667,7 +1667,7 @@ msgstr ""
 
 #: modules/critter/dialog.lua:347
 msgid "Could be better."
-msgstr ""
+msgstr "Könnte besser sein."
 
 #: features/sui_backup.lua:916 features/sui_backup.lua:991
 #: features/sui_backup.lua:1110
@@ -1682,15 +1682,15 @@ msgstr "Paket-Ordner konnte nicht ermittelt werden"
 #: features/sui_backup.lua:560
 #, fuzzy
 msgid "Could not open backup file for writing"
-msgstr "Zip konnte nicht geöffnet werden (ungültiges Format oder beschädigt)"
+msgstr "Die ZIP-Datei konnte nicht geöffnet werden (ungültiges Format oder beschädigt)"
 
 #: screens/sui_stats_windows.lua:69
 msgid "Could not open statistics database."
-msgstr "Statistikdatenbank konnte nicht geöffnet werden."
+msgstr "Die Statistikdatenbank konnte nicht geöffnet werden."
 
 #: features/sui_style.lua:2697
 msgid "Could not open zip (invalid format or corrupted)"
-msgstr "Zip konnte nicht geöffnet werden (ungültiges Format oder beschädigt)"
+msgstr "Die ZIP-Datei konnte nicht geöffnet werden (ungültiges Format oder beschädigt)"
 
 #: features/sui_backup.lua:572
 #, fuzzy
@@ -1722,7 +1722,7 @@ msgstr "Coverstil"
 
 #: features/sui_cover_elements.lua:331
 msgid "Cover Type"
-msgstr ""
+msgstr "Covertyp"
 
 #: engines/sui_group_cell.lua:590 modules/module_collections.lua:315
 msgid "Cover for \"%s\""
@@ -1730,7 +1730,7 @@ msgstr "Cover für „%s“"
 
 #: infra/sui_compat_check.lua:131
 msgid "CoverBrowser plugin is not enabled, some features will not work correctly."
-msgstr ""
+msgstr "Das CoverBrowser-Plugin is nicht aktiviert, einige Funktionen werden nicht korrekt ausgeführt."
 
 #: modules/module_coverdeck.lua:124 screens/sui_menu.lua:4050
 msgid "Covers"
@@ -1751,7 +1751,7 @@ msgstr "Bildschirm erstellen"
 
 #: screens/sui_onboarding.lua:187
 msgid "Create a \"Books\" folder"
-msgstr ""
+msgstr "Lege einen Bücher-Ordner an"
 
 #: features/library/sui_facet_groups.lua:139
 #: features/library/sui_foldercovers.lua:608
@@ -1768,7 +1768,7 @@ msgstr "Bildschirm erstellen"
 #: features/sui_backup.lua:913 features/sui_backup.lua:1124
 #, fuzzy
 msgid "Creating backup…"
-msgstr "Lesenzeichen abrufen…"
+msgstr "Lesenzeichen abrufen …"
 
 #: modules/critter/menu.lua:26
 msgid "Critter"
@@ -1898,7 +1898,7 @@ msgstr "Dunkel"
 
 #: features/sui_presets.lua:243
 msgid "Dashboard"
-msgstr ""
+msgstr "Dashboard"
 
 #: modules/module_clock.lua:195 modules/module_clock.lua:1093
 #, fuzzy
@@ -1943,7 +1943,7 @@ msgstr ""
 
 #: screens/sui_stats_windows.lua:1733
 msgid "Day streak"
-msgstr ""
+msgstr "Tagesserie"
 
 #: screens/sui_stats_windows.lua:891 screens/sui_stats_windows.lua:2627
 msgid "Days"
@@ -1951,7 +1951,7 @@ msgstr "Tage"
 
 #: modules/critter/phrases.lua:54
 msgid "Days and months"
-msgstr ""
+msgstr "Tage und Monate"
 
 #: infra/sui_book_stats.lua:177
 msgid "Days of reading"
@@ -1975,7 +1975,7 @@ msgstr "Dezember"
 
 #: modules/critter/menu.lua:86
 msgid "Decorations"
-msgstr ""
+msgstr "Dekorationen"
 
 #: features/dialogs/sui_dialogs.lua:285 features/sui_cover_elements.lua:113
 #: features/sui_quickactions.lua:2126 features/sui_quickactions.lua:2388
@@ -2198,7 +2198,7 @@ msgstr "Fehler beim Herunterladen"
 
 #: infra/sui_updater.lua:417
 msgid "Downloading Simple UI %s…"
-msgstr "Simple UI %s wird heruntergeladen..."
+msgstr "Simple UI %s wird heruntergeladen …"
 
 #: modules/critter/voice_lines.lua:128
 msgid "Dramatically. But truly."
@@ -2340,7 +2340,7 @@ msgstr "Fehler beim Exportieren der Voreinstellung: "
 
 #: features/sui_style.lua:2744
 msgid "Error extracting zip: "
-msgstr "Fehler beim Entpacken der Zip-Datei: "
+msgstr "Fehler beim Entpacken der ZIP-Datei: "
 
 #: features/sui_presets.lua:1090 screens/sui_menu.lua:3993
 msgid "Error importing preset: "
@@ -2457,11 +2457,11 @@ msgstr "Voreinstellung exportieren"
 
 #: features/sui_backup.lua:1138
 msgid "Export Full Backup…"
-msgstr ""
+msgstr "Vollständige Datensicherung durchführen …"
 
 #: features/sui_backup.lua:1105
 msgid "Export now…"
-msgstr ""
+msgstr "Datensicherung durchführen …"
 
 #: features/sui_presets.lua:1104 screens/sui_menu.lua:4007
 msgid "Export preset"
@@ -2561,7 +2561,7 @@ msgstr ""
 
 #: features/sui_quickactions.lua:460
 msgid "Fetching bookmarks…"
-msgstr "Lesenzeichen abrufen…"
+msgstr "Lesenzeichen abrufen …"
 
 #: modules/module_clock.lua:257
 msgid "Fifteen"
@@ -2597,8 +2597,8 @@ msgid "File size (smallest)"
 msgstr "Dateigröße (kleinste)"
 
 #: engines/sui_asset_browser.lua:274
-msgid "Filter by name…"
-msgstr ""
+msgid "Filter by name …"
+msgstr "Nach Name filtern …"
 
 #: modules/critter/voice_lines.lua:149
 msgid "Find the charger. Quickly."
@@ -2626,12 +2626,12 @@ msgstr ""
 
 #: features/sui_manual_books.lua:111
 msgid "Finished"
-msgstr ""
+msgstr "Gelesen"
 
 #: features/library/sui_finished_books.lua:84 features/sui_stats_menu.lua:138
 #: modules/reading_stats/module_reading_stats.lua:1180
 msgid "Finished Books"
-msgstr "Abgeschlossene Bücher"
+msgstr "Gelesene Bücher"
 
 #: modules/module_clock.lua:254
 msgid "Five"
@@ -2698,7 +2698,7 @@ msgstr ""
 
 #: screens/sui_menu.lua:2944
 msgid "Folders"
-msgstr ""
+msgstr "Ordner"
 
 #: engines/sui_book_grid.lua:1985 modules/module_coverdeck.lua:1657
 #: modules/module_currently.lua:1407
@@ -2725,7 +2725,7 @@ msgstr "UI-Schriftart"
 
 #: features/sui_backup.lua:113
 msgid "Fonts, icon assignments, icon presets"
-msgstr ""
+msgstr "Schriftarten, Symbolzuordnungen und Symbol-Voreinstellungen"
 
 #: modules/critter/dialog.lua:497
 msgid "Forgotten. What streak?"
@@ -2863,7 +2863,7 @@ msgstr "Ziele"
 
 #: features/sui_backup.lua:137
 msgid "Goals & Streaks"
-msgstr ""
+msgstr "Ziele und Serien"
 
 #: modules/critter/dialog.lua:534
 msgid "Goals are like that."
@@ -2875,7 +2875,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:97
 msgid "Good afternoon!"
-msgstr ""
+msgstr "Guten Nachmittag!"
 
 #: modules/critter/phrases.lua:127
 msgid "Good afternoon, %s!"
@@ -2887,7 +2887,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:105
 msgid "Good evening!"
-msgstr ""
+msgstr "Guten Abend"
 
 #: modules/critter/phrases.lua:131
 msgid "Good evening, %s!"
@@ -2899,7 +2899,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:89
 msgid "Good morning!"
-msgstr ""
+msgstr "Guten Morgen!"
 
 #: modules/critter/voice_phrases.lua:178
 msgid "Good morning! A fresh spell awaits."
@@ -2911,7 +2911,7 @@ msgstr ""
 
 #: modules/critter/voice_phrases.lua:157
 msgid "Good morning! Good morning!"
-msgstr ""
+msgstr "Guten Morgen! Guten Morgen!"
 
 #: modules/critter/phrases.lua:123
 msgid "Good morning, %s!"
@@ -2923,7 +2923,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:113
 msgid "Good night!"
-msgstr ""
+msgstr "Gute Nacht!"
 
 #: modules/critter/phrases.lua:135
 msgid "Good night, %s!"
@@ -2958,7 +2958,7 @@ msgstr ""
 #: modules/reading_stats/module_reading_stats.lua:1705
 #: modules/reading_stats/module_reading_stats.lua:1715
 msgid "Gray"
-msgstr ""
+msgstr "Grau"
 
 #: modules/critter/phrases.lua:155
 msgid "Great going, %s!"
@@ -2970,11 +2970,11 @@ msgstr ""
 
 #: modules/critter/phrases.lua:48
 msgid "Greetings"
-msgstr ""
+msgstr "Begrüßungen"
 
 #: modules/module_quick_actions.lua:574
 msgid "Grid"
-msgstr ""
+msgstr "Raster"
 
 #: engines/sui_book_grid.lua:1910 engines/sui_book_grid.lua:1921
 #: modules/module_quick_actions.lua:518 modules/module_quick_actions.lua:521
@@ -3056,11 +3056,11 @@ msgstr ""
 
 #: modules/critter/reaction_lines.lua:223
 msgid "Happy new year!"
-msgstr ""
+msgstr "Frohes neues Jahr!"
 
 #: modules/critter/phrases.lua:289
 msgid "Happy weekend!"
-msgstr ""
+msgstr "Schönes Wochenende!"
 
 #: modules/critter/phrases.lua:90
 msgid "Have a great %s."
@@ -3123,11 +3123,11 @@ msgstr "Versteckt"
 
 #: features/library/sui_finished_books.lua:65
 msgid "Hide"
-msgstr ""
+msgstr "Ausblenden"
 
 #: engines/sui_group_cell.lua:271
 msgid "Hide Book Stack"
-msgstr ""
+msgstr "Bücherstapel ausblenden"
 
 #: features/sui_source_menu.lua:110
 #, fuzzy
@@ -3444,11 +3444,11 @@ msgstr ""
 
 #: modules/critter/voice_lines.lua:203
 msgid "I'll allow a short nap."
-msgstr ""
+msgstr "Ich werde ein kleines Nickerchen machen."
 
 #: modules/critter/dialog.lua:480
 msgid "I'll be back soon."
-msgstr ""
+msgstr "Ich komme gleich wieder zurück."
 
 #: modules/critter/voice_lines.lua:134
 msgid "I'll flash a fang for you."
@@ -3460,7 +3460,7 @@ msgstr ""
 
 #: modules/critter/reaction_lines.lua:202
 msgid "I'll just rest my eyes."
-msgstr ""
+msgstr "Ich werde kurz meine Augen ausruhen."
 
 #: modules/critter/dialog.lua:483
 msgid "I'll keep your place."
@@ -3472,11 +3472,11 @@ msgstr ""
 
 #: modules/critter/dialog.lua:616
 msgid "I'll pretend I didn't need it."
-msgstr ""
+msgstr "Ich werde vorgeben es nicht zu brauchen."
 
 #: modules/critter/dialog.lua:589
 msgid "I'll remind you."
-msgstr ""
+msgstr "Ich erinnere dich."
 
 #: modules/critter/voice_lines.lua:197
 msgid "I'll stir in a little luck."
@@ -3504,7 +3504,7 @@ msgstr ""
 
 #: modules/critter/reaction_lines.lua:66 modules/critter/reaction_lines.lua:88
 msgid "I'm not crying. It's dust."
-msgstr ""
+msgstr "Ich weine nicht. Das ist nur Staub."
 
 #: modules/critter/dialog.lua:387
 msgid "I'm out of stars. Imagine one."
@@ -3512,7 +3512,7 @@ msgstr ""
 
 #: modules/critter/voice_phrases.lua:161
 msgid "I'm ready!"
-msgstr ""
+msgstr "Ich bin bereit!"
 
 #: modules/critter/dialog.lua:404
 msgid "I'm the one who counts."
@@ -3524,11 +3524,11 @@ msgstr ""
 
 #: modules/critter/voice_phrases.lua:56
 msgid "I'm watching."
-msgstr ""
+msgstr "Ich schaue zu."
 
 #: modules/critter/reaction_lines.lua:255
 msgid "I've been waiting all year."
-msgstr ""
+msgstr "Ich habe das ganze Jahr gewartet."
 
 #: modules/critter/dialog.lua:160
 msgid "I've noticed. Not a speck of dust."
@@ -3553,7 +3553,7 @@ msgstr "Symbol Größe"
 
 #: features/sui_backup.lua:155
 msgid "Icon files and installed packs from sui_icons/"
-msgstr ""
+msgstr "Symbole und installierte Pakete von sui_icons/"
 
 #: features/sui_quickactions.lua:2351
 msgid "Icon: Default"
@@ -3576,7 +3576,7 @@ msgstr ""
 
 #: modules/critter/dialog.lua:400
 msgid "If I find the time."
-msgstr ""
+msgstr "Wenn ich Zeit dafür finde."
 
 #: modules/critter/dialog.lua:213
 msgid "If I were in a book, what kind would it be?"
@@ -3588,7 +3588,7 @@ msgstr "Wenn du die Momentum-Voreinstellung gewählt hast, drücke lange auf das
 
 #: features/sui_backup.lua:1148
 msgid "Import Backup…"
-msgstr ""
+msgstr "Datensicherung wiederherstellen …"
 
 #: features/sui_presets.lua:1067 screens/sui_menu.lua:3969
 msgid "Import preset"
@@ -3604,7 +3604,7 @@ msgstr ""
 
 #: modules/critter/dialog.lua:278
 msgid "In bed."
-msgstr ""
+msgstr "Im Bett."
 
 #: modules/critter/dialog.lua:447
 msgid "In big letters."
@@ -3624,11 +3624,11 @@ msgstr ""
 
 #: infra/sui_compat_check.lua:219
 msgid "Incompatible items have been disabled:"
-msgstr ""
+msgstr "Inkompatible Elemente wurden deaktiviert:"
 
 #: screens/sui_settings_window.lua:548
 msgid "Incomplete row"
-msgstr ""
+msgstr "Unvollständige Reihe"
 
 #: engines/sui_group_cell.lua:232
 #, fuzzy
@@ -3637,7 +3637,7 @@ msgstr "Einzelnes Cover"
 
 #: screens/sui_menu.lua:3596
 msgid "Install pack from ZIP"
-msgstr "Paket aus ZIP installieren"
+msgstr "Paket aus ZIP-Datei installieren"
 
 #: screens/sui_menu.lua:2775
 msgid "Intensity"
@@ -3649,7 +3649,7 @@ msgstr ""
 
 #: features/sui_arrange.lua:749
 msgid "Invalid arrangement."
-msgstr ""
+msgstr "Ungültige Anordnung."
 
 #: screens/sui_menu.lua:1328
 msgid ""
@@ -3685,19 +3685,19 @@ msgstr "Im Nachtmodus invertieren"
 
 #: modules/critter/dialog.lua:106
 msgid "Is it about books?"
-msgstr ""
+msgstr "Geht es um Bücher?"
 
 #: modules/critter/dialog.lua:533
 msgid "It didn't forget you."
-msgstr ""
+msgstr "Ich habe dich nicht vergessen."
 
 #: modules/critter/dialog.lua:487
 msgid "It needed a rest."
-msgstr ""
+msgstr "Ich brauche eine Pause."
 
 #: modules/critter/reaction_lines.lua:99
 msgid "It will be sung about."
-msgstr ""
+msgstr "Es wird besungen werden."
 
 #: modules/critter/dialog.lua:379
 msgid "It's %s. Any reading planned?"
@@ -3713,7 +3713,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:285
 msgid "It's Friday!"
-msgstr ""
+msgstr "Es ist Freitag!"
 
 #: modules/critter/reaction_lines.lua:247
 msgid "It's World Book Day!"
@@ -3741,11 +3741,11 @@ msgstr ""
 
 #: modules/critter/dialog.lua:609
 msgid "It's quiet on the shelf. Pat me?"
-msgstr ""
+msgstr "Es ist so ruhig auf dem Regal. Tätschel mich?"
 
 #: features/sui_style.lua:2521
 msgid "Italic"
-msgstr ""
+msgstr "Kursiv"
 
 #: infra/sui_config.lua:1209 infra/sui_config.lua:2243
 #: modules/module_coverdeck.lua:1600 modules/module_coverdeck.lua:1612
@@ -3803,7 +3803,7 @@ msgstr "KOReader"
 
 #: modules/critter/phrases.lua:142
 msgid "Keep it going."
-msgstr ""
+msgstr "Weiter so!"
 
 #: modules/critter/phrases.lua:176
 msgid "Keep turning pages."
@@ -3854,27 +3854,27 @@ msgstr ""
 
 #: modules/reading_stats/width_sheet.lua:64
 msgid "Large"
-msgstr ""
+msgstr "Groß"
 
 #: screens/sui_stats_windows.lua:2416
 msgid "Last %d days"
-msgstr ""
+msgstr "Letzten %d Tage"
 
 #: screens/insights/sui_insights_charts.lua:140
 msgid "Last %d weeks"
-msgstr ""
+msgstr "Letzten %d Wochen"
 
 #: screens/sui_stats_windows.lua:1882 screens/sui_stats_windows.lua:1884
 msgid "Last 7 days"
-msgstr ""
+msgstr "Letzten 7 Tage"
 
 #: features/sui_backup.lua:1061
 msgid "Last backup: %s%s"
-msgstr ""
+msgstr "Letzte Datensicherung: %s%s"
 
 #: features/sui_backup.lua:1058
 msgid "Last backup: never"
-msgstr ""
+msgstr "Letzte Datensicherung: nie"
 
 #: features/dialogs/sui_dialogs.lua:218
 msgid "Later"
@@ -3882,7 +3882,7 @@ msgstr "Später"
 
 #: modules/critter/dialog.lua:586
 msgid "Later tonight."
-msgstr ""
+msgstr "Später heute."
 
 #: features/library/sui_label_options.lua:139 modules/module_currently.lua:1300
 #: modules/module_quick_actions.lua:571 modules/module_reading_goals.lua:1282
@@ -3919,7 +3919,7 @@ msgstr "Links"
 
 #: modules/critter/dialog.lua:629
 msgid "Left. No, not that left."
-msgstr ""
+msgstr "Links. Nein, nicht das Links."
 
 #: engines/sui_heatmap_widgets.lua:410 modules/module_heatmap.lua:180
 msgid "Less"
@@ -3927,11 +3927,11 @@ msgstr "Weniger"
 
 #: modules/critter/dialog.lua:710
 msgid "Less talking. More reading."
-msgstr ""
+msgstr "Weniger reden. Mehr lesen."
 
 #: modules/critter/dialog.lua:647
 msgid "Let it be"
-msgstr ""
+msgstr "Lass es sein"
 
 #: modules/critter/dialog.lua:428
 msgid "Let's keep it going."
@@ -3955,7 +3955,7 @@ msgstr ""
 
 #: screens/sui_menu.lua:3438 screens/sui_menu.lua:3440
 msgid "Letter Spacing"
-msgstr ""
+msgstr "Spationierung"
 
 #: features/library/sui_library_browse.lua:76 features/sui_backup.lua:127
 #: features/sui_quickactions.lua:677 infra/sui_config.lua:125
@@ -3986,7 +3986,7 @@ msgstr ""
 
 #: screens/sui_menu.lua:2277
 msgid "Library/History/Collections"
-msgstr ""
+msgstr "Bibliothek/Verlauf/Sammlungen"
 
 #: features/library/sui_label_options.lua:129 features/sui_style.lua:1511
 msgid "Light"
@@ -4010,7 +4010,7 @@ msgstr ""
 
 #: screens/sui_stats_launcher.lua:48
 msgid "Loading statistics…"
-msgstr "Statistiken werden geladen…"
+msgstr "Statistiken werden geladen …"
 
 #: screens/sui_menu.lua:2503
 msgid "Lock Scale"
@@ -4187,7 +4187,7 @@ msgstr "Mitternacht"
 
 #: modules/critter/phrases.lua:53
 msgid "Milestones and goals"
-msgstr ""
+msgstr "Meilensteine und Ziele"
 
 #: features/sui_presets.lua:179
 msgid "Mindful Reading"
@@ -4235,7 +4235,7 @@ msgstr "Modus"
 
 #: screens/sui_menu.lua:3408 screens/sui_menu.lua:4068
 msgid "Module Labels"
-msgstr ""
+msgstr "Modultexte"
 
 #: screens/sui_menu.lua:2514
 msgid "Module Scale"
@@ -4453,7 +4453,7 @@ msgstr "Nerd-Schriftart Symbol"
 
 #: features/sui_quickactions.lua:2132
 msgid "Nerd Font symbol…"
-msgstr "Nerd-Schriftart Symbol…"
+msgstr "Nerd-Schriftart Symbol …"
 
 #: features/sui_quickactions.lua:278
 msgid "Network manager unavailable."
@@ -4584,8 +4584,8 @@ msgid ""
 "Place .zip files in:\n"
 "%1"
 msgstr ""
-"Keine .zip-Dateien gefunden.\n"
-"Lege .zip-Dateien ab in:\n"
+"Keine ZIP-Dateien gefunden.\n"
+"Lege ZIP-Dateien ab in:\n"
 "%1"
 
 #: screens/sui_quicksettings_bar.lua:1529
@@ -4622,7 +4622,7 @@ msgstr "Kein Buch im Verlauf."
 
 #: screens/sui_stats_windows.lua:675
 msgid "No books finished"
-msgstr ""
+msgstr "Keine Bücher zu Ende gelesen"
 
 #: screens/sui_stats_windows.lua:788
 msgid "No books finished in %s"
@@ -4803,7 +4803,7 @@ msgstr "Keine Zitate gefunden."
 
 #: screens/insights/sui_insights_charts.lua:99
 msgid "No reading on the same days last week"
-msgstr ""
+msgstr "Keine Leseaktivität am gleichen Tag letzter Woche"
 
 #: modules/critter/dialog.lua:574
 msgid "No reading yet today. Shall we fix that?"
@@ -5163,7 +5163,7 @@ msgstr "Diese Datei öffnen?"
 
 #: features/library/sui_book_hold_dialog.lua:197
 msgid "Open with…"
-msgstr "Öffnen mit…"
+msgstr "Öffnen mit …"
 
 #: modules/critter/voice_lines.lua:44
 msgid "Or I'll knock it off the shelf."
@@ -5229,7 +5229,7 @@ msgstr "Paket-Ordner nicht zugänglich: "
 
 #: infra/sui_book_stats.lua:175
 msgid "Page"
-msgstr ""
+msgstr "Seite"
 
 #: engines/sui_screen_engine.lua:1931 engines/sui_window.lua:1823
 #: infra/sui_patches.lua:2096 infra/sui_patches.lua:2936
@@ -5243,7 +5243,7 @@ msgstr "Seite %d"
 
 #: infra/sui_book_stats.lua:188
 msgid "Page %s/%s"
-msgstr ""
+msgstr "Seite %s/%s"
 
 #: screens/sui_settings_window.lua:416 screens/sui_settings_window.lua:497
 #: screens/sui_settings_window.lua:934
@@ -5256,7 +5256,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:306
 msgid "Page by page!"
-msgstr ""
+msgstr "Seite für Seite!"
 
 #: features/sui_cover_elements.lua:53 screens/sui_stats_windows.lua:893
 #: screens/sui_stats_windows.lua:2629
@@ -5278,11 +5278,11 @@ msgstr "Seiten pro Tag"
 
 #: modules/reading_stats/module_reading_stats.lua:449
 msgid "Pages per day, last 7 days"
-msgstr ""
+msgstr "Seiten pro Tag, letzten 7 Tage"
 
 #: modules/reading_stats/module_reading_stats.lua:467
 msgid "Pages per hour"
-msgstr ""
+msgstr "Seiten pro Stunde"
 
 #: modules/reading_stats/module_reading_stats.lua:661
 #: screens/sui_stats_windows.lua:1869 screens/sui_stats_windows.lua:1879
@@ -5292,15 +5292,15 @@ msgstr "Gelesene Seiten"
 
 #: modules/reading_stats/module_reading_stats.lua:451
 msgid "Pages read this month"
-msgstr ""
+msgstr "Gelesene Seiten diesen Monat"
 
 #: modules/reading_stats/module_reading_stats.lua:446
 msgid "Pages read this week"
-msgstr ""
+msgstr "Gelesene Seite diese Woche"
 
 #: modules/reading_stats/module_reading_stats.lua:444
 msgid "Pages read today"
-msgstr ""
+msgstr "Gelesene Seiten heute"
 
 #: modules/module_tab_grid.lua:581
 #, fuzzy
@@ -5397,7 +5397,7 @@ msgstr ""
 
 #: modules/critter/menu.lua:131
 msgid "Phrases"
-msgstr ""
+msgstr "Phrasen"
 
 #: screens/sui_onboarding.lua:193
 msgid "Pick any existing folder to use as the library home."
@@ -5413,7 +5413,7 @@ msgstr ""
 
 #: screens/sui_menu.lua:3656
 msgid "Place a folder or .zip in:"
-msgstr "Lege einen Ordner oder eine .zip-Datei ab in:"
+msgstr "Lege einen Ordner oder eine ZIP-Datei ab in:"
 
 #: screens/sui_menu.lua:2244
 msgid "Place images in:"
@@ -5442,19 +5442,19 @@ msgstr "Bitte gib einen Namen für die Voreinstellung ein."
 
 #: features/sui_manual_books.lua:56
 msgid "Please enter a start or finish date."
-msgstr ""
+msgstr "Bitte gib ein Startdatum oder Enddatum ein."
 
 #: features/sui_manual_books.lua:50
 msgid "Please enter a title."
-msgstr ""
+msgstr "Bitte gib einen Titel ein."
 
 #: features/sui_manual_books.lua:53
 msgid "Please enter dates as YYYY-MM-DD or YYYY."
-msgstr ""
+msgstr "Bitte Daten im Format JJJJ-MM-DD or JJJJ eingeben."
 
 #: infra/sui_compat_check.lua:122
 msgid "Please restart KOReader for the change to take effect."
-msgstr ""
+msgstr "Bitte starte KOReader neu, damit die Änderungen angewendet werden."
 
 #: features/sui_quickactions.lua:2616
 msgid "Please select an action."
@@ -5462,11 +5462,11 @@ msgstr "Bitte wähle eine Aktion aus."
 
 #: modules/critter/voice_lines.lua:107
 msgid "Please, a charger."
-msgstr ""
+msgstr "Bitte, ein Ladekabel"
 
 #: modules/critter/phrases.lua:290
 msgid "Plenty of time for reading."
-msgstr ""
+msgstr "Viel Zeit zum Lesen."
 
 #: features/sui_quickactions.lua:2494 features/sui_quickactions.lua:2598
 msgid "Plugin"
@@ -5474,7 +5474,7 @@ msgstr "Plugin"
 
 #: features/sui_quickactions.lua:3005
 msgid "Plugin error: %s"
-msgstr "Plugin Fehler: %s"
+msgstr "Plugin-Fehler: %s"
 
 #: features/sui_quickactions.lua:3007
 msgid "Plugin not available: %s"
@@ -5699,11 +5699,11 @@ msgstr "Verlassen"
 
 #: features/sui_quickactions.lua:607
 msgid "Quitting…"
-msgstr ""
+msgstr "Verlassen …"
 
 #: modules/module_quote.lua:1447 modules/module_quote.lua:1468
 msgid "Quote"
-msgstr ""
+msgstr "Zitat"
 
 #: features/sui_presets.lua:180 features/sui_presets.lua:244
 #: modules/module_quote.lua:1131
@@ -5730,7 +5730,7 @@ msgstr "Zufällig"
 
 #: modules/critter/menu.lua:166
 msgid "React to events"
-msgstr ""
+msgstr "Auf Ereignisse reagieren"
 
 #: modules/critter/voice_phrases.lua:167
 msgid "Read a little more?"
@@ -5842,27 +5842,27 @@ msgstr ""
 #: modules/critter/phrases.lua:49
 #: modules/reading_stats/module_reading_stats.lua:454
 msgid "Reading streak"
-msgstr ""
+msgstr "Lese-Serie"
 
 #: modules/reading_stats/module_reading_stats.lua:660
 msgid "Reading time"
-msgstr ""
+msgstr "Lesezeit"
 
 #: modules/reading_stats/module_reading_stats.lua:450
 msgid "Reading time this month"
-msgstr ""
+msgstr "Lesezeit diesen Monat"
 
 #: modules/reading_stats/module_reading_stats.lua:445
 msgid "Reading time this week"
-msgstr ""
+msgstr "Lesezeit diese Woche"
 
 #: modules/reading_stats/module_reading_stats.lua:447
 msgid "Reading time this year"
-msgstr ""
+msgstr "Lesezeit dieses Jahr"
 
 #: modules/reading_stats/module_reading_stats.lua:443
 msgid "Reading time today"
-msgstr ""
+msgstr "Lesezeit heute"
 
 #: modules/critter/reaction_lines.lua:248
 msgid "Reading today is practically mandatory."
@@ -5870,7 +5870,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:300 modules/critter/phrases.lua:319
 msgid "Ready for a good story?"
-msgstr ""
+msgstr "Bereit für eine gute Geschichte?"
 
 #: features/sui_stats_menu.lua:65
 msgid "Real streak only"
@@ -5934,7 +5934,7 @@ msgstr "Bildschirm umbenennen"
 
 #: screens/sui_menu.lua:2448
 msgid "Replaces the \"Closing book…\" notice above with the cover for that close, when a cover is available."
-msgstr "Ersetzt den obigen Hinweis „Buch wird geschlossen…“ durch das Cover für diesen Vorgang, wenn ein Cover verfügbar ist."
+msgstr "Ersetzt den obigen Hinweis „Buch wird geschlossen …“ durch das Cover für diesen Vorgang, wenn ein Cover verfügbar ist."
 
 #: screens/sui_menu.lua:453
 msgid ""
@@ -6009,7 +6009,7 @@ msgstr "Neustart"
 
 #: features/sui_backup.lua:1175
 msgid "Restore Selected…"
-msgstr ""
+msgstr "Ausgewählte Elemente wiederherstellen …"
 
 #: features/sui_backup.lua:1033
 msgid "Restore failed."
@@ -6125,7 +6125,7 @@ msgstr "Samstag"
 
 #: features/sui_accent_picker.lua:88
 msgid "Saturation"
-msgstr ""
+msgstr "Sättigung"
 
 #: infra/sui_datenames.lua:51
 msgid "Saturday"
@@ -6144,7 +6144,7 @@ msgstr "Als neue Voreinstellung speichern"
 
 #: features/sui_backup.lua:1115
 msgid "Save backup as"
-msgstr ""
+msgstr "Sicherungskopie speichern als"
 
 #: screens/sui_menu.lua:3824
 msgid "Save icon preset"
@@ -6160,7 +6160,7 @@ msgstr ""
 
 #: modules/critter/talk.lua:117
 msgid "Say something else…"
-msgstr ""
+msgstr "Sag etwas anderes …"
 
 #: engines/sui_book_grid.lua:1868 engines/sui_book_grid.lua:1870
 #: modules/critter/module_critter.lua:756
@@ -6459,7 +6459,7 @@ msgstr ""
 
 #: modules/critter/dialog.lua:170
 msgid "Shh. They can hear you."
-msgstr ""
+msgstr "Psst. Sie können dich hören."
 
 #: modules/critter/reaction_lines.lua:113
 msgid "Short and sweet."
@@ -6504,16 +6504,16 @@ msgstr ""
 
 #: screens/sui_menu.lua:2386
 msgid "Show a brief \"Closing book…\" notice when closing a book, preventing accidental double-taps while e-ink refreshes."
-msgstr "Zeigt beim Schließen eines Buches kurz den Hinweis „Buch wird geschlossen…“ an, um versehentliches doppeltes Tippen während der E-Ink-Aktualisierung zu verhindern."
+msgstr "Zeigt beim Schließen eines Buches kurz den Hinweis „Buch wird geschlossen …“ an, um versehentliches doppeltes Tippen während der E-Ink-Aktualisierung zu verhindern."
 
 #: features/sui_stats_menu.lua:92
 msgid "Show a brief \"Loading statistics…\" notice when opening a statistics window, preventing accidental double-taps while e-ink refreshes."
-msgstr "Zeigt beim Öffnen eines Statistikfensters kurz den Hinweis „Statistiken werden geladen…“ an, um versehentliches doppeltes Tippen während der E-Ink-Aktualisierung zu verhindern."
+msgstr "Zeigt beim Öffnen eines Statistikfensters kurz den Hinweis „Statistiken werden geladen …“ an, um versehentliches doppeltes Tippen während der E-Ink-Aktualisierung zu verhindern."
 
 #: engines/sui_book_sources.lua:276 modules/module_coverdeck.lua:1668
 #: modules/module_recent.lua:50
 msgid "Show finished books"
-msgstr "Abgeschlossene Bücher anzeigen"
+msgstr "Gelesene Bücher anzeigen"
 
 #: modules/reading_stats/module_reading_stats.lua:1735
 msgid "Show icons"
@@ -6683,6 +6683,8 @@ msgid ""
 "Size of the module labels.\n"
 "100% is the default size."
 msgstr ""
+"Größe der Modultexte.\n"
+"100 % ist die Standardgröße."
 
 #: screens/sui_menu.lua:1130
 msgid ""
@@ -6690,7 +6692,7 @@ msgid ""
 "100% is the default size."
 msgstr ""
 "Größe der Tab-Symbole.\n"
-"100% ist die Standardgröße."
+"100 % ist die Standardgröße."
 
 #: screens/sui_menu.lua:1141
 msgid ""
@@ -6698,7 +6700,7 @@ msgid ""
 "100% is the default size."
 msgstr ""
 "Größe des Tab-Label-Texts.\n"
-"100% ist die Standardgröße."
+"100 % ist die Standardgröße."
 
 #: modules/module_tab_grid.lua:668
 #, fuzzy
@@ -6707,13 +6709,15 @@ msgid ""
 "100% matches the homescreen section labels."
 msgstr ""
 "Größe des Tab-Label-Texts.\n"
-"100% ist die Standardgröße."
+"100 % ist die Standardgröße."
 
 #: screens/sui_menu.lua:1724
 msgid ""
 "Size of the title bar buttons and tabs.\n"
 "100% is the default size."
 msgstr ""
+"Größe der Titelleisten-Buttons und Tabs.\n"
+"100 % ist die Standardgröße."
 
 #: engines/sui_book_grid.lua:2177 modules/critter/module_critter.lua:784
 #: modules/module_action_list.lua:368 modules/module_clock.lua:1094
@@ -6727,7 +6731,7 @@ msgid ""
 "100% is the default size."
 msgstr ""
 "Größe des Tab-Label-Texts.\n"
-"100% ist die Standardgröße."
+"100 % ist die Standardgröße."
 
 #: features/sui_quickactions.lua:597
 msgid "Sleep"
@@ -6763,7 +6767,7 @@ msgstr ""
 
 #: modules/critter/menu.lua:121
 msgid "Smooth"
-msgstr ""
+msgstr "Glatt"
 
 #: modules/critter/reaction_lines.lua:215
 msgid "Snack time!"
@@ -7460,11 +7464,11 @@ msgstr ""
 #: modules/reading_stats/module_reading_stats.lua:451
 #: screens/sui_stats_windows.lua:1897
 msgid "This month"
-msgstr ""
+msgstr "Dieser Monat"
 
 #: screens/insights/sui_insights_charts.lua:119
 msgid "This month by day"
-msgstr ""
+msgstr "Dieser Monat nach Tagen"
 
 #: features/sui_presets.lua:351
 msgid "This name is reserved by a built-in preset."
@@ -7474,11 +7478,11 @@ msgstr "Dieser Name ist durch eine integrierte Voreinstellung reserviert."
 #: modules/reading_stats/module_reading_stats.lua:446
 #: screens/sui_stats_windows.lua:1889
 msgid "This week"
-msgstr ""
+msgstr "Diese Woche"
 
 #: screens/insights/sui_insights_charts.lua:102
 msgid "This week vs last week"
-msgstr ""
+msgstr "Diese Woche vs. letzte Woche"
 
 #: screens/sui_menu.lua:4190
 msgid ""
@@ -7490,7 +7494,7 @@ msgstr ""
 
 #: modules/reading_stats/module_reading_stats.lua:447
 msgid "This year"
-msgstr ""
+msgstr "Dieses Jahr"
 
 #: modules/module_clock.lua:253
 msgid "Three"
@@ -7518,15 +7522,15 @@ msgstr ""
 
 #: modules/critter/reaction_lines.lua:290
 msgid "Time flies when you're reading."
-msgstr ""
+msgstr "Die Zeit verfliegt beim Lesen."
 
 #: modules/critter/voice_phrases.lua:182
 msgid "Time for a chapter."
-msgstr ""
+msgstr "Zeit für ein Kapitel."
 
 #: modules/critter/phrases.lua:98
 msgid "Time for a few pages?"
-msgstr ""
+msgstr "Zeit für ein paar Seiten?"
 
 #: modules/module_heatmap.lua:225 modules/module_heatmap.lua:342
 #: modules/reading_stats/module_reading_stats.lua:494
@@ -7628,7 +7632,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:52
 msgid "Today's reading"
-msgstr ""
+msgstr "Heutige Leseaktivität"
 
 #: modules/critter/reaction_lines.lua:283
 msgid "Together, with books."
@@ -7653,7 +7657,7 @@ msgstr "Oberer Rand"
 
 #: modules/critter/menu.lua:145
 msgid "Topics"
-msgstr ""
+msgstr "Themen"
 
 #: screens/sui_stats_windows.lua:889 screens/sui_stats_windows.lua:2625
 msgid "Total"
@@ -7723,11 +7727,11 @@ msgstr "UI-Schriftart"
 
 #: features/library/sui_virtual_path.lua:75
 msgid "Uncategorized"
-msgstr ""
+msgstr "nicht kategorisiert"
 
 #: engines/sui_cover_placeholder.lua:145
 msgid "Unknown"
-msgstr ""
+msgstr "Unbekannt"
 
 #: screens/sui_stats_windows.lua:777
 msgid "Unknown error."
@@ -7735,7 +7739,7 @@ msgstr "Unbekannter Fehler."
 
 #: features/sui_style.lua:2747
 msgid "Unsupported format (use a folder or a .zip file)"
-msgstr "Nicht unterstütztes Format (verwende einen Ordner oder eine .zip-Datei)"
+msgstr "Nicht unterstütztes Format (verwende einen Ordner oder eine ZIP-Datei)"
 
 #: features/sui_quickactions.lua:110 features/sui_quickactions.lua:1768
 #: features/sui_style.lua:1113 features/sui_style.lua:1228
@@ -7893,7 +7897,7 @@ msgstr "Mittwoch"
 
 #: screens/sui_stats_windows.lua:1736
 msgid "Week streak"
-msgstr ""
+msgstr "Wochenserie"
 
 #: modules/reading_stats/module_reading_stats.lua:487
 msgid "Weekly change"
@@ -7976,7 +7980,7 @@ msgid ""
 msgstr ""
 "Wenn ein abgeschlossenes Buch vom Gerät gelöscht wird, weiterhin in der Statistik „Gelesene Bücher“ auf dem Startbildschirm mitzählen.\n"
 "\n"
-"Bücher, die wieder auf Wird gelesen oder Abgebrochen geändert werden, werden automatisch aus dieser Liste entfernt."
+"Bücher, die wieder auf „Wird gelesen“ oder „Abgebrochen“ geändert werden, werden automatisch aus dieser Liste entfernt."
 
 #: screens/sui_menu.lua:2585
 msgid "When a module changes width, the next module of its row adjusts so the row stays full."
@@ -8028,11 +8032,11 @@ msgstr ""
 
 #: screens/sui_stats_windows.lua:1903
 msgid "When you read"
-msgstr ""
+msgstr "Wann du liest"
 
 #: modules/critter/dialog.lua:79
 msgid "Whenever you're ready."
-msgstr ""
+msgstr "Wann immer du bereit bist."
 
 #: modules/critter/dialog.lua:252
 msgid "Where do you like to read the most?"
@@ -8040,7 +8044,7 @@ msgstr ""
 
 #: modules/critter/phrases.lua:196
 msgid "Where will it take you?"
-msgstr ""
+msgstr "Wohin wird es dich führen?"
 
 #: infra/sui_config.lua:1514 modules/module_tab_grid.lua:646
 msgid "White"
@@ -8293,15 +8297,15 @@ msgstr ""
 
 #: modules/critter/dialog.lua:711
 msgid "You're unstoppable today."
-msgstr ""
+msgstr "Du bist heute unschlagbar."
 
 #: modules/critter/dialog.lua:63
 msgid "You've opened every book you own."
-msgstr ""
+msgstr "Du hast alle deine Bücher geöffnet."
 
 #: modules/critter/dialog.lua:68
 msgid "You've opened them all. I'm so proud."
-msgstr ""
+msgstr "Du hast alle geöffnet. Ich bin stolz."
 
 #: modules/critter/voice_phrases.lua:151
 msgid "Your bookmark moved. I noticed."
@@ -8309,7 +8313,7 @@ msgstr ""
 
 #: screens/sui_settings_window.lua:191
 msgid "Your companion and what it says"
-msgstr ""
+msgstr "Dein Begleiter und Dialogoptionen"
 
 #: modules/critter/phrases.lua:181
 msgid "Your first one this year is waiting."
@@ -8321,7 +8325,7 @@ msgstr "Deine Markierungen"
 
 #: modules/critter/menu.lua:57 modules/critter/menu.lua:62
 msgid "Your name"
-msgstr ""
+msgstr "Dein Name"
 
 #: modules/critter/dialog.lua:311
 msgid "Your secret is safe with the shelf."
@@ -8357,7 +8361,7 @@ msgstr "Apr"
 
 #: screens/sui_stats_windows.lua:1329
 msgid "april"
-msgstr "april"
+msgstr "April"
 
 #: screens/sui_stats_windows.lua:314 screens/sui_stats_windows.lua:1326
 msgid "aug"
@@ -8365,7 +8369,7 @@ msgstr "Aug"
 
 #: screens/sui_stats_windows.lua:1330
 msgid "august"
-msgstr "august"
+msgstr "August"
 
 #: modules/reading_stats/module_reading_stats.lua:463
 msgid "average session (90 days)"
@@ -8373,7 +8377,7 @@ msgstr ""
 
 #: modules/reading_stats/module_reading_stats.lua:453
 msgid "books finished"
-msgstr "abgeschlossene Bücher"
+msgstr "gelesene Bücher"
 
 #: modules/reading_stats/module_reading_stats.lua:448
 msgid "daily avg (7 days)"
@@ -8381,7 +8385,7 @@ msgstr "⌀ (7 Tage)"
 
 #: modules/reading_stats/module_reading_stats.lua:483
 msgid "days read (12 weeks)"
-msgstr ""
+msgstr "Tage gelesen (12 Wochen)"
 
 #: screens/sui_stats_windows.lua:314 screens/sui_stats_windows.lua:1326
 msgid "dec"
@@ -8389,7 +8393,7 @@ msgstr "Dez"
 
 #: screens/sui_stats_windows.lua:1330
 msgid "december"
-msgstr "dezember"
+msgstr "Dezember"
 
 #: features/sui_quickactions.lua:1759 features/sui_quickactions.lua:2791
 msgid "default"
@@ -8416,7 +8420,7 @@ msgstr "Feb"
 
 #: screens/sui_stats_windows.lua:1329
 msgid "february"
-msgstr "februar"
+msgstr "Februar"
 
 #: features/sui_style.lua:2693
 msgid "ffi/archiver not available in this KOReader version"
@@ -8444,7 +8448,7 @@ msgstr "Juli"
 
 #: screens/sui_stats_windows.lua:1330
 msgid "july"
-msgstr "juli"
+msgstr "Juli"
 
 #: screens/sui_stats_windows.lua:313 screens/sui_stats_windows.lua:1325
 msgid "jun"
@@ -8452,7 +8456,7 @@ msgstr "Juni"
 
 #: screens/sui_stats_windows.lua:1329
 msgid "june"
-msgstr "juni"
+msgstr "Juni"
 
 #: modules/reading_stats/module_reading_stats.lua:484
 msgid "last 12 weeks"
@@ -8484,12 +8488,12 @@ msgstr "März"
 
 #: screens/sui_stats_windows.lua:1329
 msgid "march"
-msgstr "märz"
+msgstr "März"
 
 #: screens/sui_stats_windows.lua:313 screens/sui_stats_windows.lua:1325
 #: screens/sui_stats_windows.lua:1329
 msgid "may"
-msgstr "mai"
+msgstr "Mai"
 
 #: modules/reading_stats/module_reading_stats.lua:494
 msgid "most-read time of day"
@@ -8514,7 +8518,7 @@ msgstr "Nov"
 
 #: screens/sui_stats_windows.lua:1330
 msgid "november"
-msgstr "november"
+msgstr "November"
 
 #: screens/sui_stats_windows.lua:314 screens/sui_stats_windows.lua:1326
 msgid "oct"
@@ -8522,7 +8526,7 @@ msgstr "Okt"
 
 #: screens/sui_stats_windows.lua:1330
 msgid "october"
-msgstr "oktober"
+msgstr "Oktober"
 
 #: modules/reading_stats/module_reading_stats.lua:443
 #: modules/reading_stats/module_reading_stats.lua:445
@@ -8530,7 +8534,7 @@ msgstr "oktober"
 #: modules/reading_stats/module_reading_stats.lua:450
 #: modules/reading_stats/module_reading_stats.lua:452
 msgid "of reading"
-msgstr ""
+msgstr "gelesen"
 
 #: modules/reading_stats/module_reading_stats.lua:450
 msgid "of reading this month"
@@ -8542,7 +8546,7 @@ msgstr "Lesezeit diese Woche"
 
 #: modules/reading_stats/module_reading_stats.lua:447
 msgid "of reading this year"
-msgstr ""
+msgstr "dieses Jahr gelesen"
 
 #: modules/reading_stats/module_reading_stats.lua:443
 msgid "of reading today"
@@ -8550,7 +8554,7 @@ msgstr "Lesezeit heute"
 
 #: modules/reading_stats/module_reading_stats.lua:452
 msgid "of reading, all time"
-msgstr "Lesezeit gesamt"
+msgstr "Lesezeit insgesamt"
 
 #: features/sui_style.lua:2736
 msgid "pack_path not provided"
@@ -8580,7 +8584,7 @@ msgstr "Seiten/Tag (7 Tage)"
 
 #: modules/reading_stats/module_reading_stats.lua:466
 msgid "pages/hour (90 days)"
-msgstr ""
+msgstr "Seiten/Stunde (90 Tage)"
 
 #: modules/reading_stats/module_reading_stats.lua:474
 msgid "peak reading hour"
@@ -8588,7 +8592,7 @@ msgstr ""
 
 #: modules/reading_stats/module_reading_stats.lua:471
 msgid "reading sessions (90 days)"
-msgstr ""
+msgstr "Lese-Session (90 Tage)"
 
 #: screens/sui_stats_windows.lua:314 screens/sui_stats_windows.lua:1326
 msgid "sep"
@@ -8596,7 +8600,7 @@ msgstr "Sep"
 
 #: screens/sui_stats_windows.lua:1330
 msgid "september"
-msgstr "september"
+msgstr "September"
 
 #: modules/reading_stats/module_reading_stats.lua:501
 msgid "unread"
@@ -8604,15 +8608,15 @@ msgstr "ungelesen"
 
 #: modules/reading_stats/module_reading_stats.lua:487
 msgid "vs last week"
-msgstr ""
+msgstr "vs. letzte Woche"
 
 #: modules/reading_stats/module_reading_stats.lua:488
 msgid "vs the same days last week"
-msgstr ""
+msgstr "vs. gleicher Tag letzte Woche"
 
 #: modules/critter/dialog.lua:642
 msgid "…Do it again."
-msgstr ""
+msgstr "… Mach das nochmal."
 
 #: infra/sui_updater.lua:682
 msgid "⬆ Update available: %s"
@@ -8645,8 +8649,8 @@ msgstr[1] "%d Bücher"
 #: modules/critter/phrases.lua:81
 msgid "%d book finished this year"
 msgid_plural "%d books finished this year"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d Buch dieses Jahr gelesen"
+msgstr[1] "%d Bücher dieses Jahr gelesen"
 
 #: modules/module_reading_goals.lua:1161
 msgid "%d book in %s"
@@ -8693,8 +8697,8 @@ msgstr[1] ""
 #: screens/insights/sui_insights_charts.lua:141
 msgid "%d day read"
 msgid_plural "%d days read"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d Tag gelesen"
+msgstr[1] "%d Tage gelesen"
 
 #: modules/critter/phrases.lua:77
 msgid "%d day strong!"
@@ -8826,8 +8830,8 @@ msgstr[1] "Tabs  (%d/%d — %d übrig)"
 #: screens/sui_stats_windows.lua:1917
 msgid "Day read"
 msgid_plural "Days read"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Tag gelesen"
+msgstr[1] "Tage gelesen"
 
 #: screens/sui_stats_windows.lua:2437
 msgid "Freeze available"
@@ -8868,8 +8872,8 @@ msgstr[1] ""
 #: screens/sui_stats_windows.lua:1930
 msgid "Page read"
 msgid_plural "Pages read"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Seite gelesen"
+msgstr[1] "Seiten gelesen"
 
 #: modules/critter/challenge.lua:194
 msgid "Read %d minute today?"
@@ -8926,8 +8930,8 @@ msgstr[1] "Maximale Anzahl an %d Tabs erreicht. Entferne zuerst eine."
 #: modules/reading_stats/module_reading_stats.lua:486
 msgid "day"
 msgid_plural "days"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Tag"
+msgstr[1] "Tage"
 
 #: modules/reading_stats/module_reading_stats.lua:457
 msgid "day streak"
