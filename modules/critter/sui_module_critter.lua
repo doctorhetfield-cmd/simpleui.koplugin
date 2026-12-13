@@ -364,8 +364,12 @@ end
 -- Layout
 -- ---------------------------------------------------------------------------
 
+-- The scene fills the width of its column, so it keeps the factor of the
+-- columns on a landscape spread laid out larger: the bubble would be too narrow
+-- for its phrase.
 local function moduleScale(ctx, pfx)
-    local lf = (ctx and ctx.landscape_factor) or (UI.isLandscape() and UI.getLandscapeFactor() or 1)
+    local lf = (ctx and (ctx.column_factor or ctx.landscape_factor))
+        or (UI.isLandscape() and UI.getLandscapeFactor() or 1)
     return Config.getModuleScale("critter", pfx) * lf
 end
 

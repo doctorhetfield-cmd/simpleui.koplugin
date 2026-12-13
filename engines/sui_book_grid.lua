@@ -331,6 +331,14 @@ GridRenderer.GRID_ROWS_MAX = 3
 GridRenderer.GRID_COLS_MIN = 4
 GridRenderer.GRID_COLS_MAX = 6
 
+-- Font size of the "XX% Read" label under the covers. The covers follow the
+-- module width, so the label keeps the factor of the columns on a landscape
+-- spread laid out larger: it would be truncated.
+local function labelFontSize(id, pfx, ctx, lf, style)
+    local scale = Config.getModuleScale(id, pfx) * (ctx and ctx.column_factor or lf)
+    return math.max(8, math.floor(_BASE_RB_PCT_FS * scale * (style.scale or 1)))
+end
+
 -- Extra height reserved below the cover for the active progress bar/label,
 -- counting only what's actually drawn. draw_progress/draw_text are
 -- module-level settings (not per-book), so the same value applies to every
@@ -703,7 +711,7 @@ function GridRenderer.build(w, ctx, opts)
     _migrateLabelTextScale(id, pfx)
     local styles      = Config.resolveTextStyles(ctx, id, { "label" })
     local D           = SH.getDims(scale, thumb_scale)
-    local pct_fs      = math.max(8, math.floor(_BASE_RB_PCT_FS * scale * (styles.label.scale or 1)))
+    local pct_fs      = labelFontSize(id, pfx, ctx, lf, styles.label)
 
 
     -- Cover size: base is the auto-fit size (grid_cols covers + gaps filling
@@ -1283,7 +1291,7 @@ function GridRenderer.getGridHeight(_ctx, opts)
     local draw_progress  = progress_style == "bar"  or progress_style == "bar_text"
     local draw_text      = GridRenderer.progressDrawsText(progress_style)
     local use_overlay    = progress_style == "overlay"
-    local pct_fs   = math.max(8, math.floor(_BASE_RB_PCT_FS * scale * (styles.label.scale or 1)))
+    local pct_fs   = labelFontSize(id, pfx, _ctx, lf, styles.label)
     local label_h  = SUIStyle.faceHeight((SUIStyle.getTextFace(styles.label, pct_fs)))
     -- Height of the default book cell.
     local function bookCellHeight()

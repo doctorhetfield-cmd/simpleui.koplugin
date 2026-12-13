@@ -679,7 +679,7 @@ function GroupCell.new(opts)
         local pfx   = ctx.pfx
         local group = describe(item, ctx)
         local scale, thumb_scale, label_style =
-            ownerScales(owner_id, pfx, ctx.landscape_factor or 1)
+            ownerScales(owner_id, pfx, ctx.column_factor or ctx.landscape_factor or 1)
         local d = getDims(scale, thumb_scale, label_style, cw,
             settings.hidePile(pfx), settings.badgeScale(pfx))
 
