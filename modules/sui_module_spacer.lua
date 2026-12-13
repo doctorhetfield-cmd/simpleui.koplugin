@@ -47,6 +47,13 @@ local function _setScale(pct, mod_id, pfx)
     SUISettings:set(_scaleKey(mod_id, pfx), _clampSpacerScale(pct))
 end
 
+-- Height in pixels. In landscape it shrinks with the columns, like the modules
+-- it separates, and leaves the rest to them on a spread laid out larger.
+local function _height(mod_id, ctx)
+    local lf = ctx.column_factor or ctx.landscape_factor or 1
+    return math.max(2, math.floor(_BASE_SPACER_H * _getScale(mod_id, ctx.pfx) * lf))
+end
+
 -- ---------------------------------------------------------------------------
 -- Slot factory — creates a module descriptor per instance
 -- ---------------------------------------------------------------------------
@@ -71,13 +78,12 @@ local function makeInstance(inst_id)
 
     function S.build(w, ctx)
         if not S.isEnabled(ctx.pfx) then return nil end
-        local h = math.max(2, math.floor(_BASE_SPACER_H * _getScale(S.id, ctx.pfx)))
         -- VerticalSpan uses the `width` field as height — this is KOReader's convention.
-        return VerticalSpan:new{ width = h }
+        return VerticalSpan:new{ width = _height(S.id, ctx) }
     end
 
     function S.getHeight(ctx)
-        return math.max(2, math.floor(_BASE_SPACER_H * _getScale(S.id, ctx.pfx)))
+        return _height(S.id, ctx)
     end
 
     function S.getMenuItems(ctx_menu)

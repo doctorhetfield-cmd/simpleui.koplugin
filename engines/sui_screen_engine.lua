@@ -397,6 +397,8 @@ end
 -- size that matches the narrower columns, when the height allows it. Beyond it
 -- they get too wide for the column.
 local SPREAD_MAX_GROW = 1.25
+-- Sizes tried between the two when the largest is too tall.
+local SPREAD_FIT_TRIES = 3
 
 -- Returns the largest landscape factor between `base` and SPREAD_MAX_GROW times
 -- it (never above 1) whose spread is at most `avail_h` tall, and that spread.
@@ -409,18 +411,20 @@ local function _fitSpread(build, base, avail_h, known)
 
     spread:free()
     local base_spread, base_h = build(base)
-    -- Height grows with the factor, so interpolate between the two builds.
-    local fit = base
-    if base_h < avail_h then
-        fit = base + (factor - base) * (avail_h - base_h) / (h - base_h)
-        fit = math.floor(fit * 100) / 100
-    end
-    if fit <= base then return base, base_spread end
-
+    if base_h >= avail_h then return base, base_spread end
     base_spread:free()
-    spread, h = build(fit)
-    if h <= avail_h then return fit, spread end
-    spread:free()
+    -- Height grows with the factor, so interpolate between the two builds. Font
+    -- sizes are whole numbers, so the first guess can still be a little too
+    -- tall: then interpolate again, below it.
+    for _i = 1, SPREAD_FIT_TRIES do
+        local fit = base + (factor - base) * (avail_h - base_h) / (h - base_h)
+        fit = math.min(math.floor(fit * 100) / 100, factor - 0.01)
+        if fit <= base then break end
+        factor = fit
+        spread, h = build(factor)
+        if h <= avail_h then return factor, spread end
+        spread:free()
+    end
     return base, (build(base))
 end
 
