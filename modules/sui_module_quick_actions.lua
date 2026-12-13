@@ -446,7 +446,8 @@ local function makeInstance(inst_id)
     local function render(w, ctx, qa_ids)
         local labels_key  = (ctx.pfx_qa or ctx.pfx) .. slot_suffix .. "_labels"
         local show_labels = SUISettings:nilOrTrue(labels_key)
-        local lf          = ctx.landscape_factor or 1
+        -- The labels are bound by the cells, which follow the module width.
+        local lf          = ctx.column_factor or ctx.landscape_factor or 1
         -- Uses the RAW module scale: `w` (this column's width) is already
         -- narrowed for landscape upstream, and _getFitBaseline derives the
         -- icon/frame sizing from that same narrowed width — multiplying by

@@ -393,6 +393,41 @@ local function _pageStep(total)
     return (_isLandscape() and total > 1) and 2 or 1
 end
 
+-- The text and icons of a landscape spread may grow up to this much over the
+-- size that matches the narrower columns, when the height allows it. Beyond it
+-- they get too wide for the column.
+local SPREAD_MAX_GROW = 1.25
+-- Sizes tried between the two when the largest is too tall.
+local SPREAD_FIT_TRIES = 3
+
+-- Returns the largest landscape factor between `base` and SPREAD_MAX_GROW times
+-- it (never above 1) whose spread is at most `avail_h` tall, and that spread.
+-- `build(factor)` returns a spread and its height; `known` is the factor found
+-- by an earlier call, tried first. Discarded spreads are freed.
+local function _fitSpread(build, base, avail_h, known)
+    local factor = known or math.min(1, base * SPREAD_MAX_GROW)
+    local spread, h = build(factor)
+    if h <= avail_h or factor <= base then return factor, spread end
+
+    spread:free()
+    local base_spread, base_h = build(base)
+    if base_h >= avail_h then return base, base_spread end
+    base_spread:free()
+    -- Height grows with the factor, so interpolate between the two builds. Font
+    -- sizes are whole numbers, so the first guess can still be a little too
+    -- tall: then interpolate again, below it.
+    for _i = 1, SPREAD_FIT_TRIES do
+        local fit = base + (factor - base) * (avail_h - base_h) / (h - base_h)
+        fit = math.min(math.floor(fit * 100) / 100, factor - 0.01)
+        if fit <= base then break end
+        factor = fit
+        spread, h = build(factor)
+        if h <= avail_h then return factor, spread end
+        spread:free()
+    end
+    return base, (build(base))
+end
+
 -- Clamps raw page index to valid range and ensures it lands on an odd index
 -- in landscape mode (first page of a spread).
 local function _clampPage(raw, total, step)
@@ -2278,9 +2313,6 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
     end
     self:_acquireStatsDb(ctx)
 
-    -- Landscape scale factor; refined below once the real column width is known.
-    local _landscape_factor = ctx.landscape_factor or 1
-
     local inner_w = self._layout_inner_w or UI.getInnerW()
     local body    = self._body
     if not body then
@@ -2470,6 +2502,19 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
     -- The modules register their rows of focus stops again as they build.
     self._kb_rows       = {}
     self._kb_row_by_key = {}
+
+    -- In landscape, footer and navpager reflect spread count rather than raw pages.
+    -- The footer is set before the modules: the spread is sized to fit above it.
+    local footer_page, footer_total
+    if is_landscape and total_pages > 1 then
+        footer_total = math.ceil(total_pages / 2)
+        footer_page  = math.ceil(self._current_page / 2)
+    else
+        footer_total = total_pages
+        footer_page  = self._current_page
+    end
+
+    self:_updateFooter(footer_page, footer_total)
 
     local cur_page_mods  = pages_of_mods[self._current_page] or {}
     local first_mod      = true
@@ -2718,9 +2763,10 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
         if is_landscape then
             local col_w = UI.getSpreadColWidth(inner_w)
             local portrait_inner_w = UI.getPortraitInnerW()
-            _landscape_factor = (portrait_inner_w > 0) and (col_w / portrait_inner_w) or 1
-            ctx.landscape_factor = _landscape_factor
-            self._clock_landscape_factor = _landscape_factor
+            local base_factor = (portrait_inner_w > 0) and (col_w / portrait_inner_w) or 1
+            -- landscape_factor may be larger (see _fitSpread); content bound by
+            -- the column width uses this one.
+            ctx.column_factor = base_factor
 
             -- Spread: left = current page, right = next page.
             -- Solo (odd total, last page): split this page's bento rows in
@@ -2744,23 +2790,42 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
                 end
             end
 
-            local left_group  = VerticalGroup:new{ align = "left" }
-            local right_group = VerticalGroup:new{ align = "left" }
-            local left_first, right_first = { true }, { true }
-            _pack_bento(left_mods,  left_group,  col_w, left_first)
-            _pack_bento(right_mods, right_group, col_w, right_first)
-
-            if #left_group > 0 or #right_group > 0 then
-                first_mod = false
-                body[#body+1] = HorizontalGroup:new{
+            local function _build_spread(factor)
+                ctx.landscape_factor = factor
+                self._clock_landscape_factor = factor
+                -- State an earlier build of this update may have left.
+                self._grow_h = {}
+                self._kb_rows       = {}
+                self._kb_row_by_key = {}
+                local left_group  = VerticalGroup:new{ align = "left" }
+                local right_group = VerticalGroup:new{ align = "left" }
+                _pack_bento(left_mods,  left_group,  col_w, { true })
+                _pack_bento(right_mods, right_group, col_w, { true })
+                local spread = HorizontalGroup:new{
                     align = "center",
                     left_group,
                     HorizontalSpan:new{ width = H_COL_GAP },
                     right_group,
                 }
+                return spread, spread:getSize().h
+            end
+
+            if #left_mods > 0 or #right_mods > 0 then
+                first_mod = false
+                local footer_bc = self._footer_bc
+                local footer_h  = footer_bc and footer_bc.dimen.h > 0 and footer_bc[1]:getSize().h or 0
+                local avail_h   = (self._layout_content_h or UI.getContentHeight()) - footer_h
+                -- The fit is kept with the module settings, which it depends
+                -- on, so that a refresh builds the spread once, at the same size.
+                local cfg  = self._cfg_cache or {}
+                local fits = cfg.spread_fits or {}
+                cfg.spread_fits = fits
+                local key = self._current_page .. ":" .. inner_w .. ":" .. avail_h .. ":" .. layout_fingerprint
+                fits[key], body[#body+1] = _fitSpread(_build_spread, base_factor, avail_h, fits[key])
             end
         else
             self._clock_landscape_factor = nil
+            ctx.column_factor = nil
             local first_state = { true }
             _pack_bento(cur_page_mods, body, inner_w, first_state)
             first_mod = first_state[1]
@@ -2785,17 +2850,6 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
     self.dithered = (page_has_covers or ctx.has_wallpaper or SUIWallpaper.barsRevealWallpaper()) or nil
     self._page_has_covers = page_has_covers
 
-    -- In landscape, footer and navpager reflect spread count rather than raw pages.
-    local footer_page, footer_total
-    if is_landscape and total_pages > 1 then
-        footer_total = math.ceil(total_pages / 2)
-        footer_page  = math.ceil(self._current_page / 2)
-    else
-        footer_total = total_pages
-        footer_page  = self._current_page
-    end
-
-    self:_updateFooter(footer_page, footer_total)
     _updateNavpager(self, footer_page, footer_total)
 
     -- Reschedule the clock tick when the clock module is on the current page,
