@@ -358,13 +358,12 @@ end
 
 -- Landscape reduction of a window. A window is not limited to one column of
 -- the home screen's spread, so it keeps its portrait size, or with `fit_height`
--- shrinks just enough for the default height to fit between the bars.
-local function _windowFactor(fit_height)
+-- shrinks just enough for its `height` portrait pixels to fit between the bars.
+local function _windowFactor(fit_height, height)
     if not (fit_height and UI.isLandscape()) then return 1 end
     local top_h, bot_h = _reservedHeights()
     local usable_h = Screen:getHeight() - top_h - bot_h
-    return math.max(UI.getLandscapeFactor(),
-                    math.min(1, usable_h / SUIWindow.defaultHeight()))
+    return math.max(UI.getLandscapeFactor(), math.min(1, usable_h / height))
 end
 
 -- Widths of a window `width` portrait pixels wide (nil: the default width) at
@@ -401,10 +400,11 @@ end
 -- scaling both axes down uniformly. opts.width/opts.height, when passed
 -- explicitly by callers, are likewise expected to be portrait-based.
 local function _applyGeometry(win, width, height)
-    local landscape_factor = _windowFactor(win._fit_height)
+    height = height or SUIWindow.defaultHeight()
+    local landscape_factor = _windowFactor(win._fit_height, height)
     win._scale         = landscape_factor
     win._base_w, win._modal_w, win._pad_h, win._inner_w = _frameWidths(width, landscape_factor)
-    win._modal_h       = math.floor((height or SUIWindow.defaultHeight()) * landscape_factor)
+    win._modal_h       = math.floor(height * landscape_factor)
     win._screen_w      = Screen:getWidth()
     win._screen_h      = Screen:getHeight()
     win._pad_v         = math.floor(Size.padding.large * landscape_factor)

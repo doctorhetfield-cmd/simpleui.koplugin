@@ -227,13 +227,9 @@ function M.getLandscapeFactor()
     return M.getSpreadColWidth() / portrait_inner_w
 end
 
---- Shared landscape-aware size multiplier for SUIWindow content built outside
---- sui_window.lua itself (e.g. the statistics windows). Mirrors the SZ() helper
---- in sui_window.lua, but reads the factor live from getLandscapeFactor()
---- instead of a value frozen at window-construction time — simpler for
---- consumers that don't track a per-window scale, and equivalent in practice
---- since orientation doesn't change mid-build. sui_window.lua keeps its own
---- frozen _sui_scale/SZ; this is for every other SUIWindow-content file.
+--- Size `n` shrunk by getLandscapeFactor(), for home screen content built
+--- without a ctx. SUIWindow content uses ctx.SZ instead: a window has its own
+--- factor (see _windowFactor in engines/sui_window.lua).
 function M.SZ(n)
     return math.floor(n * M.getLandscapeFactor())
 end

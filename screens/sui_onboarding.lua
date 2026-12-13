@@ -22,6 +22,7 @@ local SUI         = require("engines/sui_window")
 local SUIStyle    = require("features/sui_style")
 local SUISettings = require("infra/sui_store")
 local SUIPresets  = require("features/sui_presets")
+local UI          = require("infra/sui_core")
 
 -- Landscape-aware scaling for this file's screens comes from ctx.SZ(n),
 -- handed to every screen builder by SUIWindow itself (single source of
@@ -389,7 +390,7 @@ function Onboarding.show(on_finish)
     -- is already configured.
     win = SUI:new{
         name          = "sui_win_onboarding",
-        height        = math.floor(Screen:getHeight() * 0.75),
+        height        = math.floor((select(2, UI.getPortraitDims())) * 0.75),
         screen_titles = {
             __root__    = _("Welcome to Simple UI"),
             presets     = _("Welcome to Simple UI"),

@@ -246,6 +246,8 @@ function M.show(opts)
         -- Matches the Settings window's height (SUIWindow's own default,
         -- 23/30 of portrait height), same as Reading Insights/Streak.
         height         = math.floor((select(2, UI.getPortraitDims())) * 23 / 30),
+        -- Hosts each book's statistics screen, laid out to a whole page.
+        fit_height     = true,
         position       = "bottom",
         navpager_mode  = require("infra/sui_config").isNavpagerEnabled(),
         screens        = screens,
