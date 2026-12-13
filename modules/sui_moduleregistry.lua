@@ -67,6 +67,10 @@
 --                                            ctx.cfg[M.id].text is added on top)
 --   M.isEnabled(pfx)         → bool         (optional; replaces enabled_key)
 --   M.build(w, ctx)          → widget | nil
+--                             In landscape ctx.landscape_factor scales text and
+--                             icons; on a spread laid out larger it exceeds
+--                             ctx.column_factor (the column to portrait width
+--                             ratio), which content bound by the width keeps.
 --   M.getHeight(ctx)         → number
 --   M.fills_row_height       → bool         (optional; in a Home Screen row taller than the
 --                                            module, build is called again with ctx.grow_h,

@@ -92,7 +92,10 @@ end
 
 -- Geometry and faces of a row `w` wide. Shared by build() and getHeight().
 local function rowLayout(id, w, ctx, c)
-    local scale = c.scale * (ctx.landscape_factor or 1)
+    -- Stacks, gaps and the titles under them share the width of the column,
+    -- so they keep the factor of the columns on a landscape spread laid out
+    -- larger: the titles would be truncated.
+    local scale = c.scale * (ctx.column_factor or ctx.landscape_factor or 1)
     local n     = c.slots
     local gap   = math_floor(Screen:scaleBySize(GAP) * scale)
     local col_w = math_max(1, math_floor((w - (n - 1) * gap) / n))
