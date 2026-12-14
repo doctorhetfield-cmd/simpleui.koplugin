@@ -559,8 +559,8 @@ function Charts.share(opts)
     return widget
 end
 
-local PROGRESS_MARK_W = Screen:scaleBySize(2)   -- px; width of the pace mark
-local PROGRESS_MARK_OVER = Screen:scaleBySize(4) -- px; how far the mark sticks out of the bar
+local PROGRESS_MARK_W = SUIStyle.PROGRESS_MARK_W
+local PROGRESS_MARK_OVER = SUIStyle.PROGRESS_MARK_OVER
 Charts.PROGRESS_MARK_W = PROGRESS_MARK_W
 Charts.PROGRESS_MARK_OVER = PROGRESS_MARK_OVER
 

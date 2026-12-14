@@ -1522,6 +1522,10 @@ M.BADGE_BORDER_CLR = M.COLOR.text_primary
 
 -- Height of the progress bars shown by the modules and the Quick Settings panel
 M.PROGRESS_BAR_H = Screen:scaleBySize(8)
+-- Pace mark of a progress bar: its width and how far it sticks out of a bar
+-- PROGRESS_BAR_H thick, on each side
+M.PROGRESS_MARK_W    = Screen:scaleBySize(2)
+M.PROGRESS_MARK_OVER = Screen:scaleBySize(4)
 
 -- Global size trim applied on top of every corner-badge scale (progress
 -- pentagon, pages, series index, new book) — both the Style badges

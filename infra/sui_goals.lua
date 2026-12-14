@@ -11,19 +11,21 @@
 -- Goals.setUnits() work in the edit unit.
 --
 -- Public API:
---   Goals.IDS                          ordered goal ids of the Reading Goals module
---   Goals.EXTRA_IDS                    goal ids only the stat cards and the Stats menu use
---   Goals.KEYS                         ordered persisted settings keys (IDS, then EXTRA_IDS)
+--   Goals.IDS                          ordered goal ids
+--   Goals.KEYS                         ordered persisted settings keys
 --   Goals.label(id)                    translated goal name
 --   Goals.get(id)                      stored value (books or seconds)
 --   Goals.getUnits(id)                 value in the edit unit
 --   Goals.setUnits(id, units)          persists, then refreshes dependents
 --   Goals.showDialog(id, on_confirm)   spin dialog bound to the goal
+--   Goals.statusText(id, pace)         progress against the pace (GoalPace) in
+--                                      words, nil without a goal
 --   Goals.makeMenuItems()              one stepper row per goal
 
 local SUISettings = require("infra/sui_store")
 local _           = require("infra/sui_i18n").translate
 local N_          = require("infra/sui_i18n").ngettext
+local T           = require("ffi/util").template
 
 local Goals = {}
 
@@ -38,6 +40,8 @@ local function _year() return os.date("%Y") end
 --   unit       suffix shown after the value
 --   label      menu row text
 --   title/info dialog texts
+--   to_go      text of the amount still to read (stored unit); absent for
+--              the annual goal, which tells its pace instead
 local SPECS = {
     annual = {
         key     = "simpleui_reading_goal",
@@ -59,6 +63,7 @@ local SPECS = {
         label     = function() return _("Monthly Goal") end,
         title     = function() return _("Monthly Reading Goal") end,
         info      = function() return _("Hours per month:") end,
+        to_go     = function(left) return T(_("%1 to go"), require("infra/sui_text").formatDuration(left)) end,
     },
     daily = {
         key       = "simpleui_daily_reading_goal_secs",
@@ -70,6 +75,7 @@ local SPECS = {
         label     = function() return _("Daily Goal") end,
         title     = function() return _("Daily Reading Goal") end,
         info      = function() return _("Minutes per day:") end,
+        to_go     = function(left) return T(_("%1 to go"), require("infra/sui_text").formatDuration(left)) end,
     },
     pages_daily = {
         key     = "simpleui_daily_pages_goal",
@@ -80,6 +86,7 @@ local SPECS = {
         label   = function() return _("Daily Pages Goal") end,
         title   = function() return _("Daily Pages Goal") end,
         info    = function() return _("Pages per day:") end,
+        to_go   = function(left) return T(N_("%1 page to go", "%1 pages to go", left), left) end,
     },
     days_weekly = {
         key     = "simpleui_weekly_days_goal",
@@ -89,14 +96,13 @@ local SPECS = {
         label   = function() return _("Weekly Days Goal") end,
         title   = function() return _("Weekly Days Goal") end,
         info    = function() return _("Days with reading per week:") end,
+        to_go   = function(left) return T(N_("%1 day to go", "%1 days to go", left), left) end,
     },
 }
 
-Goals.IDS       = { "annual", "monthly", "daily" }
-Goals.EXTRA_IDS = { "pages_daily", "days_weekly" }
+Goals.IDS = { "annual", "monthly", "daily", "pages_daily", "days_weekly" }
 Goals.KEYS = {}
 for _i, id in ipairs(Goals.IDS) do Goals.KEYS[#Goals.KEYS + 1] = SPECS[id].key end
-for _i, id in ipairs(Goals.EXTRA_IDS) do Goals.KEYS[#Goals.KEYS + 1] = SPECS[id].key end
 
 local function _spec(id)
     return assert(SPECS[id], "unknown reading goal: " .. tostring(id))
@@ -146,14 +152,25 @@ function Goals.showDialog(id, on_confirm)
     }
 end
 
+function Goals.statusText(id, pace)
+    if not pace then return nil end
+    if pace.met then return _("Goal met") end
+    local to_go = _spec(id).to_go
+    if to_go then return to_go(pace.left) end
+    local ahead = pace.ahead
+    if ahead > 0 then
+        return T(N_("%1 book ahead of pace", "%1 books ahead of pace", ahead), ahead)
+    elseif ahead == 0 then
+        return _("On pace")
+    end
+    return T(N_("%1 book behind pace", "%1 books behind pace", -ahead), -ahead)
+end
+
 --- One stepper row per goal, for the Stats settings menu.
 function Goals.makeMenuItems()
     local Config = require("infra/sui_config")
     local items  = {}
-    local ids = {}
-    for _i, id in ipairs(Goals.IDS) do ids[#ids + 1] = id end
-    for _i, id in ipairs(Goals.EXTRA_IDS) do ids[#ids + 1] = id end
-    for _i, id in ipairs(ids) do
+    for _i, id in ipairs(Goals.IDS) do
         local spec = _spec(id)
         items[#items + 1] = Config.makeSpinItem{
             text_func   = spec.label,

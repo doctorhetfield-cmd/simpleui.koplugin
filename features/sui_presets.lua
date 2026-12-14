@@ -74,6 +74,8 @@ local HS_EXACT = {
     ["simpleui_reading_goals_show_annual"]    = true,
     ["simpleui_reading_goals_show_monthly"]   = true,
     ["simpleui_reading_goals_show_daily"]     = true,
+    ["simpleui_reading_goals_show_pages_daily"] = true,
+    ["simpleui_reading_goals_show_days_weekly"] = true,
     ["simpleui_reading_goals_layout"]         = true,
     ["simpleui_reading_goals_ring_style"]     = true,
 }

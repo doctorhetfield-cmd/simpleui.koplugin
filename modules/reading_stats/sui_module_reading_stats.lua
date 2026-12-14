@@ -44,7 +44,7 @@ local HD          = require("infra/stats/sui_stats_heatmap")
 local SpanGrid    = require("infra/sui_span_grid")
 local DateNames   = require("infra/sui_datenames")
 local Catalog     = require("modules/reading_stats/sui_catalog")
-local GoalPace    = require("modules/reading_stats/sui_goal_pace")
+local GoalPace    = require("infra/stats/sui_stats_goal_pace")
 local Goals       = require("infra/sui_goals")
 local LibraryCounts = require("features/library/sui_library_counts")
 local CLR_TEXT_SUB = UI.CLR_TEXT_SUB
@@ -437,6 +437,12 @@ local HEAT_DAYS = 12 * 7
 -- Days the reading consistency covers, today included.
 local CONSISTENCY_DAYS = 14
 
+-- Description of a goal card: the progress against its pace `p`, or how to
+-- set the goal when there is none.
+local function goalStatus(id, p)
+    return Goals.statusText(id, p) or _("Tap to set a goal")
+end
+
 -- Per stat: `display_label` names it in menus; `value` and `label` (or
 -- `label_fn`) are the number and its description. Detailed cards also use
 -- `title` (card heading), `icon` (a SUIStyle.ICON name) and the optional
@@ -537,49 +543,23 @@ local STAT_MAP = {
     goal_year   = { title = _("Annual goal"), icon = "goal", display_label = _("Annual goal and pace"),
                     value = function(s) local p = s.goal_year; return p and (p.done .. "/" .. p.goal) or "—" end,
                     unit_fn = function(s) local p = s.goal_year; return p and N_("book", "books", p.goal) or nil end,
-                    label_fn = function(s)
-                        local p = s.goal_year
-                        if not p then return _("Tap to set a goal") end
-                        if p.met then return _("Goal met") end
-                        if p.ahead > 0 then
-                            return T(N_("%1 book ahead of pace", "%1 books ahead of pace", p.ahead), p.ahead)
-                        elseif p.ahead == 0 then
-                            return _("On pace")
-                        end
-                        return T(N_("%1 book behind pace", "%1 books behind pace", -p.ahead), -p.ahead)
-                    end },
+                    label_fn = function(s) return goalStatus("annual", s.goal_year) end },
     goal_month  = { title = _("Monthly goal"), icon = "goal", display_label = _("Monthly reading time goal"),
                     value = function(s) return Text.formatDuration(s.month_secs) end,
                     unit_fn = function(s) local p = s.goal_month; return p and T(_("of %1"), Text.formatDuration(p.goal)) or nil end,
-                    label_fn = function(s)
-                        local p = s.goal_month
-                        if not p then return _("Tap to set a goal") end
-                        return p.met and _("Goal met") or T(_("%1 to go"), Text.formatDuration(p.left))
-                    end },
+                    label_fn = function(s) return goalStatus("monthly", s.goal_month) end },
     goal_today  = { title = _("Daily goal"), icon = "goal", display_label = _("Daily reading time goal"),
                     value = function(s) return Text.formatDuration(s.today_secs) end,
                     unit_fn = function(s) local p = s.goal_today; return p and T(_("of %1"), Text.formatDuration(p.goal)) or nil end,
-                    label_fn = function(s)
-                        local p = s.goal_today
-                        if not p then return _("Tap to set a goal") end
-                        return p.met and _("Goal met") or T(_("%1 to go"), Text.formatDuration(p.left))
-                    end },
+                    label_fn = function(s) return goalStatus("daily", s.goal_today) end },
     goal_pages_today = { title = _("Pages goal"), icon = "page", display_label = _("Daily pages goal"),
                     value = function(s) return tostring(s.today_pages) end,
                     unit_fn = function(s) local p = s.goal_pages_today; return p and T(_("of %1"), p.goal) or nil end,
-                    label_fn = function(s)
-                        local p = s.goal_pages_today
-                        if not p then return _("Tap to set a goal") end
-                        return p.met and _("Goal met") or T(N_("%1 page to go", "%1 pages to go", p.left), p.left)
-                    end },
+                    label_fn = function(s) return goalStatus("pages_daily", s.goal_pages_today) end },
     goal_week_days = { title = _("Weekly goal"), icon = "calendar_select", display_label = _("Reading days per week goal"),
                     value = function(s) return s.week_days_read and tostring(s.week_days_read) or "—" end,
                     unit_fn = function(s) local p = s.goal_week_days; return p and T(_("of %1"), p.goal) or nil end,
-                    label_fn = function(s)
-                        local p = s.goal_week_days
-                        if not p then return _("Tap to set a goal") end
-                        return p.met and _("Goal met") or T(N_("%1 day to go", "%1 days to go", p.left), p.left)
-                    end },
+                    label_fn = function(s) return goalStatus("days_weekly", s.goal_week_days) end },
     year_ago    = { title = _("A year ago"), icon = "history", display_label = _("What you read a year ago"),
                     value_pct = 0.65,
                     value = function(s) return s.year_ago and s.year_ago.title or "—" end,
@@ -878,13 +858,7 @@ local DERIVED = {
         return GoalPace.period(stats.today_secs, Goals.get("daily"), nil)
     end,
     week_days_read = function(stats)
-        local week = stats.chart_week
-        if not week then return nil end
-        local count = 0
-        for i = 1, week.today do
-            if (week.secs[i] or 0) > 0 then count = count + 1 end
-        end
-        return count
+        return stats.chart_week and GoalPace.weekDaysRead(stats.chart_week)
     end,
     goal_pages_today = function(stats)
         return GoalPace.period(stats.today_pages, Goals.get("pages_daily"), nil)

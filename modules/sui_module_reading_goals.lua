@@ -1,4 +1,5 @@
--- Reading Goals module: annual / monthly / daily progress with tap-to-set dialogs.
+-- Reading Goals module: annual, monthly, daily, daily pages and weekly reading
+-- days progress with tap-to-set dialogs.
 -- Layouts: Default (bar + detail), Compact (single inline row), Rings (circular progress).
 
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -25,12 +26,14 @@ local N_ = require("infra/sui_i18n").ngettext
 local logger          = require("logger")
 local Config          = require("infra/sui_config")
 local Text            = require("infra/sui_text")
+local T               = require("ffi/util").template
 local SectionLabel    = require("engines/sui_section_label")
 local AAPaint         = require("infra/sui_aa_paint")
 
 local UI           = require("infra/sui_core")
 local SUISettings  = require("infra/sui_store")
 local Goals        = require("infra/sui_goals")
+local GoalPace     = require("infra/stats/sui_stats_goal_pace")
 local DateNames    = require("infra/sui_datenames")
 local ManualBooks  = require("features/sui_manual_books")
 local SUIStyle     = require("features/sui_style")
@@ -121,6 +124,8 @@ local SHOW_KEYS = {
     annual  = "simpleui_reading_goals_show_annual",
     monthly = "simpleui_reading_goals_show_monthly",
     daily   = "simpleui_reading_goals_show_daily",
+    pages_daily = "simpleui_reading_goals_show_pages_daily",
+    days_weekly = "simpleui_reading_goals_show_days_weekly",
 }
 local ELEM_ORDER_KEY = "reading_goals_elem_order"  -- per-instance (pfx-scoped)
 local LAYOUT_KEY   = "simpleui_reading_goals_layout"  -- "default" | "compact" | "rings"
@@ -136,10 +141,14 @@ local RING_STYLE_KEY = "simpleui_reading_goals_ring_style"
 local RING_CONTENT_KEY   = "reading_goals_ring_content"
 local RING_ALIGN_KEY     = "reading_goals_ring_align"
 local RING_CONTENT_VALUES = { "inside", "outside" }
+-- Pace (mark and progress against it) on the rows — per-instance (pfx-scoped), off by default.
+local SHOW_PACE_KEY = "reading_goals_show_pace"
 
 local function getRingContent(pfx)   return Config.readChoice(pfx .. RING_CONTENT_KEY, RING_CONTENT_VALUES, "inside") end
 
 local function getRingAlign(pfx)   return Config.getAlignment(pfx .. RING_ALIGN_KEY) end
+
+local function getShowPace(pfx) return SUISettings:readSetting(pfx .. SHOW_PACE_KEY) == true end
 
 local function getLayout()
     local v = SUISettings:readSetting(LAYOUT_KEY)
@@ -155,7 +164,13 @@ local function getRingStyle()
     if v == "transparent" then return "transparent" end
     return "flat"
 end
-local function isGoalShown(kind)     return SUISettings:readSetting(SHOW_KEYS[kind]) ~= false end
+-- Goals shown only once turned on; the others are shown unless turned off.
+local HIDDEN_BY_DEFAULT = { pages_daily = true, days_weekly = true }
+local function isGoalShown(kind)
+    local v = SUISettings:readSetting(SHOW_KEYS[kind])
+    if v == nil then return not HIDDEN_BY_DEFAULT[kind] end
+    return v ~= false
+end
 local function setGoalShown(kind, v) SUISettings:saveSetting(SHOW_KEYS[kind], v) end
 
 -- Display order of every goal kind, hidden ones included. Kinds missing from
@@ -230,10 +245,16 @@ local function _scaledDims(scale, styles)
     }, styles, label_fs, value_fs, detail_fs)
 end
 
+-- Room kept around each goal's tap area for the D-pad focus frame, which is
+-- drawn inside that area; none on devices without a D-pad.
+local function _focusPad()
+    return Device:hasDPad() and Screen:scaleBySize(6) or 0
+end
+
 -- Returns total pixel height for n compact rows including inter-row gap.
 -- Accepts a dims table from _compactDims() so it uses current screen geometry.
 local function _compactRowsHeight(n, cd)
-    return n * cd.row_h + (n == 2 and cd.row_gap or 0)
+    return n * (cd.row_h + 2 * _focusPad()) + math.max(0, n - 1) * cd.row_gap
 end
 
 -- Measures the rendered width of each active label using the given face and
@@ -274,7 +295,24 @@ local function _remeasurePctW(group, face, bold)
     return true
 end
 
-local function _buildInnerCompact(inner_w, lbl_w, group, label_str, pct, pct_str, detail_str, cd, ink)
+-- Progress bar w x h at `pct` with a tick at the pace `mark` (share of the goal
+-- expected by now, nil = none). The tick sticks out of the bar on both sides
+-- by the style's overhang, scaled with the bar thickness.
+local function _goalBar(w, pct, h, mark, ink)
+    local bar = UI.progressBar(w, pct, h, ink.bar_fg, ink.bar_bg)
+    if not mark then return bar end
+    local mark_w = SUIStyle.PROGRESS_MARK_W
+    local over   = math.max(1, math.floor(SUIStyle.PROGRESS_MARK_OVER * h / SUIStyle.PROGRESS_BAR_H))
+    local mark_x = math.max(0, math.min(math.floor(mark * w), w - mark_w))
+    local holder = WidgetContainer:new{ dimen = Geom:new{ w = w, h = h }, bar }
+    function holder:paintTo(bb, x, y)
+        self[1]:paintTo(bb, x, y)
+        AAPaint.fillRect(bb, x + mark_x, y - over, mark_w, h + 2 * over, ink.blk, 255)
+    end
+    return holder
+end
+
+local function _buildInnerCompact(inner_w, lbl_w, group, label_str, pct, pct_str, detail_str, mark, cd, ink)
     local ROW_H          = cd.row_h
     local LBL_BAR_GAP    = cd.col_gap
     local BAR_PCT_GAP    = cd.col_gap
@@ -304,7 +342,7 @@ local function _buildInnerCompact(inner_w, lbl_w, group, label_str, pct, pct_str
             fgcolor = ink.blk,
         }, lbl_w),
         HorizontalSpan:new{ width = LBL_BAR_GAP },
-        vcenter_left(UI.progressBar(bar_w, pct, cd.bar_h, ink.bar_fg, ink.bar_bg), bar_w),
+        vcenter_left(_goalBar(bar_w, pct, cd.bar_h, mark, ink), bar_w),
         HorizontalSpan:new{ width = BAR_PCT_GAP },
         -- Values are right-aligned; the no-goal placeholder is centred.
         (pct_str ~= "" and RightContainer or CenterContainer):new{
@@ -332,8 +370,12 @@ end
 -- on_tap is nil (rows without a settings dialog, e.g. read-only summaries).
 local function _wrapTappable(frame, w, h, on_tap)
     if not on_tap then return frame end
+    local pad = _focusPad()
+    if pad > 0 then
+        frame = FrameContainer:new{ bordersize = 0, padding = pad, margin = 0, frame }
+    end
     local tappable = InputContainer:new{
-        dimen   = Geom:new{ w = w, h = h },
+        dimen   = Geom:new{ w = w + 2 * pad, h = h + 2 * pad },
         [1]     = frame,
         _on_tap = on_tap,
     }
@@ -352,23 +394,23 @@ end
 -- Builds a single inline row: Label [bar] XX%  detail
 -- Used by the Compact layout. All elements are horizontally laid out and vertically centred.
 -- lbl_w is pre-computed by _measureLblW so both rows share the same column width.
-local function buildCompactGoalRow(inner_w, lbl_w, group, label_str, pct, pct_str, detail_str, on_tap, cd, ink)
-    local state = { pct = pct, pct_str = pct_str, detail = detail_str }
+local function buildCompactGoalRow(inner_w, lbl_w, group, label_str, pct, pct_str, detail_str, mark, on_tap, cd, ink)
+    local state = { pct = pct, pct_str = pct_str, detail = detail_str, mark = mark }
     local frame = FrameContainer:new{
         bordersize = 0, padding = 0,
         dimen      = Geom:new{ w = inner_w, h = cd.row_h },
     }
     local function rebuild()
         frame[1] = _buildInnerCompact(inner_w, lbl_w, group, label_str,
-            state.pct, state.pct_str, state.detail, cd, ink)
+            state.pct, state.pct_str, state.detail, state.mark, cd, ink)
     end
     rebuild()
     group.rows[#group.rows + 1] = { state = state, rebuild = rebuild }
 
     -- The percentage and detail columns are shared: when either widest text
     -- changes, every row is rebuilt so the bars stay aligned.
-    local update_fn = function(new_pct, new_pct_str, new_detail_str)
-        state.pct, state.pct_str, state.detail = new_pct, new_pct_str, new_detail_str
+    local update_fn = function(new_pct, new_pct_str, new_detail_str, new_mark)
+        state.pct, state.pct_str, state.detail, state.mark = new_pct, new_pct_str, new_detail_str, new_mark
         local pct_changed = _remeasurePctW(group, cd.face_pct, cd.bold_pct)
         local details = {}
         for _, r in ipairs(group.rows) do
@@ -387,7 +429,7 @@ local function buildCompactGoalRow(inner_w, lbl_w, group, label_str, pct, pct_st
     return _wrapTappable(frame, inner_w, cd.row_h, on_tap), update_fn
 end
 
-local function _buildInnerDefault(inner_w, label_str, pct, pct_str, detail_str, d, ink)
+local function _buildInnerDefault(inner_w, label_str, pct, pct_str, detail_str, mark, d, ink)
     local PCT_W       = d.pct_w
     local LBL_BAR_GAP = d.col_gap
     local BAR_PCT_GAP = d.col_gap
@@ -419,7 +461,7 @@ local function _buildInnerDefault(inner_w, label_str, pct, pct_str, detail_str, 
                 label_widget,
             },
             HorizontalSpan:new{ width = LBL_BAR_GAP },
-        UI.progressBar(bar_w, pct, d.bar_h, ink.bar_fg, ink.bar_bg),
+            _goalBar(bar_w, pct, d.bar_h, mark, ink),
             HorizontalSpan:new{ width = BAR_PCT_GAP },
             -- Shared column, never narrower than its text: values are
             -- right-aligned, the no-goal placeholder is centred.
@@ -430,18 +472,20 @@ local function _buildInnerDefault(inner_w, label_str, pct, pct_str, detail_str, 
         },
         VerticalSpan:new{ width = d.sub_gap },
         UI.makeColoredText{
-            text    = detail_str,
-            face    = d.face_det,
-            bold    = d.bold_det,
-            fgcolor = ink.sub,
+            text      = detail_str,
+            face      = d.face_det,
+            bold      = d.bold_det,
+            fgcolor   = ink.sub,
+            max_width = inner_w,
+            truncate_with_ellipsis = true,
         },
     }
 end
 
 -- Builds a two-line goal row: label + bar + pct on the first line, detail text below.
 -- Used by the Default layout. Accepts a pre-computed dims table from _scaledDims.
-local function buildGoalRow(inner_w, label_str, pct, pct_str, detail_str, on_tap, d, ink)
-    local state = { pct = pct, pct_str = pct_str, detail = detail_str }
+local function buildGoalRow(inner_w, label_str, pct, pct_str, detail_str, mark, on_tap, d, ink)
+    local state = { pct = pct, pct_str = pct_str, detail = detail_str, mark = mark }
     local frame = FrameContainer:new{
         bordersize     = 0,
         padding        = 0,
@@ -449,15 +493,15 @@ local function buildGoalRow(inner_w, label_str, pct, pct_str, detail_str, on_tap
     }
     local function rebuild()
         frame[1] = _buildInnerDefault(inner_w, label_str,
-            state.pct, state.pct_str, state.detail, d, ink)
+            state.pct, state.pct_str, state.detail, state.mark, d, ink)
     end
     rebuild()
     d.rows[#d.rows + 1] = { state = state, rebuild = rebuild }
 
     -- The percentage column is shared: when the widest percentage changes,
     -- every row is rebuilt so the bars stay aligned.
-    local update_fn = function(new_pct, new_pct_str, new_detail_str)
-        state.pct, state.pct_str, state.detail = new_pct, new_pct_str, new_detail_str
+    local update_fn = function(new_pct, new_pct_str, new_detail_str, new_mark)
+        state.pct, state.pct_str, state.detail, state.mark = new_pct, new_pct_str, new_detail_str, new_mark
         if _remeasurePctW(d, d.face_pct, d.bold_pct) then
             for _, r in ipairs(d.rows) do r.rebuild() end
         else
@@ -506,7 +550,8 @@ local function _cardsDims(scale, text_scale, styles)
 end
 
 -- Ring diameter for the rings layout.
--- Full-width row: each card is 25% of screen width × scale.
+-- Full-width row: each card is 25% of screen width × scale, shrunk when the
+-- row does not fit the module width.
 -- Bento column (< 100%): at scale 1.0 cards fill the column (capped at the
 -- full-row 25% size); module scale multiplies ring, gap and type together.
 local function _ringsCardW(scale, inner_w, n, pfx, styles)
@@ -528,6 +573,10 @@ local function _ringsCardW(scale, inner_w, n, pfx, styles)
     else
         card_w = math.max(1, math.floor(max_1 * scale))
         gap    = math.max(1, math.floor(gap_1 * scale))
+        -- A row of more rings than the width holds shrinks them to fit it.
+        if inner_w and n and n > 0 and n * card_w + (n - 1) * gap > inner_w then
+            card_w = math.max(1, math.floor((inner_w - gap * (n - 1)) / n))
+        end
     end
     return card_w, gap, cd
 end
@@ -544,7 +593,7 @@ end
 -- flat (default): solid track + fill matching UI.progressBar flat colours
 --                 (COLOR.track / COLOR.gray), no translucent background stroke.
 -- transparent:    legacy single-colour alpha-mask stroke (fg_color).
-local function _buildRingWidget(diameter, fraction, thickness, ink)
+local function _buildRingWidget(diameter, fraction, thickness, ink, mark, mark_over)
     if diameter < 4 then return nil end
     local outer_r = diameter / 2 - 0.5
     local thick = thickness
@@ -561,6 +610,8 @@ local function _buildRingWidget(diameter, fraction, thickness, ink)
     widget._thick = thick
     widget._ink = ink
     widget._style = style
+    widget._mark = mark
+    widget._mark_over = mark_over
 
     function widget:getSize()
         return self.dimen
@@ -574,6 +625,7 @@ local function _buildRingWidget(diameter, fraction, thickness, ink)
         if self._style == "transparent" then
             -- Progress and translucent track in one single-colour mask.
             bb:colorblitFromRGB32(AAPaint.ringMask(d, t, frac), x, y, 0, 0, d, d, self._ink.blk)
+            self:paintMark(bb, x, y)
             return
         end
 
@@ -583,6 +635,27 @@ local function _buildRingWidget(diameter, fraction, thickness, ink)
         if frac > 0 then
             bb:colorblitFromRGB32(AAPaint.ringMask(d, t, frac, 0), x, y, 0, 0, d, d, self._ink.bar_fg or SUIStyle.accent(SUIStyle.COLOR.gray))
         end
+        self:paintMark(bb, x, y)
+    end
+
+    -- Radial tick across the stroke at the pace mark, sticking out of it by
+    -- the same overhang on both sides: the style's, scaled with the stroke,
+    -- at most `mark_over` (the free space around the ring).
+    function widget:paintMark(bb, x, y)
+        local mark = self._mark
+        if not mark then return end
+        local d, t = self.dimen.w, self._thick
+        local over = math.max(1, math.min(self._mark_over,
+            math.floor(SUIStyle.PROGRESS_MARK_OVER * t / SUIStyle.PROGRESS_BAR_H)))
+        -- Ring centre and outer radius in the capsule's pixel coordinates
+        -- (see AAPaint.ringMask); the capsule's round ends add half its width.
+        local c, r_out = d / 2 - 0.5, d / 2 - 0.5
+        local half_w = SUIStyle.PROGRESS_MARK_W / 2
+        local r_a, r_b = r_out - t - over + half_w, r_out + over - half_w
+        local angle = math.min(1, math.max(0, mark)) * 2 * math.pi
+        local sn, co = math.sin(angle), math.cos(angle)
+        AAPaint.strokeCapsule(bb, x + c + r_a * sn, y + c - r_a * co, x + c + r_b * sn, y + c - r_b * co,
+            SUIStyle.PROGRESS_MARK_W, self._ink.blk, x - over, y - over, x + d - 1 + over, y + d - 1 + over)
     end
 
     return widget
@@ -592,13 +665,14 @@ end
 --   "inside"  (default) — detail shares the ring hole with the percentage.
 --   "outside" — only the percentage sits in the hole (grows into the freed
 --               space); detail is drawn below the ring, above the label.
-local function _buildGoalCardInner(card_w, _card_h, label_str, pct, pct_str, detail_str, d, ink, ring_content)
+local function _buildGoalCardInner(card_w, _card_h, label_str, pct, pct_str, detail_str, mark, status_str, d, ink, ring_content)
     local ring_d = math.max(24, card_w)
     if ring_d % 2 == 1 then ring_d = ring_d - 1 end
 
     local ring_frac = _ringFraction(pct, pct_str)
     local thick = math.max(2, math.floor((ring_d / 2) * _RING_THICK_FRAC))
-    local ring = _buildRingWidget(ring_d, ring_frac, thick, ink)
+    -- The tick may stick out of the ring up to the gap before the text below it.
+    local ring = _buildRingWidget(ring_d, ring_frac, thick, ink, mark, d.text_gap)
 
     local center_txt = pct_str
     if not center_txt or center_txt == "" then center_txt = NO_GOAL_TEXT end
@@ -655,8 +729,9 @@ local function _buildGoalCardInner(card_w, _card_h, label_str, pct, pct_str, det
         inner_vg,
     }
 
-    -- Below-ring block: label only ("inside"), or detail followed by label
-    -- ("outside") — each new line adds its own top gap.
+    -- Below-ring block: label only ("inside"), or detail, the status line when
+    -- `status_str` is given ("" keeps its room) and label ("outside") — each
+    -- new line adds its own top gap.
     local vg = VerticalGroup:new{ align = "center" }
     vg[#vg + 1] = ring_stack
     local below_h = 0
@@ -671,6 +746,19 @@ local function _buildGoalCardInner(card_w, _card_h, label_str, pct, pct_str, det
             truncate_with_ellipsis = true,
         }
         below_h = below_h + d.text_gap + d.det_fs
+        if status_str then
+            local mid_gap = math.max(1, math.floor(d.text_gap / 2))
+            vg[#vg + 1] = VerticalSpan:new{ width = mid_gap }
+            vg[#vg + 1] = status_str ~= "" and UI.makeColoredText{
+                text    = status_str,
+                face    = d.face_det,
+                bold    = d.bold_det,
+                fgcolor = ink.sub,
+                max_width = ring_d,
+                truncate_with_ellipsis = true,
+            } or VerticalSpan:new{ width = d.det_fs }
+            below_h = below_h + mid_gap + d.det_fs
+        end
     end
     if label_str and label_str ~= "" then
         local gap_before_label = (below_h > 0) and math.max(1, math.floor(d.text_gap / 2)) or d.text_gap
@@ -686,7 +774,9 @@ local function _buildGoalCardInner(card_w, _card_h, label_str, pct, pct_str, det
         below_h = below_h + gap_before_label + d.lbl_fs
     end
 
-    local total_h = ring_d + below_h
+    -- The real text lines can be taller than their nominal sizes: the card
+    -- spans the whole content, so its tap area and focus frame enclose it.
+    local total_h = math.max(ring_d + below_h, vg:getSize().h)
     return CenterContainer:new{
         dimen = Geom:new{ w = ring_d, h = total_h },
         vg,
@@ -697,10 +787,11 @@ end
 -- content style, without building the actual widget. Shared by M.build
 -- (sizing the row's outer container) and M.getHeight (layout reservation)
 -- so the two estimates can never drift apart.
-local function _ringCardApproxHeight(card_w, cd, ring_content)
+local function _ringCardApproxHeight(card_w, cd, ring_content, status_line)
     if ring_content == "outside" then
         local mid_gap = math.max(1, math.floor(cd.text_gap / 2))
-        return card_w + cd.text_gap + cd.det_fs + mid_gap + cd.lbl_fs + cd.text_gap
+        local status_h = status_line and (mid_gap + cd.det_fs) or 0
+        return card_w + cd.text_gap + cd.det_fs + status_h + mid_gap + cd.lbl_fs + cd.text_gap
     end
     return card_w + cd.lbl_fs + cd.text_gap
 end
@@ -711,13 +802,13 @@ local function _ringTopGap(scale)
     return math.max(6, math.floor(_RING_TOP_GAP_BASE * scale))
 end
 
-local function buildGoalCardWidget(card_w, _card_h, label_str, pct, pct_str, detail_str, on_tap, d, ink, ring_content)
+local function buildGoalCardWidget(card_w, _card_h, label_str, pct, pct_str, detail_str, mark, status_str, on_tap, d, ink, ring_content)
     local host = WidgetContainer:new{}
     local ring_ref
     local side_w, side_h = card_w, card_w
-    local function set_inner(p, ps, det)
+    local function set_inner(p, ps, det, mk, st)
         local inner, ring, ring_d, total_h = _buildGoalCardInner(
-            card_w, card_w, label_str, p, ps, det, d, ink, ring_content)
+            card_w, card_w, label_str, p, ps, det, mk, st, d, ink, ring_content)
         if ring_ref and ring_ref.free then ring_ref:free() end
         ring_ref = ring
         side_w = ring_d or card_w
@@ -725,9 +816,9 @@ local function buildGoalCardWidget(card_w, _card_h, label_str, pct, pct_str, det
         host.dimen = Geom:new{ w = side_w, h = side_h }
         host[1] = inner
     end
-    set_inner(pct, pct_str, detail_str)
-    local update_fn = function(new_pct, new_pct_str, new_detail_str)
-        set_inner(new_pct, new_pct_str, new_detail_str)
+    set_inner(pct, pct_str, detail_str, mark, status_str)
+    local update_fn = function(new_pct, new_pct_str, new_detail_str, new_mark, new_status_str)
+        set_inner(new_pct, new_pct_str, new_detail_str, new_mark, new_status_str)
     end
     return _wrapTappable(host, side_w, side_h, on_tap), update_fn
 end
@@ -753,22 +844,45 @@ local function _goalPct(value, goal)
     return pct, _pctStr(pct)
 end
 
--- Returns pct, pct_str, detail for the annual goal row
-local function _annualData(read)
-    local goal = Goals.get("annual")
-    local pct, pct_str = _goalPct(read, goal)
-    local detail_text = _safeDetail("annual",
+-- Returns pct, pct_str, detail for a goal `id` counted in whole units (books,
+-- pages, days). `with_goal(done, goal)` and `without_goal(done)` format the
+-- detail; `unit` names the unit in the plain-text fallback.
+local function _countData(id, done, with_goal, without_goal, unit)
+    local goal = Goals.get(id)
+    local pct, pct_str = _goalPct(done, goal)
+    local detail_text = _safeDetail(id,
         function()
-            if goal > 0 then
-                return string.format(N_("%d/%d book", "%d/%d books", goal), read, goal)
-            else
-                return string.format(N_("%d book", "%d books", read), read)
-            end
+            if goal > 0 then return with_goal(done, goal) end
+            return without_goal(done)
         end,
         function()
-            return (goal > 0) and (read .. "/" .. goal .. " books") or (read .. " books")
+            return (goal > 0) and (done .. "/" .. goal .. " " .. unit) or (done .. " " .. unit)
         end)
     return pct, pct_str, detail_text
+end
+
+-- Returns pct, pct_str, detail for the annual goal row
+local function _annualData(read)
+    return _countData("annual", read,
+        function(n, goal) return string.format(N_("%d/%d book", "%d/%d books", goal), n, goal) end,
+        function(n) return string.format(N_("%d book", "%d books", n), n) end,
+        "books")
+end
+
+-- Returns pct, pct_str, detail for the daily pages goal row
+local function _pagesData(pages)
+    return _countData("pages_daily", pages,
+        function(n, goal) return string.format(N_("%d/%d page", "%d/%d pages", goal), n, goal) end,
+        function(n) return string.format(N_("%d page", "%d pages", n), n) end,
+        "pages")
+end
+
+-- Returns pct, pct_str, detail for the weekly reading days goal row
+local function _weekDaysData(days)
+    return _countData("days_weekly", days,
+        function(n, goal) return string.format(N_("%d/%d day", "%d/%d days", goal), n, goal) end,
+        function(n) return string.format(N_("%d day", "%d days", n), n) end,
+        "days")
 end
 
 -- Returns pct, pct_str, detail for the monthly goal row
@@ -811,22 +925,100 @@ local function _dailyData(today_secs)
     return pct, pct_str, detail_text
 end
 
--- Collects the goal data of every visible row, keyed by row id, together with
--- the width of the percentage column shared by all of them. `show` maps the row
--- ids ("annual", "monthly", "daily") to their visibility.
-local function _collectRowData(show, books_read, month_secs, today_secs, face, bold, floor_w)
+-- Share of the goal of the pace `p` (GoalPace) expected by now, nil without one.
+local function _markOf(p)
+    local expected = p and (p.expected or p.mark)
+    return expected and expected / p.goal
+end
+
+-- Goal kinds the module shows, keyed by Goals id:
+--   label   function() -> row label
+--   done    function(ctx) -> amount read toward the goal, nil while its data is missing
+--   pace    function(done, ctx) -> GoalPace of the goal, nil without one
+--   format  function(done) -> pct, pct_str, detail
+--   on_tap  action of a tap on the row
+--   cat     category of its data: a _changed one, or "charts" (see updateStats)
+local KINDS = {
+    annual  = { label  = _getYearStr,
+                done   = function(ctx) return (ctx.stats or {}).books_year or 0 end,
+                pace   = function(done) return GoalPace.year(done, Goals.get("annual"), os.time()) end,
+                format = _annualData,
+                on_tap = _openFinishedBooks,
+                cat    = "books" },
+    monthly = { label  = _getMonthStr,
+                done   = function(ctx) return (ctx.stats or {}).month_secs or 0 end,
+                pace   = function(done)
+                    return GoalPace.period(done, Goals.get("monthly"), GoalPace.monthElapsed(os.time()))
+                end,
+                format = _monthlyData,
+                on_tap = function() Goals.showDialog("monthly") end,
+                cat    = "timeseries" },
+    daily   = { label  = function() return _("Today") end,
+                done   = function(ctx) return (ctx.stats or {}).today_secs or 0 end,
+                pace   = function(done) return GoalPace.period(done, Goals.get("daily"), nil) end,
+                format = _dailyData,
+                on_tap = function() Goals.showDialog("daily") end,
+                cat    = "timeseries" },
+    pages_daily = { label  = function() return _("Pages") end,
+                done   = function(ctx) return (ctx.stats or {}).today_pages or 0 end,
+                pace   = function(done) return GoalPace.period(done, Goals.get("pages_daily"), nil) end,
+                format = _pagesData,
+                on_tap = function() Goals.showDialog("pages_daily") end,
+                cat    = "timeseries" },
+    days_weekly = { label  = function() return _("This week") end,
+                done   = function(ctx)
+                    local week = (ctx.stat_charts or {}).week
+                    return week and GoalPace.weekDaysRead(week)
+                end,
+                pace   = function(done, ctx)
+                    local week = (ctx.stat_charts or {}).week
+                    return GoalPace.period(done, Goals.get("days_weekly"), week and week.today / 7)
+                end,
+                format = _weekDaysData,
+                on_tap = function() Goals.showDialog("days_weekly") end,
+                cat    = "charts" },
+}
+
+-- Row data of `kind`: pct, pct_str, detail, the pace mark (share of the goal
+-- expected by now; nil without `with_mark` or a pace) and the status line. The
+-- progress against the pace is joined to the detail when `status` is
+-- "joined", or given apart as the status line ("" without one) when it is
+-- "apart"; the status line is nil otherwise.
+local function _rowData(kind, ctx, status, with_mark)
+    local spec = KINDS[kind]
+    local apart = status == "apart" and "" or nil
+    local done = spec.done(ctx)
+    if done == nil then return 0, "", NO_GOAL_TEXT, nil, apart end
+    local pct, pct_str, detail = spec.format(done)
+    if not (status or with_mark) then return pct, pct_str, detail end
+    local pace = spec.pace(done, ctx)
+    local text = status and Goals.statusText(kind, pace)
+    if text and status == "joined" then
+        detail = T(_("%1 · %2"), detail, text)
+    elseif apart then
+        apart = text or ""
+    end
+    return pct, pct_str, detail, with_mark and _markOf(pace) or nil, apart
+end
+
+-- Visible goal kinds, in display order.
+local function _visibleKinds(pfx)
+    local kinds = {}
+    for _i, kind in ipairs(_getElemOrder(pfx)) do
+        if isGoalShown(kind) then kinds[#kinds + 1] = kind end
+    end
+    return kinds
+end
+
+-- Collects the data of the goal kinds `kinds`, keyed by kind, with their pace
+-- when `show_pace`, together with the width of the percentage column shared
+-- by all of them.
+local function _collectRowData(kinds, ctx, show_pace, face, bold, floor_w)
     local data, pct_strs = {}, {}
-    local sources = {
-        annual  = function() return _annualData(books_read) end,
-        monthly = function() return _monthlyData(month_secs) end,
-        daily   = function() return _dailyData(today_secs) end,
-    }
-    for id, fetch in pairs(sources) do
-        if show[id] then
-            local pct, pct_str, detail = fetch()
-            data[id] = { pct = pct, pct_str = pct_str, detail = detail }
-            pct_strs[#pct_strs + 1] = pct_str ~= "" and pct_str or NO_GOAL_TEXT
-        end
+    for _i, kind in ipairs(kinds) do
+        local pct, pct_str, detail, mark = _rowData(kind, ctx, show_pace and "joined", show_pace)
+        data[kind] = { pct = pct, pct_str = pct_str, detail = detail, mark = mark }
+        pct_strs[#pct_strs + 1] = pct_str ~= "" and pct_str or NO_GOAL_TEXT
     end
     return data, _measureLblW(pct_strs, face, bold, floor_w)
 end
@@ -841,13 +1033,13 @@ M.label       = _("Reading Goals")
 M.enabled_key = "reading_goals_enabled"
 M.default_on  = true
 M.text_elems  = TEXT_ELEMS
+-- The weekly days goal counts the days read from the chart data.
+M.needs       = { charts = function() return isGoalShown("days_weekly") end }
 
 -- Layout-editor summary: the visible goals, in order.
 function M.getSummary(_id, pfx)
     local names = {}
-    for _i, kind in ipairs(_getElemOrder(pfx)) do
-        if isGoalShown(kind) then names[#names + 1] = Goals.label(kind) end
-    end
+    for i, kind in ipairs(_visibleKinds(pfx)) do names[i] = Goals.label(kind) end
     return #names > 0 and table.concat(names, "  ·  ") or nil
 end
 
@@ -860,93 +1052,68 @@ end
 
 -- Builds the widget. Branches on layout: compact, rings, or default.
 function M.build(w, ctx)
-    local show_ann = isGoalShown("annual")
-    local show_mon = isGoalShown("monthly")
-    local show_day = isGoalShown("daily")
-    if not show_ann and not show_mon and not show_day then return nil end
+    local kinds = _visibleKinds(ctx.pfx)
+    if #kinds == 0 then return nil end
 
     local ok, res = pcall(function()
     local scale  = Config.getModuleScale("reading_goals", ctx.pfx) * (ctx.landscape_factor or 1)
     local styles = Config.resolveTextStyles(ctx, M.id, TEXT_ELEMS)
     local inner_w = w
     -- Stats pre-fetched by StatsProvider and passed via ctx.stats.
-    local sp         = ctx.stats or {}
-    local books_read = sp.books_year  or 0
-    local year_secs  = sp.year_secs   or 0
-    local month_secs = sp.month_secs  or 0
-    local today_secs = sp.today_secs  or 0
-    if sp.db_conn_fatal and ctx then ctx.db_conn_fatal = true end
+    if (ctx.stats or {}).db_conn_fatal then ctx.db_conn_fatal = true end
     local rows_children = { align = "left" }
     local layout = getLayout()
-    local show_rows = { annual = show_ann, monthly = show_mon, daily = show_day }
 
     local rg_update_funcs = {}
     -- Content colours over the module fill.
     local ink = ctx.ink or Chrome.PLAIN_INK
 
-    -- Capture year/month strings once — avoids repeated os.date calls.
-    local year_str  = _getYearStr()
-    local month_str = _getMonthStr()
-    -- Only visible labels are measured; the widest one sets the shared column width.
-    local lbl_labels = {}
-    if show_ann then lbl_labels[#lbl_labels + 1] = year_str end
-    if show_mon then lbl_labels[#lbl_labels + 1] = month_str end
-    if show_day then lbl_labels[#lbl_labels + 1] = _("Today") end
+    -- Row labels, read once per build; the widest one sets the shared column width.
+    local labels, lbl_labels = {}, {}
+    for i, kind in ipairs(kinds) do
+        labels[kind] = KINDS[kind].label()
+        lbl_labels[i] = labels[kind]
+    end
+
+    local show_pace = getShowPace(ctx.pfx)
+
+    -- D-pad focus stops of the goals, in display order: a tap target becomes
+    -- one when the device has keys.
+    local stops = {}
+    local function addStop(kind, widget)
+        if not ctx.kbStops then return end
+        UI.makeFocusable(widget, KINDS[kind].on_tap)
+        stops[#stops + 1] = { id = kind, widget = widget }
+    end
+
+    -- Registers the in-place update of the row of `kind` (see _rowData).
+    local function track(kind, update_fn, status, with_mark)
+        rg_update_funcs[#rg_update_funcs + 1] = { cat = KINDS[kind].cat, fn = function(c)
+            update_fn(_rowData(kind, c, status, with_mark))
+        end }
+    end
+
+    -- Goals are built narrower by the room their focus frame keeps around them.
+    local focus_pad = _focusPad()
 
     if layout == "rings" then
-        local active = {}
-        for _, k in ipairs(_getElemOrder(ctx.pfx)) do
-            if k == "annual" and show_ann then active[#active + 1] = "annual"
-            elseif k == "monthly" and show_mon then active[#active + 1] = "monthly"
-            elseif k == "daily" and show_day then active[#active + 1] = "daily"
-            end
-        end
-        local n = #active
-        if n == 0 then return nil end
-        local card_w, gap, cd = _ringsCardW(scale, inner_w, n, ctx.pfx, styles)
+        local card_w, gap, cd = _ringsCardW(scale, inner_w - 2 * focus_pad * #kinds, #kinds, ctx.pfx, styles)
         local ring_content = getRingContent(ctx.pfx)
         local ring_align   = getRingAlign(ctx.pfx)
-        local card_h = _ringCardApproxHeight(card_w, cd, ring_content)
+        -- The ring hole only holds the detail; below the ring the progress
+        -- against the pace gets a line of its own.
+        local status = show_pace and ring_content == "outside" and "apart"
+        local card_h = _ringCardApproxHeight(card_w, cd, ring_content, status) + 2 * focus_pad
         local row = HorizontalGroup:new{ align = "center" }
-        for i, k in ipairs(active) do
+        for i, kind in ipairs(kinds) do
             if i > 1 then row[#row + 1] = HorizontalSpan:new{ width = gap } end
-            local label, pct, pct_str, detail, on_tap, cat
-            if k == "annual" then
-                label = year_str
-                pct, pct_str, detail = _annualData(books_read)
-                on_tap = _openFinishedBooks
-                cat = "books"
-            elseif k == "monthly" then
-                label = month_str
-                pct, pct_str, detail = _monthlyData(month_secs)
-                on_tap = function() Goals.showDialog("monthly") end
-                cat = "timeseries"
-            else
-                label = _("Today")
-                pct, pct_str, detail = _dailyData(today_secs)
-                on_tap = function() Goals.showDialog("daily") end
-                cat = "timeseries"
-            end
+            local pct, pct_str, detail, mark, status_str = _rowData(kind, ctx, status, show_pace)
             local card_widget, card_update_fn = buildGoalCardWidget(
-                card_w, card_h, label, pct, pct_str, detail, on_tap, cd,
+                card_w, card_h, labels[kind], pct, pct_str, detail, mark, status_str, KINDS[kind].on_tap, cd,
                 ink, ring_content)
             row[#row + 1] = card_widget
-            if k == "annual" then
-                table.insert(rg_update_funcs, { cat = cat, fn = function(books_r, _today_s, _month_s)
-                    local n_pct, n_str, n_det = _annualData(books_r)
-                    card_update_fn(n_pct, n_str, n_det)
-                end })
-            elseif k == "monthly" then
-                table.insert(rg_update_funcs, { cat = cat, fn = function(_books_r, _today_s, month_s)
-                    local n_pct, n_str, n_det = _monthlyData(month_s)
-                    card_update_fn(n_pct, n_str, n_det)
-                end })
-            else
-                table.insert(rg_update_funcs, { cat = cat, fn = function(_books_r, today_s, _month_s)
-                    local n_pct, n_str, n_det = _dailyData(today_s)
-                    card_update_fn(n_pct, n_str, n_det)
-                end })
-            end
+            addStop(kind, card_widget)
+            track(kind, card_update_fn, status, show_pace)
         end
         -- Align the whole ring row within the module width (left/center/right).
         local top_gap = _ringTopGap(scale)
@@ -966,8 +1133,7 @@ function M.build(w, ctx)
         -- scale already includes ctx.landscape_factor.
         local cd = _compactDims(scale, styles)
         local pct_floor_w = Screen:scaleBySize(28)
-        local rows, pct_w = _collectRowData(show_rows, books_read, month_secs, today_secs,
-            cd.face_pct, cd.bold_pct, pct_floor_w)
+        local rows, pct_w = _collectRowData(kinds, ctx, show_pace, cd.face_pct, cd.bold_pct, pct_floor_w)
         local details = {}
         for _id, r in pairs(rows) do if r.detail ~= "" then details[#details+1] = r.detail end end
         local group = {
@@ -975,92 +1141,50 @@ function M.build(w, ctx)
             detail_w = _measureLblW(details, cd.face_det, cd.bold_det, 0), rows = {},
         }
         cd.lbl_w = _measureLblW(lbl_labels, cd.face_lbl, cd.bold_lbl, cd.lbl_w)
-        local rendered_count = 0
-        for _i, k in ipairs(_getElemOrder(ctx.pfx)) do
-            if k == "annual" and show_ann then
-                if rendered_count > 0 then rows_children[#rows_children+1] = VerticalSpan:new{ width = cd.row_gap } end
-                local row_widget, row_update_fn = buildCompactGoalRow(
-                    inner_w, cd.lbl_w, group, year_str, rows.annual.pct, rows.annual.pct_str, rows.annual.detail,
-                    _openFinishedBooks, cd, ink)
-                rows_children[#rows_children+1] = row_widget
-                table.insert(rg_update_funcs, { cat = "books", fn = function(books_r, _today_s, _month_s)
-                    local n_pct, n_str, n_det = _annualData(books_r)
-                    row_update_fn(n_pct, n_str, n_det)
-                end })
-                rendered_count = rendered_count + 1
-            elseif k == "monthly" and show_mon then
-                if rendered_count > 0 then rows_children[#rows_children+1] = VerticalSpan:new{ width = cd.row_gap } end
-                local row_widget, row_update_fn = buildCompactGoalRow(
-                    inner_w, cd.lbl_w, group, month_str, rows.monthly.pct, rows.monthly.pct_str, rows.monthly.detail,
-                    function() Goals.showDialog("monthly") end, cd, ink)
-                rows_children[#rows_children+1] = row_widget
-                table.insert(rg_update_funcs, { cat = "timeseries", fn = function(_books_r, _today_s, month_s)
-                    local n_pct, n_str, n_det = _monthlyData(month_s)
-                    row_update_fn(n_pct, n_str, n_det)
-                end })
-                rendered_count = rendered_count + 1
-            elseif k == "daily" and show_day then
-                if rendered_count > 0 then rows_children[#rows_children+1] = VerticalSpan:new{ width = cd.row_gap } end
-                local row_widget, row_update_fn = buildCompactGoalRow(
-                    inner_w, cd.lbl_w, group, _("Today"), rows.daily.pct, rows.daily.pct_str, rows.daily.detail,
-                    function() Goals.showDialog("daily") end, cd, ink)
-                rows_children[#rows_children+1] = row_widget
-                table.insert(rg_update_funcs, { cat = "timeseries", fn = function(_books_r, today_s, _month_s)
-                    local n_pct, n_str, n_det = _dailyData(today_s)
-                    row_update_fn(n_pct, n_str, n_det)
-                end })
-                rendered_count = rendered_count + 1
-            end
+        for i, kind in ipairs(kinds) do
+            if i > 1 then rows_children[#rows_children+1] = VerticalSpan:new{ width = cd.row_gap } end
+            local r = rows[kind]
+            local row_widget, row_update_fn = buildCompactGoalRow(
+                inner_w - 2 * focus_pad, cd.lbl_w, group, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
+                KINDS[kind].on_tap, cd, ink)
+            rows_children[#rows_children+1] = row_widget
+            addStop(kind, row_widget)
+            track(kind, row_update_fn, show_pace and "joined", show_pace)
         end
     else
         local d        = _scaledDims(scale, styles)
         d.pct_floor_w = d.pct_w
-        local rows, pct_w = _collectRowData(show_rows, books_read, month_secs, today_secs,
-            d.face_pct, d.bold_pct, d.pct_floor_w)
+        local rows, pct_w = _collectRowData(kinds, ctx, show_pace, d.face_pct, d.bold_pct, d.pct_floor_w)
         d.pct_w = pct_w
         d.rows  = {}
         d.lbl_w = _measureLblW(lbl_labels, d.face_lbl, d.bold_lbl, d.lbl_w)
-        local rendered_count = 0
-        for _i, k in ipairs(_getElemOrder(ctx.pfx)) do
-            if k == "annual" and show_ann then
-                if rendered_count > 0 then rows_children[#rows_children+1] = VerticalSpan:new{ width = d.row_gap } end
-                local row_widget, row_update_fn = buildGoalRow(
-                    inner_w, year_str, rows.annual.pct, rows.annual.pct_str, rows.annual.detail,
-                    _openFinishedBooks, d, ink)
-                rows_children[#rows_children+1] = row_widget
-                table.insert(rg_update_funcs, { cat = "books", fn = function(books_r, _today_s, _month_s)
-                    local n_pct, n_str, n_det = _annualData(books_r)
-                    row_update_fn(n_pct, n_str, n_det)
-                end })
-                rendered_count = rendered_count + 1
-            elseif k == "monthly" and show_mon then
-                if rendered_count > 0 then rows_children[#rows_children+1] = VerticalSpan:new{ width = d.row_gap } end
-                local row_widget, row_update_fn = buildGoalRow(
-                    inner_w, month_str, rows.monthly.pct, rows.monthly.pct_str, rows.monthly.detail,
-                    function() Goals.showDialog("monthly") end, d, ink)
-                rows_children[#rows_children+1] = row_widget
-                table.insert(rg_update_funcs, { cat = "timeseries", fn = function(_books_r, _today_s, month_s)
-                    local n_pct, n_str, n_det = _monthlyData(month_s)
-                    row_update_fn(n_pct, n_str, n_det)
-                end })
-                rendered_count = rendered_count + 1
-            elseif k == "daily" and show_day then
-                if rendered_count > 0 then rows_children[#rows_children+1] = VerticalSpan:new{ width = d.row_gap } end
-                local row_widget, row_update_fn = buildGoalRow(
-                    inner_w, _("Today"), rows.daily.pct, rows.daily.pct_str, rows.daily.detail,
-                    function() Goals.showDialog("daily") end, d, ink)
-                rows_children[#rows_children+1] = row_widget
-                table.insert(rg_update_funcs, { cat = "timeseries", fn = function(_books_r, today_s, _month_s)
-                    local n_pct, n_str, n_det = _dailyData(today_s)
-                    row_update_fn(n_pct, n_str, n_det)
-                end })
-                rendered_count = rendered_count + 1
-            end
+        for i, kind in ipairs(kinds) do
+            if i > 1 then rows_children[#rows_children+1] = VerticalSpan:new{ width = d.row_gap } end
+            local r = rows[kind]
+            local row_widget, row_update_fn = buildGoalRow(
+                inner_w - 2 * focus_pad, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
+                KINDS[kind].on_tap, d, ink)
+            rows_children[#rows_children+1] = row_widget
+            addStop(kind, row_widget)
+            track(kind, row_update_fn, show_pace and "joined", show_pace)
+        end
+    end
+
+    if ctx.kbStops then
+        if layout == "rings" then
+            ctx.kbStops(M.id, stops)
+        else
+            -- One focus row per goal, so Up and Down move between them.
+            local focus_rows = {}
+            for i, stop in ipairs(stops) do focus_rows[i] = { stop } end
+            UI.setFocusRows(ctx, M.id, #focus_rows, focus_rows)
         end
     end
 
     local final_frame = VerticalGroup:new(rows_children)
     final_frame._rg_update_funcs = rg_update_funcs
+    final_frame._rg_charts = ctx.stat_charts
+    final_frame._rg_day = os.date("%Y-%m-%d")
     return final_frame
     end)
     
@@ -1094,16 +1218,22 @@ function M.updateStats(widget, ctx)
     -- _changed: skip rows whose underlying data did not change this cycle.
     -- Absent when SP.invalidate() did a full reset — treat all as changed.
     local changed = sp._changed
-    local books_read = sp.books_year  or 0
-    local today_secs = sp.today_secs  or 0
-    local month_secs = sp.month_secs  or 0
+    -- The chart data comes from its own cached query: the same table means
+    -- it did not change.
+    local same_charts = widget._rg_charts == ctx.stat_charts
+    widget._rg_charts = ctx.stat_charts
+    -- The pace follows the date: a new day updates every row.
+    local today = os.date("%Y-%m-%d")
+    local same_day = widget._rg_day == today
+    widget._rg_day = today
     local any_updated = false
     for _, entry in ipairs(widget._rg_update_funcs) do
-        if changed and entry.cat and changed[entry.cat] == false then
+        if same_day and ((entry.cat == "charts" and same_charts)
+                or (changed and entry.cat and changed[entry.cat] == false)) then
             -- This row's data was preserved from cache — skip rebuild.
             goto continue
         end
-        entry.fn(books_read, today_secs, month_secs)
+        entry.fn(ctx)
         any_updated = true
         ::continue::
     end
@@ -1112,35 +1242,33 @@ end
 
 -- Returns the pixel height of the module including the section label
 function M.getHeight(_ctx)
-    local n = (isGoalShown("annual") and 1 or 0) + (isGoalShown("monthly") and 1 or 0) + (isGoalShown("daily") and 1 or 0)
-    if n == 0 then return 0 end
     local pfx = _ctx and _ctx.pfx or ""
+    local n = #_visibleKinds(pfx)
+    if n == 0 then return 0 end
     local lf = (_ctx and _ctx.landscape_factor) or (UI.isLandscape() and UI.getLandscapeFactor() or 1)
     local label_h = SectionLabel.height(M.id, lf)
     local scale = Config.getModuleScale("reading_goals", pfx) * lf
     local styles = Config.resolveTextStyles(_ctx, M.id, TEXT_ELEMS)
     local h = 0
+    local focus_pad = _focusPad()
     local layout = getLayout()
     if layout == "rings" then
         local top_gap = _ringTopGap(scale)
-        -- Approximate column width when the module is in a bento column so
-        -- height tracks the same ring size build() will use.
-        local approx_inner
-        local fraction = Config.getBentoFraction("reading_goals", pfx)
-        if fraction < 1 then
-            local content_w = UI.getInnerW()
-            if UI.isLandscape() then
-                content_w = UI.getSpreadColWidth(content_w)
-            end
-            approx_inner = math.max(1, math.floor(content_w * fraction))
+        -- Approximate module width so height tracks the same ring size
+        -- build() will use.
+        local content_w = UI.getInnerW()
+        if UI.isLandscape() then
+            content_w = UI.getSpreadColWidth(content_w)
         end
-        local card_w, _, cd = _ringsCardW(scale, approx_inner, n, pfx, styles)
-        h = top_gap + _ringCardApproxHeight(card_w, cd, getRingContent(pfx))
+        local fraction = Config.getBentoFraction("reading_goals", pfx)
+        local approx_inner = Chrome.contentWidth(math.floor(content_w * fraction), Chrome.resolve(pfx, M.id))
+        local card_w, _, cd = _ringsCardW(scale, approx_inner - 2 * focus_pad * n, n, pfx, styles)
+        h = top_gap + _ringCardApproxHeight(card_w, cd, getRingContent(pfx), getShowPace(pfx)) + 2 * focus_pad
     elseif layout == "compact" then
         h = _compactRowsHeight(n, _compactDims(scale, styles))
     else
         local d = _scaledDims(scale, styles)
-        h = n * d.goal_row_h + (n > 1 and (n - 1) * d.row_gap or 0)
+        h = n * (d.goal_row_h + 2 * focus_pad) + (n > 1 and (n - 1) * d.row_gap or 0)
     end
     -- The module chrome adds its padding and border around the content.
     h = h + Chrome.boxInset(Chrome.resolve(pfx, M.id))
@@ -1185,6 +1313,10 @@ function M.getMenuItems(ctx_menu)
             return string.format(N_lc("%d book in %s", "%d books in %s", value), value, _getYearStr())
         elseif kind == "monthly" then
             return string.format(_lc("%d hr/month"), math.floor(value / 3600))
+        elseif kind == "pages_daily" then
+            return string.format(N_lc("%d page/day", "%d pages/day", value), value)
+        elseif kind == "days_weekly" then
+            return string.format(N_lc("%d day/week", "%d days/week", value), value)
         end
         return string.format(_lc("%d min/day"), math.floor(value / 60))
     end
@@ -1224,56 +1356,55 @@ function M.getMenuItems(ctx_menu)
         })
     end
 
+    -- Classic-menu "Set Goal" row text of each goal.
+    local SET_GOAL_TEXT = {
+        annual = function()
+            local g = Goals.get("annual")
+            return g > 0
+                and string.format(N_lc("  Set Goal  (%d book in %s)", "  Set Goal  (%d books in %s)", g), g, _getYearStr())
+                or  string.format(_lc("  Set Goal  (%s)"), _getYearStr())
+        end,
+        monthly = function()
+            local secs = Goals.get("monthly")
+            if secs <= 0 then return _lc("  Set Goal  (disabled)") end
+            return string.format(_lc("  Set Goal  (%d hr/month)"), math.floor(secs / 3600))
+        end,
+        daily = function()
+            local secs = Goals.get("daily")
+            if secs <= 0 then return _lc("  Set Goal  (disabled)") end
+            return string.format(_lc("  Set Goal  (%d min/day)"), math.floor(secs / 60))
+        end,
+        pages_daily = function()
+            local g = Goals.get("pages_daily")
+            if g <= 0 then return _lc("  Set Goal  (disabled)") end
+            return string.format(N_lc("  Set Goal  (%d page/day)", "  Set Goal  (%d pages/day)", g), g)
+        end,
+        days_weekly = function()
+            local g = Goals.get("days_weekly")
+            if g <= 0 then return _lc("  Set Goal  (disabled)") end
+            return string.format(N_lc("  Set Goal  (%d day/week)", "  Set Goal  (%d days/week)", g), g)
+        end,
+    }
+    local goal_items = {}
+    for _i, kind in ipairs(Goals.IDS) do
+        goal_items[#goal_items + 1] = goalCheckItem(kind)
+        goal_items[#goal_items + 1] = {
+            text_func      = SET_GOAL_TEXT[kind],
+            keep_menu_open = true,
+            callback       = function() Goals.showDialog(kind, refresh) end,
+        }
+    end
+
     local rows = {
         {
             text = _lc("Goals"),
-            sub_item_table = {
-                goalCheckItem("annual"),
-                {
-                    text_func = function()
-                        local g = Goals.get("annual")
-                        return g > 0
-                            and string.format(N_lc("  Set Goal  (%d book in %s)", "  Set Goal  (%d books in %s)", g), g, _getYearStr())
-                            or  string.format(_lc("  Set Goal  (%s)"), _getYearStr())
-                    end,
-                    keep_menu_open = true,
-                    callback = function() Goals.showDialog("annual", refresh) end,
-                },
-
-                goalCheckItem("monthly"),
-                {
-                    text_func = function()
-                        local secs = Goals.get("monthly")
-                        local h    = math.floor(secs / 3600)
-                        if secs <= 0 then return _lc("  Set Goal  (disabled)")
-                        else              return string.format(_lc("  Set Goal  (%d hr/month)"), h) end
-                    end,
-                    keep_menu_open = true,
-                    callback = function() Goals.showDialog("monthly", refresh) end,
-                },
-
-                goalCheckItem("daily"),
-                {
-                    text_func = function()
-                        local secs = Goals.get("daily")
-                        local m    = math.floor(secs / 60)
-                        if secs <= 0 then return _lc("  Set Goal  (disabled)")
-                        else              return string.format(_lc("  Set Goal  (%d min/day)"), m) end
-                    end,
-                    keep_menu_open = true,
-                    callback = function() Goals.showDialog("daily", refresh) end,
-                },
-            },
+            sub_item_table = goal_items,
             sui_build = ctx_menu.is_sui and function(ctx, _item)
                 local SUIWindow = require("engines/sui_window")
                 return SUIWindow.ListRow{
                     title        = _lc("Goals"),
                     subtitle     = function()
-                        local names = {}
-                        for _, kind in ipairs(_getElemOrder(pfx)) do
-                            if isGoalShown(kind) then names[#names + 1] = Goals.label(kind) end
-                        end
-                        return #names > 0 and table.concat(names, "  ·  ") or _lc("No items selected.")
+                        return M.getSummary(M.id, pfx) or _lc("No items selected.")
                     end,
                     inner_w      = ctx.inner_w,
                     show_chevron = true,
@@ -1297,6 +1428,16 @@ function M.getMenuItems(ctx_menu)
                     end,
                 }
             end or nil,
+        },
+        {
+            text           = _lc("Show pace"),
+            help_text      = _lc("Marks on each bar or ring where you should be by now, and tells in the detail how you stand against it."),
+            checked_func   = function() return getShowPace(pfx) end,
+            keep_menu_open = true,
+            callback       = function()
+                SUISettings:saveSetting(pfx .. SHOW_PACE_KEY, not getShowPace(pfx))
+                refresh()
+            end,
         },
         ManualBooks.makeMenuItem(refresh),
         {
