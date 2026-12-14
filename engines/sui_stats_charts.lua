@@ -26,18 +26,23 @@
 --   local drums = Charts.odometer{ digits = "001234", rolling = true, w = avail_w,
 --                                  avail_h = h, max_w = bar_max, color = c, digit_color = d }
 --
+--   local bar = Charts.progress{ done = 3, total = 12, mark = 5, w = avail_w, avail_h = h,
+--                                bar_h = max_h, color = c }   -- mark: expected amount, optional
+--
 --   local x, y, w, h = Charts.clipRect(buf_w, buf_h, x, y, w, h)  -- nil when outside
 --
 -- Dot states: "read" (filled), "frozen" (ring) and anything else (faint).
 -- Heatmap levels: 0 (no reading) to 4, or false for a cell that does not exist.
 
 local AAPaint         = require("infra/sui_aa_paint")
+local Device          = require("device")
 local Geom            = require("ui/geometry")
 local SUIStyle        = require("features/sui_style")
 local UI              = require("infra/sui_core")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 
 local Charts = {}
+local Screen = Device.screen
 
 local MIN_LINE_H    = 12    -- px; a line chart area shorter than this is not legible
 local LINE_STEPS    = 8     -- segments per interval of a smoothed line
@@ -549,6 +554,56 @@ function Charts.share(opts)
 
     function widget:free()
         freeLabels(labels)
+    end
+
+    return widget
+end
+
+local PROGRESS_MARK_W = Screen:scaleBySize(2)   -- px; width of the pace mark
+local PROGRESS_MARK_OVER = Screen:scaleBySize(4) -- px; how far the mark sticks out of the bar
+Charts.PROGRESS_MARK_W = PROGRESS_MARK_W
+Charts.PROGRESS_MARK_OVER = PROGRESS_MARK_OVER
+
+-- Widths of a progress bar of width `w`: the filled part (done of total, capped
+-- at the full width) and the x of the pace mark (nil without `mark`).
+function Charts.progressSpans(done, total, mark, w)
+    if total <= 0 then return 0, nil end
+    local fill_w = math.floor(math.min(1, done / total) * w)
+    local mark_x
+    if mark then
+        mark_x = math.floor(math.min(1, mark / total) * w)
+        mark_x = math.max(0, math.min(mark_x, w - PROGRESS_MARK_W))
+    end
+    return fill_w, mark_x
+end
+
+-- Progress bar: a dim track, the part done in full ink and, with `opts.mark`, a
+-- vertical tick at the amount expected by now.
+-- opts: done, total, mark (optional), w (px), avail_h (px; the widget never
+--       exceeds it), bar_h (px, the thickness wanted), color.
+-- Returns nil when total is not positive or avail_h cannot hold a legible bar.
+function Charts.progress(opts)
+    if opts.total <= 0 then return nil end
+    local pad = opts.mark and PROGRESS_MARK_OVER or 0
+    local bar_h = math.min(opts.bar_h, opts.avail_h - 2 * pad)
+    if bar_h < MIN_BAR_H then return nil end
+
+    local color, w = opts.color, opts.w
+    local fill_w, mark_x = Charts.progressSpans(opts.done, opts.total, opts.mark, w)
+    local widget = WidgetContainer:new{}
+    widget.dimen = Geom:new{ w = w, h = bar_h + 2 * pad }
+
+    function widget:getSize()
+        return self.dimen
+    end
+
+    function widget:paintTo(bb, x, y)
+        self.dimen.x, self.dimen.y = x, y
+        paintBar(bb, x, y + pad, w, bar_h, color, BAR_DIM_ALPHA)
+        if fill_w > 0 then paintBar(bb, x, y + pad, fill_w, bar_h, color, FULL_ALPHA) end
+        if mark_x then
+            AAPaint.fillRect(bb, x + mark_x, y, PROGRESS_MARK_W, bar_h + 2 * pad, color, FULL_ALPHA)
+        end
     end
 
     return widget

@@ -492,6 +492,55 @@ function SP.getSessionRecords(db_conn)
 end
 
 -- ---------------------------------------------------------------------------
+-- A year ago — the book read the most in the week around today's date one year
+-- back. Cached per day, dropped by SP.invalidate().
+-- ---------------------------------------------------------------------------
+local _year_ago     = nil   -- the result, or false when nothing was read
+local _year_ago_day = nil   -- "YYYY-MM-DD" when _year_ago was built
+
+local function fetchYearAgo(conn)
+    local from, to = require("infra/stats/sui_stats_year_ago").window(os.time())
+    local result = false
+    local ok, err = pcall(function()
+        local rw = conn:exec(string.format([[
+            SELECT b.title, b.authors, SUM(p.duration),
+                   COUNT(DISTINCT date(p.start_time, 'unixepoch', 'localtime'))
+            FROM page_stat_data p JOIN book b ON b.id = p.id_book
+            WHERE p.start_time >= %d AND p.start_time < %d AND p.duration > 0
+            GROUP BY p.id_book ORDER BY SUM(p.duration) DESC LIMIT 1;
+        ]], from, to))
+        if not (rw and rw[1] and rw[1][1]) then return end
+        -- The statistics plugin stores "N/A" for a book without authors.
+        local authors = tostring(rw[2] and rw[2][1] or "")
+        result = {
+            title   = tostring(rw[1][1] or ""),
+            authors = authors ~= "N/A" and authors or "",
+            secs    = rownum(rw[3] and rw[3][1]),
+            days    = rownum(rw[4] and rw[4][1]),
+        }
+    end)
+    if not ok then
+        logger.warn("simpleui: stats_provider: fetchYearAgo failed: " .. tostring(err))
+        return nil
+    end
+    return result
+end
+
+--- The book read the most in the week around today's date a year ago:
+--- { title, authors, secs, days }, false when nothing was read then. Returns nil
+--- when the day is not cached and there is no DB connection, or the query failed.
+function SP.getYearAgo(db_conn)
+    local today = os.date("%Y-%m-%d")
+    if _year_ago_day ~= today then
+        if not db_conn then return nil end
+        local found = fetchYearAgo(db_conn)
+        if found == nil then return nil end
+        _year_ago, _year_ago_day = found, today
+    end
+    return _year_ago
+end
+
+-- ---------------------------------------------------------------------------
 -- Chart data — seconds read per day of the current week and per hour of the
 -- day. Computed on demand, only when a chart card is selected, from the
 -- heatmap data layer (which counts each page once per day). Cached per day and
@@ -950,6 +999,7 @@ function SP.invalidate(keep_status_counts)
     _cache_day          = nil
     _records_day        = nil
     _year_day           = nil
+    _year_ago_day       = nil
     _activity_day       = nil
     dropChartData()
     dropChartHistory()

@@ -63,6 +63,7 @@ function FacetGroups.list(dimension)
     if not (bim and FilterState.isDimension(dimension)) then return {} end
 
     local base_dir = FacetGroups.baseDir()
+    if not base_dir then return {} end
     -- The books without a value for the dimension are not listed.
     local values = MetadataSource.getFacetValues(bim, base_dir, dimension, nil, false)
     local counts, firsts = MetadataSource.getValidFacetCounts(

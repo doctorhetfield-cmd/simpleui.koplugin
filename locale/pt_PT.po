@@ -11562,3 +11562,224 @@ msgstr "{weekday}, {day} de {month}"
 #: modules/module_clock.lua:40
 msgid "{weekday}, {day} {month} {year}"
 msgstr "{weekday}, {day} de {month} de {year}"
+
+#: infra/sui_goals.lua:88
+msgid " days"
+msgstr " dias"
+
+#: infra/sui_goals.lua:79
+msgid " pages"
+msgstr " páginas"
+
+#: infra/sui_goals.lua:80
+#: infra/sui_goals.lua:81
+msgid "Daily Pages Goal"
+msgstr "Meta Diária de Páginas"
+
+#: infra/sui_goals.lua:91
+msgid "Days with reading per week:"
+msgstr "Dias com leitura por semana:"
+
+#: infra/sui_goals.lua:82
+msgid "Pages per day:"
+msgstr "Páginas por dia:"
+
+#: infra/sui_goals.lua:89
+#: infra/sui_goals.lua:90
+msgid "Weekly Days Goal"
+msgstr "Meta Semanal de Dias"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:609
+msgid "%1 of %2 books"
+msgstr "%1 de %2 livros"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:557
+#: modules/reading_stats/sui_module_reading_stats.lua:565
+msgid "%1 to go"
+msgstr "faltam %1"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:583
+msgid "A year ago"
+msgstr "Há um ano"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:537
+msgid "Annual goal"
+msgstr "Meta anual"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:537
+msgid "Annual goal and pace"
+msgstr "Meta anual e ritmo"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:611
+msgid "Authors in library"
+msgstr "Autores na biblioteca"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:597
+msgid "Books in library"
+msgstr "Livros na biblioteca"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:559
+msgid "Daily goal"
+msgstr "Meta diária"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:567
+msgid "Daily pages goal"
+msgstr "Meta diária de páginas"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:559
+msgid "Daily reading time goal"
+msgstr "Meta diária de tempo de leitura"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:551
+msgid "Monthly goal"
+msgstr "Meta mensal"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:551
+msgid "Monthly reading time goal"
+msgstr "Meta mensal de tempo de leitura"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:547
+msgid "On pace"
+msgstr "No ritmo"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:567
+msgid "Pages goal"
+msgstr "Meta de páginas"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:575
+msgid "Reading days per week goal"
+msgstr "Meta de dias de leitura por semana"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:622
+msgid "Series in library"
+msgstr "Séries na biblioteca"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:575
+msgid "Weekly goal"
+msgstr "Meta semanal"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:617
+#: modules/reading_stats/sui_module_reading_stats.lua:620
+msgid "authors"
+msgstr "autores"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:600
+msgid "books in library"
+msgstr "livros na biblioteca"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:606
+msgid "finished"
+msgstr "concluídos"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:588
+#: modules/reading_stats/sui_module_reading_stats.lua:594
+msgid "nothing read a year ago"
+msgstr "nada lido há um ano"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:553
+#: modules/reading_stats/sui_module_reading_stats.lua:561
+#: modules/reading_stats/sui_module_reading_stats.lua:569
+#: modules/reading_stats/sui_module_reading_stats.lua:577
+msgid "of %1"
+msgstr "de %1"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:607
+msgid "of the library finished"
+msgstr "da biblioteca concluída"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:545
+msgid "%1 book ahead of pace"
+msgid_plural "%1 books ahead of pace"
+msgstr[0] "%1 livro à frente do ritmo"
+msgstr[1] "%1 livros à frente do ritmo"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:549
+msgid "%1 book behind pace"
+msgid_plural "%1 books behind pace"
+msgstr[0] "%1 livro atrás do ritmo"
+msgstr[1] "%1 livros atrás do ritmo"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:581
+msgid "%1 day to go"
+msgid_plural "%1 days to go"
+msgstr[0] "falta %1 dia"
+msgstr[1] "faltam %1 dias"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:573
+msgid "%1 page to go"
+msgid_plural "%1 pages to go"
+msgstr[0] "falta %1 página"
+msgstr[1] "faltam %1 páginas"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:589
+#: modules/reading_stats/sui_module_reading_stats.lua:595
+msgid "%1 over %2 day"
+msgid_plural "%1 over %2 days"
+msgstr[0] "%1 em %2 dia"
+msgstr[1] "%1 em %2 dias"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:1139
+msgid "%1 done"
+msgid_plural "%1 done"
+msgstr[0] "%1 concluído"
+msgstr[1] "%1 concluídos"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:1141
+msgid "%1 new"
+msgid_plural "%1 new"
+msgstr[0] "%1 novo"
+msgstr[1] "%1 novos"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:1142
+msgid "%1 dropped"
+msgid_plural "%1 dropped"
+msgstr[0] "%1 abandonado"
+msgstr[1] "%1 abandonados"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:615
+msgid "author"
+msgid_plural "authors"
+msgstr[0] "autor"
+msgstr[1] "autores"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:626
+#: modules/reading_stats/sui_module_reading_stats.lua:630
+#: modules/reading_stats/sui_module_reading_stats.lua:635
+msgid "series"
+msgid_plural "series"
+msgstr[0] "série"
+msgstr[1] "séries"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:602
+msgid "%1 finished · %2 in progress"
+msgstr "%1 concluídos · %2 a ler"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:543
+#: modules/reading_stats/sui_module_reading_stats.lua:557
+#: modules/reading_stats/sui_module_reading_stats.lua:565
+#: modules/reading_stats/sui_module_reading_stats.lua:573
+#: modules/reading_stats/sui_module_reading_stats.lua:581
+msgid "Goal met"
+msgstr "Meta cumprida"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:604
+msgid "Share of the library finished"
+msgstr "Percentagem da biblioteca concluída"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:542
+#: modules/reading_stats/sui_module_reading_stats.lua:556
+#: modules/reading_stats/sui_module_reading_stats.lua:564
+#: modules/reading_stats/sui_module_reading_stats.lua:572
+#: modules/reading_stats/sui_module_reading_stats.lua:580
+msgid "Tap to set a goal"
+msgstr "Toca para definir uma meta"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:583
+msgid "What you read a year ago"
+msgstr "O que leste há um ano"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:1140
+msgid "%1 reading"
+msgid_plural "%1 reading"
+msgstr[0] "%1 a ler"
+msgstr[1] "%1 a ler"

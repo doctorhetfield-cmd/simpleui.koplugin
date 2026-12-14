@@ -11,8 +11,9 @@
 -- Goals.setUnits() work in the edit unit.
 --
 -- Public API:
---   Goals.IDS                          ordered goal ids
---   Goals.KEYS                         ordered persisted settings keys
+--   Goals.IDS                          ordered goal ids of the Reading Goals module
+--   Goals.EXTRA_IDS                    goal ids only the stat cards and the Stats menu use
+--   Goals.KEYS                         ordered persisted settings keys (IDS, then EXTRA_IDS)
 --   Goals.label(id)                    translated goal name
 --   Goals.get(id)                      stored value (books or seconds)
 --   Goals.getUnits(id)                 value in the edit unit
@@ -70,11 +71,32 @@ local SPECS = {
         title     = function() return _("Daily Reading Goal") end,
         info      = function() return _("Minutes per day:") end,
     },
+    pages_daily = {
+        key     = "simpleui_daily_pages_goal",
+        default = 0,
+        max     = 1000,
+        step    = 5,
+        unit    = _(" pages"),
+        label   = function() return _("Daily Pages Goal") end,
+        title   = function() return _("Daily Pages Goal") end,
+        info    = function() return _("Pages per day:") end,
+    },
+    days_weekly = {
+        key     = "simpleui_weekly_days_goal",
+        default = 0,
+        max     = 7,
+        unit    = _(" days"),
+        label   = function() return _("Weekly Days Goal") end,
+        title   = function() return _("Weekly Days Goal") end,
+        info    = function() return _("Days with reading per week:") end,
+    },
 }
 
-Goals.IDS  = { "annual", "monthly", "daily" }
+Goals.IDS       = { "annual", "monthly", "daily" }
+Goals.EXTRA_IDS = { "pages_daily", "days_weekly" }
 Goals.KEYS = {}
 for _i, id in ipairs(Goals.IDS) do Goals.KEYS[#Goals.KEYS + 1] = SPECS[id].key end
+for _i, id in ipairs(Goals.EXTRA_IDS) do Goals.KEYS[#Goals.KEYS + 1] = SPECS[id].key end
 
 local function _spec(id)
     return assert(SPECS[id], "unknown reading goal: " .. tostring(id))
@@ -85,7 +107,7 @@ local function _notifyChanged()
     local SP = package.loaded["infra/stats/sui_stats_provider"]
     if SP then SP.invalidate() end
     local SE = package.loaded["engines/sui_screen_engine"]
-    if SE then SE.refresh(false) end
+    if SE then SE.refreshAllLiveImmediate(false) end
 end
 
 function Goals.label(id)
@@ -128,7 +150,10 @@ end
 function Goals.makeMenuItems()
     local Config = require("infra/sui_config")
     local items  = {}
-    for _i, id in ipairs(Goals.IDS) do
+    local ids = {}
+    for _i, id in ipairs(Goals.IDS) do ids[#ids + 1] = id end
+    for _i, id in ipairs(Goals.EXTRA_IDS) do ids[#ids + 1] = id end
+    for _i, id in ipairs(ids) do
         local spec = _spec(id)
         items[#items + 1] = Config.makeSpinItem{
             text_func   = spec.label,

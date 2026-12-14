@@ -3122,11 +3122,15 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
             if self._ctx_cache._needs_status and SP.getStatusCounts then
                 self._ctx_cache.status_counts = SP.getStatusCounts()
             end
+            if self._ctx_cache._needs_library then
+                self._ctx_cache.library_counts = require("features/library/sui_library_counts").get()
+            end
             Perf.mark("data refresh: status counts done")
         end },
         -- Session records and year data.
         { need = function()
             return self._ctx_cache._needs_records or self._ctx_cache._needs_year
+                or self._ctx_cache._needs_year_ago
         end, run = function()
             local SP = _getStatsProvider()
             if not SP then return end
@@ -3138,6 +3142,9 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
                 self._ctx_cache.year_data = SP.getYearData(self._db_conn)
             end
             Perf.mark("data refresh: year data done")
+            if self._ctx_cache._needs_year_ago and SP.getYearAgo then
+                self._ctx_cache.year_ago = SP.getYearAgo(self._db_conn)
+            end
         end },
         -- Chart data and per-book stats.
         { run = function()
