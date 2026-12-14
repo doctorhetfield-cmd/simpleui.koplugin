@@ -11786,3 +11786,47 @@ msgid "%1 reading"
 msgid_plural "%1 reading"
 msgstr[0] "%1 lendo"
 msgstr[1] "%1 lendo"
+
+#: modules/sui_module_reading_goals.lua:1378
+msgid "  Set Goal  (%d day/week)"
+msgid_plural "  Set Goal  (%d days/week)"
+msgstr[0] "  Definir Meta  (%d dia/semana)"
+msgstr[1] "  Definir Meta  (%d dias/semana)"
+
+#: modules/sui_module_reading_goals.lua:1373
+msgid "  Set Goal  (%d page/day)"
+msgid_plural "  Set Goal  (%d pages/day)"
+msgstr[0] "  Definir Meta  (%d página/dia)"
+msgstr[1] "  Definir Meta  (%d páginas/dia)"
+
+#: modules/sui_module_reading_goals.lua:1312
+msgid "%d day/week"
+msgid_plural "%d days/week"
+msgstr[0] "%d dia/semana"
+msgstr[1] "%d dias/semana"
+
+#: modules/sui_module_reading_goals.lua:1310
+msgid "%d page/day"
+msgid_plural "%d pages/day"
+msgstr[0] "%d página/dia"
+msgstr[1] "%d páginas/dia"
+
+#: modules/sui_module_reading_goals.lua:895
+msgid "%d/%d day"
+msgid_plural "%d/%d days"
+msgstr[0] "%d/%d dia"
+msgstr[1] "%d/%d dias"
+
+#: modules/sui_module_reading_goals.lua:887
+msgid "%d/%d page"
+msgid_plural "%d/%d pages"
+msgstr[0] "%d/%d página"
+msgstr[1] "%d/%d páginas"
+
+#: modules/sui_module_reading_goals.lua:1426
+msgid "Show pace"
+msgstr "Mostrar ritmo"
+
+#: modules/sui_module_reading_goals.lua:1427
+msgid "Marks on each bar or ring where you should be by now, and tells in the detail how you stand against it."
+msgstr "Marca em cada barra ou anel onde você deveria estar agora e mostra no detalhe como você está em relação a isso."
