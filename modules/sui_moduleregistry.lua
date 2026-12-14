@@ -176,7 +176,8 @@ local _ = require("infra/sui_i18n").translate
 -- instances_key / bare_instance (enough for the Add Module picker), and
 -- each instance is a proxy answering id, enabled_key (instance id ..
 -- "_enabled") and default_on, resolved to the module's makeInstance(id) on the
--- first access to any other field.
+-- first access to any other field. The manifest's default_on is the bare
+-- instance's; every other instance starts off.
 local MODULES = {
     { require_mod = "modules/sui_module_clock"         },
     { require_mod = "modules/sui_module_quote",
@@ -203,8 +204,10 @@ local MODULES = {
     { require_mod = "modules/sui_module_tab_grid",       instanciable = true },
     { require_mod = "modules/sui_module_library",
       lazy = { id = "flat_library",  enabled_key = "flat_library_enabled",  default_on = false } },
-    { require_mod = "modules/sui_module_reading_goals",
-      lazy = { id = "reading_goals", enabled_key = "reading_goals_enabled", default_on = true  } },
+    { require_mod = "modules/sui_module_reading_goals",  instanciable = true,
+      lazy = { id = "reading_goals", name = _("Reading Goals"), category = "stats",
+               instances_key = "simpleui_reading_goals_instances",
+               bare_instance = true, default_on = true } },
     { require_mod = "modules/reading_stats/sui_module_reading_stats", instanciable = true },
     { require_mod = "modules/sui_module_heatmap",
       lazy = { id = "heatmap",       enabled_key = "heatmap_enabled",       default_on = false } },
@@ -246,13 +249,18 @@ local _proxies = setmetatable({}, { __mode = "k" })
 local _proxy_of = {}
 local _inst_proxy_of = {}
 
+-- default_on of instance `inst_id` of a lazy instanciable entry (see MODULES).
+local function _instanceDefaultOn(def, inst_id)
+    return inst_id == def.lazy.id and def.lazy.default_on or false
+end
+
 -- Warns when a lazy manifest no longer matches what it stands for.
 local function _checkManifest(def, mod, inst_id)
     local m = def.lazy
     local stale
     if inst_id then
         stale = mod.id ~= inst_id or mod.enabled_key ~= inst_id .. "_enabled"
-            or (mod.default_on ~= false) ~= m.default_on or mod.isEnabled
+            or (mod.default_on ~= false) ~= _instanceDefaultOn(def, inst_id) or mod.isEnabled
     elseif def.instanciable then
         stale = mod.id ~= m.id or not mod.instanciable or type(mod.makeInstance) ~= "function"
             or mod.instances_key ~= m.instances_key or mod.category ~= m.category
@@ -328,7 +336,7 @@ local function _instanceProxy(def, inst_id)
     local proxy = _inst_proxy_of[inst_id]
     if proxy then return proxy end
     proxy = setmetatable({ id = inst_id, enabled_key = inst_id .. "_enabled",
-                           default_on = def.lazy.default_on }, _proxy_mt)
+                           default_on = _instanceDefaultOn(def, inst_id) }, _proxy_mt)
     _proxies[proxy] = { def = def, inst_id = inst_id }
     _inst_proxy_of[inst_id] = proxy
     return proxy

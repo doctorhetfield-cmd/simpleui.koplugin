@@ -80,8 +80,8 @@ end
 --   detail  progress detail (x of y)
 local TEXT_ELEMS = { "label", "value", "detail" }
 
--- The row label and the percentage are bold until the user picks another variant.
-Config.declareTextVariants("reading_goals", { label = "bold", value = "bold" })
+-- Id of the original module, the bare instance (see makeInstance).
+local BASE_ID = "reading_goals"
 
 local function _elemFs(base, min_fs, scale, style)
     return math.max(min_fs, math.floor(base * scale * (style and style.scale or 1)))
@@ -119,68 +119,81 @@ local function _getMonthStr()
     return DateNames.monthShort()[t.month] or os.date("%b")
 end
 
--- Settings keys
-local SHOW_KEYS = {
-    annual  = "simpleui_reading_goals_show_annual",
-    monthly = "simpleui_reading_goals_show_monthly",
-    daily   = "simpleui_reading_goals_show_daily",
-    pages_daily = "simpleui_reading_goals_show_pages_daily",
-    days_weekly = "simpleui_reading_goals_show_days_weekly",
-}
-local ELEM_ORDER_KEY = "reading_goals_elem_order"  -- per-instance (pfx-scoped)
-local LAYOUT_KEY   = "simpleui_reading_goals_layout"  -- "default" | "compact" | "rings"
--- Ring colour style: "flat" (default, matches progress-bar track/fill) or
--- "transparent" (legacy alpha-mask stroke). Hidden — not exposed in menus.
-local RING_STYLE_KEY = "simpleui_reading_goals_ring_style"
-
--- Rings layout appearance — per-instance (pfx-scoped).
+-- Settings key suffixes, under pfx .. instance id (see M.setting_suffixes).
+local ELEM_ORDER_SUFFIX = "_elem_order"
+-- Rings layout appearance.
 -- RING_CONTENT: where the x/z detail text is drawn —
 --   "inside"  (default) inside the ring hole, under the percentage
 --   "outside" below the ring, above the year/month/day label
 -- RING_ALIGN: horizontal alignment of the row of ring cards.
-local RING_CONTENT_KEY   = "reading_goals_ring_content"
-local RING_ALIGN_KEY     = "reading_goals_ring_align"
+local RING_CONTENT_SUFFIX = "_ring_content"
+local RING_ALIGN_SUFFIX   = "_ring_align"
 local RING_CONTENT_VALUES = { "inside", "outside" }
--- Pace (mark and progress against it) on the rows — per-instance (pfx-scoped), off by default.
-local SHOW_PACE_KEY = "reading_goals_show_pace"
+-- Pace (mark and progress against it) on the rows, off by default.
+local SHOW_PACE_SUFFIX = "_show_pace"
 
-local function getRingContent(pfx)   return Config.readChoice(pfx .. RING_CONTENT_KEY, RING_CONTENT_VALUES, "inside") end
+-- Settings the original module keeps in global keys ("simpleui_reading_goals"
+-- .. suffix), shared by every screen. Another instance stores them under
+-- pfx .. instance id .. suffix and reads the global value while it has none.
+local SHOW_SUFFIX       = "_show_"       -- .. goal kind: goal visible
+local LAYOUT_SUFFIX     = "_layout"      -- "default" | "compact" | "rings"
+-- Ring colour style: "flat" (default, matches progress-bar track/fill) or
+-- "transparent" (legacy alpha-mask stroke). Hidden — not exposed in menus.
+local RING_STYLE_SUFFIX = "_ring_style"
 
-local function getRingAlign(pfx)   return Config.getAlignment(pfx .. RING_ALIGN_KEY) end
+local function _globalKey(suffix) return "simpleui_" .. BASE_ID .. suffix end
 
-local function getShowPace(pfx) return SUISettings:readSetting(pfx .. SHOW_PACE_KEY) == true end
+local function _readShared(id, pfx, suffix)
+    local v
+    if id ~= BASE_ID then v = SUISettings:readSetting(pfx .. id .. suffix) end
+    if v == nil then v = SUISettings:readSetting(_globalKey(suffix)) end
+    return v
+end
 
-local function getLayout()
-    local v = SUISettings:readSetting(LAYOUT_KEY)
+local function _saveShared(id, pfx, suffix, v)
+    SUISettings:saveSetting(id == BASE_ID and _globalKey(suffix) or pfx .. id .. suffix, v)
+end
+
+local function getRingContent(id, pfx)
+    return Config.readChoice(pfx .. id .. RING_CONTENT_SUFFIX, RING_CONTENT_VALUES, "inside")
+end
+
+local function getRingAlign(id, pfx) return Config.getAlignment(pfx .. id .. RING_ALIGN_SUFFIX) end
+
+local function getShowPace(id, pfx) return SUISettings:readSetting(pfx .. id .. SHOW_PACE_SUFFIX) == true end
+
+local function getLayout(id, pfx)
+    local v = _readShared(id, pfx, LAYOUT_SUFFIX)
     if v == "cards" then v = "rings" end  -- renamed layout id
     if v == "compact" or v == "rings" then return v end
     return "default"
 end
-local function isCompact()    return getLayout() == "compact" end
-local function isRings()      return getLayout() == "rings" end
 
-local function getRingStyle()
-    local v = SUISettings:readSetting(RING_STYLE_KEY)
-    if v == "transparent" then return "transparent" end
+local function getRingStyle(id, pfx)
+    if _readShared(id, pfx, RING_STYLE_SUFFIX) == "transparent" then return "transparent" end
     return "flat"
 end
 -- Goals shown only once turned on; the others are shown unless turned off.
 local HIDDEN_BY_DEFAULT = { pages_daily = true, days_weekly = true }
-local function isGoalShown(kind)
-    local v = SUISettings:readSetting(SHOW_KEYS[kind])
+local function isGoalShown(id, pfx, kind)
+    local v = _readShared(id, pfx, SHOW_SUFFIX .. kind)
     if v == nil then return not HIDDEN_BY_DEFAULT[kind] end
     return v ~= false
 end
-local function setGoalShown(kind, v) SUISettings:saveSetting(SHOW_KEYS[kind], v) end
+local function setGoalShown(id, pfx, kind, v) _saveShared(id, pfx, SHOW_SUFFIX .. kind, v) end
+
+-- Goal kinds, as a set.
+local IS_KIND = {}
+for _i, kind in ipairs(Goals.IDS) do IS_KIND[kind] = true end
 
 -- Display order of every goal kind, hidden ones included. Kinds missing from
 -- the stored order are appended so new goals appear in existing installs.
-local function _getElemOrder(pfx)
-    local saved = SUISettings:readSetting((pfx or "simpleui_hs_") .. ELEM_ORDER_KEY)
+local function _getElemOrder(id, pfx)
+    local saved = SUISettings:readSetting((pfx or "simpleui_hs_") .. id .. ELEM_ORDER_SUFFIX)
     local seen, result = {}, {}
     if type(saved) == "table" then
         for _, v in ipairs(saved) do
-            if SHOW_KEYS[v] and not seen[v] then
+            if IS_KIND[v] and not seen[v] then
                 seen[v] = true
                 result[#result + 1] = v
             end
@@ -192,8 +205,8 @@ local function _getElemOrder(pfx)
     return result
 end
 
-local function _saveElemOrder(pfx, order)
-    SUISettings:saveSetting(pfx .. ELEM_ORDER_KEY, order)
+local function _saveElemOrder(id, pfx, order)
+    SUISettings:saveSetting(pfx .. id .. ELEM_ORDER_SUFFIX, order)
 end
 
 -- Stats cache and per-module fetch logic have been moved to
@@ -259,7 +272,7 @@ end
 
 -- Measures the rendered width of each active label using the given face and
 -- returns the smallest lbl_w that fits all of them, with a minimum floor.
--- Called once per M.build so both rows share the same column width.
+-- Called once per build so both rows share the same column width.
 local function _measureLblW(labels, face, bold, floor_w)
     local max_w   = 0
     local widths  = _lbl_w_cache[face]
@@ -554,7 +567,7 @@ end
 -- row does not fit the module width.
 -- Bento column (< 100%): at scale 1.0 cards fill the column (capped at the
 -- full-row 25% size); module scale multiplies ring, gap and type together.
-local function _ringsCardW(scale, inner_w, n, pfx, styles)
+local function _ringsCardW(scale, inner_w, n, id, pfx, styles)
     scale = scale or 1.0
     local cd = _cardsDims(scale, 1, styles)
     local sw = Screen:getWidth()
@@ -563,7 +576,7 @@ local function _ringsCardW(scale, inner_w, n, pfx, styles)
     local gap_1 = math.max(1, math.floor(sw * 0.05))
     local card_w
     local gap
-    if Config.getBentoWidth("reading_goals", pfx or "") < 100 and inner_w and n and n > 0 then
+    if Config.getBentoWidth(id, pfx or "") < 100 and inner_w and n and n > 0 then
         -- inner_w is already label-aligned via module chrome outer margin.
         local avail_w = math.max(1, inner_w)
         local fit_1 = math.max(1, math.floor((avail_w - gap_1 * (n - 1)) / n))
@@ -593,7 +606,7 @@ end
 -- flat (default): solid track + fill matching UI.progressBar flat colours
 --                 (COLOR.track / COLOR.gray), no translucent background stroke.
 -- transparent:    legacy single-colour alpha-mask stroke (fg_color).
-local function _buildRingWidget(diameter, fraction, thickness, ink, mark, mark_over)
+local function _buildRingWidget(diameter, fraction, thickness, ink, mark, mark_over, style)
     if diameter < 4 then return nil end
     local outer_r = diameter / 2 - 0.5
     local thick = thickness
@@ -603,7 +616,6 @@ local function _buildRingWidget(diameter, fraction, thickness, ink, mark, mark_o
     -- Keep a usable hole for the centre percentage text.
     if thick > outer_r * 0.72 then thick = math.floor(outer_r * 0.72) end
 
-    local style = getRingStyle()
     local widget = WidgetContainer:new{}
     widget.dimen = Geom:new{ w = diameter, h = diameter }
     widget._fraction = fraction or 0
@@ -672,7 +684,7 @@ local function _buildGoalCardInner(card_w, _card_h, label_str, pct, pct_str, det
     local ring_frac = _ringFraction(pct, pct_str)
     local thick = math.max(2, math.floor((ring_d / 2) * _RING_THICK_FRAC))
     -- The tick may stick out of the ring up to the gap before the text below it.
-    local ring = _buildRingWidget(ring_d, ring_frac, thick, ink, mark, d.text_gap)
+    local ring = _buildRingWidget(ring_d, ring_frac, thick, ink, mark, d.text_gap, d.ring_style)
 
     local center_txt = pct_str
     if not center_txt or center_txt == "" then center_txt = NO_GOAL_TEXT end
@@ -784,8 +796,8 @@ local function _buildGoalCardInner(card_w, _card_h, label_str, pct, pct_str, det
 end
 
 -- Approximates total card height (ring + below-ring text) for a given
--- content style, without building the actual widget. Shared by M.build
--- (sizing the row's outer container) and M.getHeight (layout reservation)
+-- content style, without building the actual widget. Shared by build
+-- (sizing the row's outer container) and getHeight (layout reservation)
 -- so the two estimates can never drift apart.
 local function _ringCardApproxHeight(card_w, cd, ring_content, status_line)
     if ring_content == "outside" then
@@ -797,7 +809,7 @@ local function _ringCardApproxHeight(card_w, cd, ring_content, status_line)
 end
 
 -- Gap between the section label and the ring row, at the given module scale.
--- Shared by M.build and M.getHeight so both agree on the reserved space.
+-- Shared by build and getHeight so both agree on the reserved space.
 local function _ringTopGap(scale)
     return math.max(6, math.floor(_RING_TOP_GAP_BASE * scale))
 end
@@ -1002,10 +1014,10 @@ local function _rowData(kind, ctx, status, with_mark)
 end
 
 -- Visible goal kinds, in display order.
-local function _visibleKinds(pfx)
+local function _visibleKinds(id, pfx)
     local kinds = {}
-    for _i, kind in ipairs(_getElemOrder(pfx)) do
-        if isGoalShown(kind) then kinds[#kinds + 1] = kind end
+    for _i, kind in ipairs(_getElemOrder(id, pfx)) do
+        if isGoalShown(id, pfx, kind) then kinds[#kinds + 1] = kind end
     end
     return kinds
 end
@@ -1023,46 +1035,19 @@ local function _collectRowData(kinds, ctx, show_pace, face, bold, floor_w)
     return data, _measureLblW(pct_strs, face, bold, floor_w)
 end
 
--- Module API
-local M = {}
-
-M.id          = "reading_goals"
-M.name        = _("Reading Goals")
-M.category    = "stats"
-M.label       = _("Reading Goals")
-M.enabled_key = "reading_goals_enabled"
-M.default_on  = true
-M.text_elems  = TEXT_ELEMS
--- The weekly days goal counts the days read from the chart data.
-M.needs       = { charts = function() return isGoalShown("days_weekly") end }
-
--- Layout-editor summary: the visible goals, in order.
-function M.getSummary(_id, pfx)
-    local names = {}
-    for i, kind in ipairs(_visibleKinds(pfx)) do names[i] = Goals.label(kind) end
-    return #names > 0 and table.concat(names, "  ·  ") or nil
-end
-
--- Delegate cache invalidation to StatsProvider (shared with reading_stats).
-function M.invalidateCache()
-    local SP = package.loaded["infra/stats/sui_stats_provider"]
-    if SP then SP.invalidate() end
-    _invalidateLblCache()
-end
-
--- Builds the widget. Branches on layout: compact, rings, or default.
-function M.build(w, ctx)
-    local kinds = _visibleKinds(ctx.pfx)
+-- Builds the widget of instance `id`. Branches on layout: compact, rings, or default.
+local function build(id, w, ctx)
+    local kinds = _visibleKinds(id, ctx.pfx)
     if #kinds == 0 then return nil end
 
     local ok, res = pcall(function()
-    local scale  = Config.getModuleScale("reading_goals", ctx.pfx) * (ctx.landscape_factor or 1)
-    local styles = Config.resolveTextStyles(ctx, M.id, TEXT_ELEMS)
+    local scale  = Config.getModuleScale(id, ctx.pfx) * (ctx.landscape_factor or 1)
+    local styles = Config.resolveTextStyles(ctx, id, TEXT_ELEMS)
     local inner_w = w
     -- Stats pre-fetched by StatsProvider and passed via ctx.stats.
     if (ctx.stats or {}).db_conn_fatal then ctx.db_conn_fatal = true end
     local rows_children = { align = "left" }
-    local layout = getLayout()
+    local layout = getLayout(id, ctx.pfx)
 
     local rg_update_funcs = {}
     -- Content colours over the module fill.
@@ -1075,7 +1060,7 @@ function M.build(w, ctx)
         lbl_labels[i] = labels[kind]
     end
 
-    local show_pace = getShowPace(ctx.pfx)
+    local show_pace = getShowPace(id, ctx.pfx)
 
     -- D-pad focus stops of the goals, in display order: a tap target becomes
     -- one when the device has keys.
@@ -1097,9 +1082,10 @@ function M.build(w, ctx)
     local focus_pad = _focusPad()
 
     if layout == "rings" then
-        local card_w, gap, cd = _ringsCardW(scale, inner_w - 2 * focus_pad * #kinds, #kinds, ctx.pfx, styles)
-        local ring_content = getRingContent(ctx.pfx)
-        local ring_align   = getRingAlign(ctx.pfx)
+        local card_w, gap, cd = _ringsCardW(scale, inner_w - 2 * focus_pad * #kinds, #kinds, id, ctx.pfx, styles)
+        cd.ring_style = getRingStyle(id, ctx.pfx)
+        local ring_content = getRingContent(id, ctx.pfx)
+        local ring_align   = getRingAlign(id, ctx.pfx)
         -- The ring hole only holds the detail; below the ring the progress
         -- against the pace gets a line of its own.
         local status = show_pace and ring_content == "outside" and "apart"
@@ -1172,12 +1158,12 @@ function M.build(w, ctx)
 
     if ctx.kbStops then
         if layout == "rings" then
-            ctx.kbStops(M.id, stops)
+            ctx.kbStops(id, stops)
         else
             -- One focus row per goal, so Up and Down move between them.
             local focus_rows = {}
             for i, stop in ipairs(stops) do focus_rows[i] = { stop } end
-            UI.setFocusRows(ctx, M.id, #focus_rows, focus_rows)
+            UI.setFocusRows(ctx, id, #focus_rows, focus_rows)
         end
     end
 
@@ -1212,7 +1198,7 @@ function M.build(w, ctx)
     return res
 end
 
-function M.updateStats(widget, ctx)
+local function updateStats(widget, ctx)
     if not widget or not widget._rg_update_funcs then return false end
     local sp = ctx.stats or {}
     -- _changed: skip rows whose underlying data did not change this cycle.
@@ -1240,18 +1226,18 @@ function M.updateStats(widget, ctx)
     return any_updated
 end
 
--- Returns the pixel height of the module including the section label
-function M.getHeight(_ctx)
+-- Returns the pixel height of instance `id` including the section label
+local function getHeight(id, _ctx)
     local pfx = _ctx and _ctx.pfx or ""
-    local n = #_visibleKinds(pfx)
+    local n = #_visibleKinds(id, pfx)
     if n == 0 then return 0 end
     local lf = (_ctx and _ctx.landscape_factor) or (UI.isLandscape() and UI.getLandscapeFactor() or 1)
-    local label_h = SectionLabel.height(M.id, lf)
-    local scale = Config.getModuleScale("reading_goals", pfx) * lf
-    local styles = Config.resolveTextStyles(_ctx, M.id, TEXT_ELEMS)
+    local label_h = SectionLabel.height(id, lf)
+    local scale = Config.getModuleScale(id, pfx) * lf
+    local styles = Config.resolveTextStyles(_ctx, id, TEXT_ELEMS)
     local h = 0
     local focus_pad = _focusPad()
-    local layout = getLayout()
+    local layout = getLayout(id, pfx)
     if layout == "rings" then
         local top_gap = _ringTopGap(scale)
         -- Approximate module width so height tracks the same ring size
@@ -1260,10 +1246,10 @@ function M.getHeight(_ctx)
         if UI.isLandscape() then
             content_w = UI.getSpreadColWidth(content_w)
         end
-        local fraction = Config.getBentoFraction("reading_goals", pfx)
-        local approx_inner = Chrome.contentWidth(math.floor(content_w * fraction), Chrome.resolve(pfx, M.id))
-        local card_w, _, cd = _ringsCardW(scale, approx_inner - 2 * focus_pad * n, n, pfx, styles)
-        h = top_gap + _ringCardApproxHeight(card_w, cd, getRingContent(pfx), getShowPace(pfx)) + 2 * focus_pad
+        local fraction = Config.getBentoFraction(id, pfx)
+        local approx_inner = Chrome.contentWidth(math.floor(content_w * fraction), Chrome.resolve(pfx, id))
+        local card_w, _, cd = _ringsCardW(scale, approx_inner - 2 * focus_pad * n, n, id, pfx, styles)
+        h = top_gap + _ringCardApproxHeight(card_w, cd, getRingContent(id, pfx), getShowPace(id, pfx)) + 2 * focus_pad
     elseif layout == "compact" then
         h = _compactRowsHeight(n, _compactDims(scale, styles))
     else
@@ -1271,11 +1257,11 @@ function M.getHeight(_ctx)
         h = n * (d.goal_row_h + 2 * focus_pad) + (n > 1 and (n - 1) * d.row_gap or 0)
     end
     -- The module chrome adds its padding and border around the content.
-    h = h + Chrome.boxInset(Chrome.resolve(pfx, M.id))
+    h = h + Chrome.boxInset(Chrome.resolve(pfx, id))
     return label_h + h
 end
 
-local function _makeScaleItem(ctx_menu)
+local function _makeScaleItem(id, ctx_menu)
     local pfx = ctx_menu.pfx
     local _lc = ctx_menu._
     return Config.makeScaleItem({
@@ -1283,21 +1269,28 @@ local function _makeScaleItem(ctx_menu)
         enabled_func = function() return not Config.isScaleLinked() end,
         title        = _lc("Scale"),
         info         = _lc("Scale for this module.\n100% is the default size."),
-        get          = function() return Config.getModuleScalePct("reading_goals", pfx) end,
-        set          = function(v) Config.setModuleScale(v, "reading_goals", pfx) end,
+        get          = function() return Config.getModuleScalePct(id, pfx) end,
+        set          = function(v) Config.setModuleScale(v, id, pfx) end,
         refresh      = ctx_menu.refresh,
     })
 end
 
 
--- Returns the settings menu items for this module
-function M.getMenuItems(ctx_menu)
+-- Layout-editor summary of instance `id`: the visible goals, in order.
+local function getSummary(id, pfx)
+    local names = {}
+    for i, kind in ipairs(_visibleKinds(id, pfx)) do names[i] = Goals.label(kind) end
+    return #names > 0 and table.concat(names, "  ·  ") or nil
+end
+
+-- Returns the settings menu items of instance `id`
+local function getMenuItems(id, ctx_menu)
     local refresh = ctx_menu.refresh
     local _lc     = ctx_menu._
     local N_lc    = ctx_menu.N_
     local pfx     = ctx_menu.pfx
     local text_opts = {
-        mod_id  = M.id,
+        mod_id  = id,
         elems   = TEXT_ELEMS,
         labels  = { label = _lc("Label"), value = _lc("Percentage"), detail = _lc("Detail") },
         info    = _lc("Size of this text.\n100% is the default size."),
@@ -1325,10 +1318,10 @@ function M.getMenuItems(ctx_menu)
     local function goalCheckItem(kind)
         return {
             text           = Goals.label(kind),
-            checked_func   = function() return isGoalShown(kind) end,
+            checked_func   = function() return isGoalShown(id, pfx, kind) end,
             keep_menu_open = true,
             callback       = function()
-                setGoalShown(kind, not isGoalShown(kind))
+                setGoalShown(id, pfx, kind, not isGoalShown(id, pfx, kind))
                 refresh()
             end,
         }
@@ -1349,8 +1342,8 @@ function M.getMenuItems(ctx_menu)
                 { text = _lc("Set Goal"), icon = "edit", on_tap = setGoal },
             },
         }, {
-            is_visible  = function() return isGoalShown(kind) end,
-            set_visible = function(visible) setGoalShown(kind, visible) end,
+            is_visible  = function() return isGoalShown(id, pfx, kind) end,
+            set_visible = function(visible) setGoalShown(id, pfx, kind, visible) end,
             on_change   = refresh,
             repaint     = repaint,
         })
@@ -1404,7 +1397,7 @@ function M.getMenuItems(ctx_menu)
                 return SUIWindow.ListRow{
                     title        = _lc("Goals"),
                     subtitle     = function()
-                        return M.getSummary(M.id, pfx) or _lc("No items selected.")
+                        return getSummary(id, pfx) or _lc("No items selected.")
                     end,
                     inner_w      = ctx.inner_w,
                     show_chevron = true,
@@ -1413,7 +1406,7 @@ function M.getMenuItems(ctx_menu)
                             title      = _lc("Goals"),
                             items_func = function()
                                 local items = {}
-                                for _, kind in ipairs(_getElemOrder(pfx)) do
+                                for _, kind in ipairs(_getElemOrder(id, pfx)) do
                                     items[#items + 1] = goalArrangeItem(kind, ctx.repaint)
                                 end
                                 return items
@@ -1421,7 +1414,7 @@ function M.getMenuItems(ctx_menu)
                             on_change  = function(items_to_save)
                                 local order = {}
                                 for _, it in ipairs(items_to_save) do order[#order + 1] = it.orig_item end
-                                _saveElemOrder(pfx, order)
+                                _saveElemOrder(id, pfx, order)
                                 refresh()
                             end,
                         })
@@ -1432,10 +1425,10 @@ function M.getMenuItems(ctx_menu)
         {
             text           = _lc("Show pace"),
             help_text      = _lc("Marks on each bar or ring where you should be by now, and tells in the detail how you stand against it."),
-            checked_func   = function() return getShowPace(pfx) end,
+            checked_func   = function() return getShowPace(id, pfx) end,
             keep_menu_open = true,
             callback       = function()
-                SUISettings:saveSetting(pfx .. SHOW_PACE_KEY, not getShowPace(pfx))
+                SUISettings:saveSetting(pfx .. id .. SHOW_PACE_SUFFIX, not getShowPace(id, pfx))
                 refresh()
             end,
         },
@@ -1450,30 +1443,30 @@ function M.getMenuItems(ctx_menu)
                         { value = "compact", label = _lc("Compact") },
                         { value = "rings",   label = _lc("Rings") },
                     },
-                    get     = getLayout,
-                    set     = function(v) SUISettings:saveSetting(LAYOUT_KEY, v) end,
+                    get     = function() return getLayout(id, pfx) end,
+                    set     = function(v) _saveShared(id, pfx, LAYOUT_SUFFIX, v) end,
                     refresh = refresh,
                 },
                 Config.makeRadioSubmenuItem{
                     text         = _lc("Ring Style"),
-                    enabled_func = function() return getLayout() == "rings" end,
+                    enabled_func = function() return getLayout(id, pfx) == "rings" end,
                     options      = {
                         { value = "inside",  label = _lc("Detail Inside Ring") },
                         { value = "outside", label = _lc("Detail Below Ring") },
                     },
-                    get          = function() return getRingContent(pfx) end,
-                    set          = function(v) SUISettings:saveSetting(pfx .. RING_CONTENT_KEY, v) end,
+                    get          = function() return getRingContent(id, pfx) end,
+                    set          = function(v) SUISettings:saveSetting(pfx .. id .. RING_CONTENT_SUFFIX, v) end,
                     refresh      = refresh,
                 },
                 Config.makeAlignmentItem{
-                    key          = pfx .. RING_ALIGN_KEY,
+                    key          = pfx .. id .. RING_ALIGN_SUFFIX,
                     text         = _lc("Ring Alignment"),
-                    enabled_func = function() return getLayout() == "rings" end,
+                    enabled_func = function() return getLayout(id, pfx) == "rings" end,
                     refresh      = refresh,
                     _lc          = _lc,
                 },
-                Config.makeLabelToggleItem("reading_goals", refresh, _lc),
-                Config.makeLabelPlacementItem("reading_goals", refresh, _lc),
+                Config.makeLabelToggleItem(id, refresh, _lc),
+                Config.makeLabelPlacementItem(id, refresh, _lc),
                                             },
         },
         {
@@ -1522,12 +1515,65 @@ function M.getMenuItems(ctx_menu)
     return Config.buildModuleMenu({
         content = content_rows,
         appearance = {
-            size  = { _makeScaleItem(ctx_menu) },
+            size  = { _makeScaleItem(id, ctx_menu) },
             text  = text_opts,
             extra = #appearance_extra > 0 and appearance_extra or nil,
         },
         behaviour = #behaviour_rows > 0 and behaviour_rows or nil,
     }, ctx_menu)
+end
+
+-- Instanciable base (see modules/sui_moduleregistry.lua): the original module
+-- is the bare instance BASE_ID, so its settings keys are those of a single
+-- module.
+local M = {}
+
+M.id            = BASE_ID
+M.name          = _("Reading Goals")
+M.category      = "stats"
+M.instanciable  = true
+M.bare_instance = true
+M.instances_key = "simpleui_reading_goals_instances"
+M.text_elems    = TEXT_ELEMS
+
+-- Settings of an instance besides the ones every instance has.
+M.setting_suffixes = {
+    ELEM_ORDER_SUFFIX, RING_CONTENT_SUFFIX, RING_ALIGN_SUFFIX, SHOW_PACE_SUFFIX,
+    LAYOUT_SUFFIX, RING_STYLE_SUFFIX,
+}
+for _i, kind in ipairs(Goals.IDS) do
+    M.setting_suffixes[#M.setting_suffixes + 1] = SHOW_SUFFIX .. kind
+end
+
+-- Descriptor of instance `inst_id`; the original module is on by default.
+function M.makeInstance(inst_id)
+    -- The row label and the percentage are bold until the user picks another variant.
+    Config.declareTextVariants(inst_id, { label = "bold", value = "bold" })
+    local D = {
+        id          = inst_id,
+        name        = M.name,
+        category    = M.category,
+        label       = _("Reading Goals"),
+        enabled_key = inst_id .. "_enabled",
+        default_on  = inst_id == BASE_ID,
+        text_elems  = TEXT_ELEMS,
+        -- The weekly days goal counts the days read from the chart data.
+        needs       = { charts = function(pfx) return isGoalShown(inst_id, pfx, "days_weekly") end },
+        updateStats = updateStats,
+    }
+    function D.build(w, ctx) return build(inst_id, w, ctx) end
+    function D.getHeight(ctx) return getHeight(inst_id, ctx) end
+    function D.getMenuItems(ctx_menu) return getMenuItems(inst_id, ctx_menu) end
+    return D
+end
+
+M.getSummary = getSummary
+
+-- Delegate cache invalidation to StatsProvider (shared with reading_stats).
+function M.invalidateCache()
+    local SP = package.loaded["infra/stats/sui_stats_provider"]
+    if SP then SP.invalidate() end
+    _invalidateLblCache()
 end
 
 return M

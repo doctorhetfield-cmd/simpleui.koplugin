@@ -1142,7 +1142,6 @@ function SimpleUIPlugin:onCloseDocument()
     -- can have a different set of modules enabled (different pfx) — computed
     -- once per screen here, then reused by every block below instead of each
     -- block re-deciding activity against a single hardcoded pfx.
-    local mod_rg   = Registry.get("reading_goals")
     local mod_cr   = Registry.get("currently")
 
     local stats_active_for     = {}
@@ -1155,7 +1154,7 @@ function SimpleUIPlugin:onCloseDocument()
     for _, id in ipairs(screen_ids) do
         local pfx = ScreenEngine.getPfx(id)
 
-        local s_active = (mod_rg and Registry.isEnabled(mod_rg, pfx))
+        local s_active = Registry.isBaseEnabled("reading_goals", pfx)
             or Registry.wantsData(pfx, "stats")
         stats_active_for[id] = s_active
         any_stats_active = any_stats_active or s_active
