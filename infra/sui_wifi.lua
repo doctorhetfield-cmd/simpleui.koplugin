@@ -45,11 +45,23 @@ end
 -- True when Wi-Fi is on and the device has a network address. isOn() only
 -- tells that the radio is on, which is also the case when no network was
 -- joined after a resume. Reports "connected" when the state can't be read.
-function M.isConnected()
-    if not M.isOn() then return false end
+-- on: a known isOn() result, so it is not read again.
+function M.isConnected(on)
+    if on == nil then on = M.isOn() end
+    if not on then return false end
     if _hint ~= nil then return true end
     local ok, connected = pcall(function() return getNetworkMgr():isConnected() end)
     return not ok or connected == true
+end
+
+-- Refreshes the topbar when it shows Wi-Fi.
+local function _refreshTopbar(plugin)
+    local ok_tb, Topbar = pcall(require, "screens/sui_topbar")
+    if not (ok_tb and Topbar) then return end
+    local cfg = require("infra/sui_config").getTopbarConfig()
+    if (cfg.side["wifi"] or "hidden") ~= "hidden" then
+        pcall(function() Topbar.refresh(plugin) end)
+    end
 end
 
 -- Rebuilds every Wi-Fi indicator. After a toggle: bottom bars, the topbar
@@ -60,13 +72,7 @@ local function _refresh(plugin, from_toggle)
     local RUI = package.loaded["apps/reader/readerui"]
     plugin:_rebuildAllNavbars()
     if from_toggle then
-        local ok_tb, Topbar = pcall(require, "screens/sui_topbar")
-        if ok_tb and Topbar then
-            local cfg = require("infra/sui_config").getTopbarConfig()
-            if (cfg.side["wifi"] or "hidden") ~= "hidden" then
-                pcall(function() Topbar.refresh(plugin) end)
-            end
-        end
+        _refreshTopbar(plugin)
     elseif RUI and RUI.instance then
         return
     end
@@ -88,13 +94,19 @@ local function _watch()
         return
     end
     _hint = nil
+    local on = M.isOn()
     -- Nothing to redraw when the real state matches what was shown.
-    if M.isConnected() then return end
+    if on and M.isConnected(true) then return end
     -- The instance tapped may be gone by now (FM closed for a book).
     local plugin = UI.getLivePlugin()
     -- While suspended the screens are restored on resume.
-    if plugin and plugin._simpleui_suspended then return end
-    _refresh(plugin, false)
+    if not plugin or plugin._simpleui_suspended then return end
+    -- On but not connected: only the topbar shows the link state.
+    if on then
+        _refreshTopbar(plugin)
+    else
+        _refresh(plugin, false)
+    end
 end
 
 local function _stopWatch()
