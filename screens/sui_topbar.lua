@@ -222,6 +222,7 @@ function M.getTopbarInfo()
     end
 
     info.wifi = Wifi.isOn()
+    info.wifi_connected = Wifi.isConnected()
 
     -- Only read when the item is shown: some backends spawn a process.
     if (getTopbarConfigCached().side["bluetooth"] or "hidden") ~= "hidden"
@@ -333,10 +334,10 @@ local function resolveBar()
             return nil, info.time, false
         end,
         wifi = function()
-            if info.wifi then
+            if info.wifi_connected then
                 return SUIStyle.icon("wifi"), nil, true
             elseif Wifi.isAvailable() then
-                if Config.getWifiHideWhenOff() then
+                if not info.wifi and Config.getWifiHideWhenOff() then
                     return nil, nil             -- hide when off
                 end
                 return SUIStyle.icon("wifi_off"), nil, true
