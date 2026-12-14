@@ -20,6 +20,14 @@ msgid_plural "%d BOOKS"
 msgstr[0] "%d LIVRO"
 msgstr[1] "%d LIVROS"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:466
+msgid "%1 · %2 so far"
+msgstr "%1 · %2 até agora"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:510
+msgid "%1/%2 days"
+msgstr "%1/%2 dias"
+
 #: modules/cover_stack/sui_cover_stack_sources.lua:225
 msgid "(missing)"
 msgstr "(em falta)"
@@ -55,6 +63,14 @@ msgstr "Percentagem da Bateria"
 
 msgid "Book Covers"
 msgstr "Capas dos Livros"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:455
+msgid "Books by year end (projection)"
+msgstr "Livros até ao fim do ano (projeção)"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:452
+msgid "Books finished this year"
+msgstr "Livros terminados este ano"
 
 msgid "Books with Description"
 msgstr "Livros com Descrição"
@@ -96,6 +112,10 @@ msgstr "Ordem da coleção"
 
 msgid "Colors, fonts and icons"
 msgstr "Cores, tipos de letra e ícones"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:505
+msgid "Consistency"
+msgstr "Consistência"
 
 msgid "Could not copy the image to this folder."
 msgstr "Não foi possível copiar a imagem para esta pasta."
@@ -177,6 +197,14 @@ msgstr "Pesquisa na biblioteca"
 
 msgid "List Progress Bar Style"
 msgstr "Estilo da Barra de Progresso na Lista"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:474
+msgid "Longest reading streak"
+msgstr "Maior sequência de leitura"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:475
+msgid "Longest streak"
+msgstr "Maior sequência"
 
 msgid ""
 "Look of the progress bars on the Home Screen. Library list progress bars set "
@@ -299,6 +327,10 @@ msgid_plural "READ %d YEARS AGO"
 msgstr[0] "LIDO HÁ %d ANO"
 msgstr[1] "LIDO HÁ %d ANOS"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:455
+msgid "Projection"
+msgstr "Projeção"
+
 #: modules/cover_stack/sui_cover_stack_sources.lua:498
 msgid "READ JUST NOW"
 msgstr "LIDO AGORA MESMO"
@@ -306,6 +338,10 @@ msgstr "LIDO AGORA MESMO"
 #: modules/cover_stack/sui_cover_stack_sources.lua:547
 msgid "Random collection"
 msgstr "Coleção aleatória"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:505
+msgid "Reading consistency, 14 days"
+msgstr "Consistência de leitura, 14 dias"
 
 #: modules/cover_stack/sui_cover_stack_sources.lua:290
 msgid "Recently added"
@@ -323,6 +359,14 @@ msgstr "Inverter Ordenação"
 #: screens/sui_menu.lua:4379
 msgid "Rounded"
 msgstr "Arredondado"
+
+#: screens/sui_menu.lua:2292
+msgid ""
+"Scrim over the wallpaper on the Home Screen and Custom Screens. 0% shows "
+"the wallpaper, 100% hides it."
+msgstr ""
+"Véu sobre o wallpaper no Ecrã Inicial e nos Ecrãs Personalizados. 0% mostra "
+"o wallpaper, 100% esconde-o."
 
 msgid "Search all subfolders"
 msgstr "Pesquisar em todas as subpastas"
@@ -358,6 +402,10 @@ msgstr "Pilha %1"
 msgid "Stacks per row"
 msgstr "Pilhas por linha"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:465
+msgid "Steady pace"
+msgstr "Ritmo estável"
+
 #: modules/sui_module_quote.lua:1474
 msgid "Strikethrough"
 msgstr "Texto tachado"
@@ -373,6 +421,14 @@ msgstr "Símbolo"
 #: modules/cover_stack/sui_cover_stack_sources.lua:291
 msgid "Title A–Z"
 msgstr "Título A–Z"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:465
+msgid "Trending down"
+msgstr "A descer"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:464
+msgid "Trending up"
+msgstr "A subir"
 
 #: modules/sui_module_quote.lua:1473
 msgid "Underline"
@@ -10638,9 +10694,21 @@ msgstr "agosto"
 msgid "average session (90 days)"
 msgstr "sessão média (90 dias)"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:456
+msgid "books by year end"
+msgstr "livros até ao fim do ano"
+
 #: modules/reading_stats/module_reading_stats.lua:448
 msgid "books finished"
 msgstr "livros concluídos"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:454
+msgid "books finished this year"
+msgstr "livros concluídos este ano"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:506
+msgid "consistency (14 days)"
+msgstr "consistência (14 dias)"
 
 #: modules/reading_stats/module_reading_stats.lua:441
 msgid "daily avg (7 days)"
@@ -10724,6 +10792,10 @@ msgstr "junho"
 msgid "last 12 weeks"
 msgstr "últimas 12 semanas"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:506
+msgid "last 14 days"
+msgstr "últimos 14 dias"
+
 #: modules/reading_stats/module_reading_stats.lua:441
 #: modules/reading_stats/module_reading_stats.lua:442
 msgid "last 7 days"
@@ -10743,6 +10815,10 @@ msgstr "mais recente"
 #: modules/reading_stats/module_reading_stats.lua:455
 msgid "longest session (90 days)"
 msgstr "sessão mais longa (90 dias)"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:475
+msgid "longest streak (days)"
+msgstr "maior sequência (dias)"
 
 #: screens/sui_stats_windows.lua:314 screens/sui_stats_windows.lua:1316
 msgid "mar"
@@ -11425,6 +11501,18 @@ msgid "The maximum of %d tab has been reached. Remove one first."
 msgid_plural "The maximum of %d tabs has been reached. Remove one first."
 msgstr[0] "Foi atingido o máximo de %d separador. Remova um primeiro."
 msgstr[1] "Foi atingido o máximo de %d separadores. Remova um primeiro."
+
+#: modules/reading_stats/sui_module_reading_stats.lua:461
+msgid "book"
+msgid_plural "books"
+msgstr[0] "livro"
+msgstr[1] "livros"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:480
+msgid "current: %1 day"
+msgid_plural "current: %1 days"
+msgstr[0] "atual: %1 dia"
+msgstr[1] "atual: %1 dias"
 
 #: modules/reading_stats/module_reading_stats.lua:454
 #: modules/reading_stats/module_reading_stats.lua:481

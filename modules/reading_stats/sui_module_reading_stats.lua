@@ -424,14 +424,17 @@ end
 -- weeks the heatmap shows).
 local HEAT_DAYS = 12 * 7
 
+-- Days the reading consistency covers, today included.
+local CONSISTENCY_DAYS = 14
+
 -- Per stat: `display_label` names it in menus; `value` and `label` (or
 -- `label_fn`) are the number and its description. Detailed cards also use
 -- `title` (card heading), `icon` (a SUIStyle.ICON name) and the optional
 -- `unit_fn`, a unit drawn small beside the value, `detail_value`, a value that
 -- replaces `value` on detailed cards, and `value_pct`, the size of
 -- the value relative to the regular one (for text wider than a number). `detail_title` and
--- `detail_label` override `title` and `label` on detailed cards, where the
--- heading already carries part of the description.
+-- `detail_label` (or `detail_label_fn`) override `title` and `label` on
+-- detailed cards, where the heading already carries part of the description.
 local STAT_MAP = {
     today_time  = { title = _("Today"), icon = "clock", display_label = _("Reading time today"),      value = function(s) return Text.formatDuration(s.today_secs) end,   label = _("of reading today"), detail_label = _("of reading") },
     today_pages = { title = _("Today"), icon = "page", display_label = _("Pages read today"),     value = function(s) return tostring(s.today_pages) end, label = _("pages read today"), detail_label = _("pages read") },
@@ -446,12 +449,36 @@ local STAT_MAP = {
                     detail_value = function(s) return "+" .. s.today_turns end, unit_fn = function() return _("today") end },
     total_time  = { title = _("All time"), icon = "clock", display_label = _("Total reading time"),   value = function(s) return Text.formatDuration(s.total_secs) end,   label = _("of reading, all time"), detail_label = _("of reading") },
     total_books = { title = _("All time"), icon = "book", display_label = _("Books finished"),  value = function(s) return tostring(s.total_books) end, label = _("books finished") },
+    books_year  = { title = _("This year"), icon = "book", display_label = _("Books finished this year"),
+                    value = function(s) return tostring(s.books_year) end,
+                    label = _("books finished this year"), detail_label = _("books finished") },
+    projection  = { title = _("Projection"), icon = "goal", display_label = _("Books by year end (projection)"),
+                    label = _("books by year end"),
+                    value = function(s)
+                        local books = s.projection.books
+                        return books > s.books_year and ("~" .. books) or tostring(books)
+                    end,
+                    unit_fn = function(s) return N_("book", "books", s.projection.books) end,
+                    detail_label_fn = function(s)
+                        local trend = s.projection.trend
+                        local text = trend == "up" and _("Trending up")
+                            or trend == "down" and _("Trending down") or _("Steady pace")
+                        return T(_("%1 · %2 so far"), text, s.books_year)
+                    end },
     streak      = { title = _("Streak"), icon = "streak", display_label = _("Reading streak"),            value = function(s) return s.streak > 0 and tostring(s.streak) or "—" end,
                     label_fn = function(s)
                         if s.streak == 0 then return _("no streak") end
                         return N_("day streak", "days streak", s.streak)
                     end,
                     unit_fn = function(s) return s.streak > 0 and N_("day", "days", s.streak) or nil end },
+    longest_streak = { title = _("Streak"), icon = "streak", display_label = _("Longest reading streak"),
+                       detail_title = _("Longest streak"), label = _("longest streak (days)"),
+                       value = function(s) return s.longest_streak > 0 and tostring(s.longest_streak) or "—" end,
+                       unit_fn = function(s) return s.longest_streak > 0 and N_("day", "days", s.longest_streak) or nil end,
+                       detail_label_fn = function(s)
+                           if s.streak == 0 then return _("no streak") end
+                           return T(N_("current: %1 day", "current: %1 days", s.streak), s.streak)
+                       end },
     session_longest = { title = _("Records"), icon = "clock", display_label = _("Longest session, 90 days"), label = _("longest session (90 days)"),
                         detail_title = _("Longest session"), detail_label = _("last 90 days"),
                         value = function(s) return s.rec_sessions > 0 and Text.formatDuration(s.rec_longest_secs) or "—" end },
@@ -474,6 +501,13 @@ local STAT_MAP = {
                     value = function(s)
                         -- Weekdays are numbered from Monday here, from Sunday in DateNames.
                         return s.chart_weekday_peak and DateNames.weekdayFull()[s.chart_weekday_peak % 7 + 1] or "—"
+                    end },
+    consistency = { title = _("Consistency"), icon = "calendar_select", display_label = _("Reading consistency, 14 days"),
+                    label = _("consistency (14 days)"), detail_label = _("last 14 days"),
+                    value = function(s) return s.consistency_active and (s.consistency_pct .. "%") or "—" end,
+                    unit_fn = function(s)
+                        return s.consistency_active
+                            and T(_("%1/%2 days"), s.consistency_active, CONSISTENCY_DAYS) or nil
                     end },
     activity_map = { title = _("Activity"), icon = "calendar_select", display_label = _("Reading days, 12 weeks"), label = _("days read (12 weeks)"),
                      detail_label = _("last 12 weeks"),
@@ -512,7 +546,7 @@ local STATUS_STAT_IDS = { status_unread = true, status_reading = true, status_ab
 local RECORD_STAT_IDS = { session_longest = true, session_avg = true, pages_per_hour = true, sessions = true }
 
 -- Stat ids backed by the finished-books ledger (SP.get() with needs_books).
-local BOOK_STAT_IDS = { total_books = true }
+local BOOK_STAT_IDS = { total_books = true, books_year = true, projection = true }
 
 -- True if one of the stat ids `ids` is in `set`.
 local function anyIn(ids, set)
@@ -624,10 +658,13 @@ local STAT_CHANGED_CAT = {
     pages_total = "timeseries",
     year_time   = "timeseries",
     streak      = "streak",
+    longest_streak = "streak",
     status_unread    = "status",
     status_reading   = "status",
     status_abandoned = "status",
     total_books = "books",
+    books_year  = "books",
+    projection  = "books",
     session_longest = "records",
     session_avg     = "records",
     pages_per_hour  = "records",
@@ -637,6 +674,7 @@ local STAT_CHANGED_CAT = {
     activity_map    = "charts",
     week_compare    = "charts",
     day_parts       = "charts",
+    consistency     = "charts",
 }
 
 -- The _changed categories a card of `stat_id` drawn in the style `mode`
@@ -665,16 +703,35 @@ for _, group in ipairs(Catalog.GROUPS) do
     end
 end
 
--- Stat values derived from the chart data, worked out the first time a card
--- reads them.
+-- Number of days with reading among the seconds per day `values`.
+local function daysRead(values)
+    local count = 0
+    for _i, secs in ipairs(values) do
+        if secs > 0 then count = count + 1 end
+    end
+    return count
+end
+
+-- Stat values derived from the gathered data, worked out the first time a
+-- card reads them.
 local DERIVED = {
     heat_days_read = function(stats)
-        if not stats.chart_days then return nil end
-        local count = 0
-        for _i, secs in ipairs(HD.lastDays(stats.chart_days, HEAT_DAYS, os.time())) do
-            if secs > 0 then count = count + 1 end
-        end
-        return count
+        return stats.chart_days and daysRead(HD.lastDays(stats.chart_days, HEAT_DAYS, os.time()))
+    end,
+    consistency_days = function(stats)
+        return stats.chart_days and HD.lastDays(stats.chart_days, CONSISTENCY_DAYS, os.time())
+    end,
+    consistency_active = function(stats)
+        return stats.consistency_days and daysRead(stats.consistency_days)
+    end,
+    consistency_pct = function(stats)
+        local active = stats.consistency_active
+        return active and math.floor(active * 100 / CONSISTENCY_DAYS + 0.5)
+    end,
+    projection = function(stats)
+        local SP = require("infra/stats/sui_stats_provider")
+        return require("modules/reading_stats/sui_projection").of(
+            stats.books_year, stats.books_recent, SP.RECENT_BOOK_DAYS, os.time())
     end,
     week_delta = function(stats)
         local days, week = stats.chart_days, stats.chart_week
@@ -722,8 +779,12 @@ local function _collectStats(ctx)
         today_turns = sp.today_turns or 0,
         year_secs   = sp.year_secs   or 0,
         total_books = sp.books_total or 0,
+        books_year  = sp.books_year  or 0,
+        books_months = sp.books_months,
+        books_recent = sp.books_recent or 0,
         streak      = sp.streak      or 0,
         streak_week = sp.streak_week,
+        longest_streak = sp.longest_streak or 0,
         status_unread    = (ctx.status_counts and ctx.status_counts.unread)    or 0,
         status_reading   = (ctx.status_counts and ctx.status_counts.reading)   or 0,
         status_abandoned = (ctx.status_counts and ctx.status_counts.abandoned) or 0,
@@ -931,6 +992,10 @@ local function _buildCardExtra(stat_id, stats, d, max_w, free_h, clr_blk, clr_su
     elseif kind == "year" then
         local year = stats.year_data
         return year and _buildBars(year.months, year.month, d, max_w, free_h, clr_blk)
+    elseif kind == "days14" then
+        return _buildBars(stats.consistency_days, CONSISTENCY_DAYS, d, max_w, free_h, clr_blk)
+    elseif kind == "months" then
+        return _buildBars(stats.books_months, os.date("*t").month, d, max_w, free_h, clr_blk)
     end
 end
 
@@ -1022,7 +1087,8 @@ local function _buildDetailedInner(stat_id, stats, d, clr_blk, clr_sub, card_w, 
         - d.dots_gap - d.body_gap)
     local body_content = _buildCardExtra(stat_id, stats, d, inner_w, body_h, clr_head, clr_sub, clr_accent and true or false)
         or UI.makeColoredText{
-            text = entry.detail_label or (entry.label_fn and entry.label_fn(stats) or entry.label),
+            text = entry.detail_label or (entry.detail_label_fn and entry.detail_label_fn(stats))
+                or (entry.label_fn and entry.label_fn(stats) or entry.label),
             face = d.face_lbl, bold = d.bold_lbl, fgcolor = clr_sub,
             max_width = inner_w, truncate_with_ellipsis = true,
         }
@@ -1139,13 +1205,14 @@ local function openReadingInsights()
 end
 
 --- Opens the detail window of the stat `sid`, if it has one
---- (total_books -> finished books, streak -> Streak Manager).
+--- (total_books and books_year -> finished books, streak and longest_streak
+--- -> Streak Manager).
 --- Shared by both tap handlers in build() below. Returns true if a
 --- detail window was opened.
 local function _openStatDetail(sid)
-    if sid == "total_books" then
+    if sid == "total_books" or sid == "books_year" then
         return _openStatsWindow("finished_books")
-    elseif sid == "streak" then
+    elseif sid == "streak" or sid == "longest_streak" then
         return _openStatsWindow("streak")
     end
     return false

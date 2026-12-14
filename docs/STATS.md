@@ -6,15 +6,15 @@ A grid of cards that you compose yourself. Pick the stats you want, grouped into
 
 - **Time** — today, week, month, year, daily average, all time.
 - **Pages**.
-- **Books** — finished, in progress, not started, abandoned.
-- **Habits** — streak, peak reading hour, most-read weekday, sessions, longest and average session, pages per hour.
+- **Books** — finished (all time and this year), year projection, in progress, not started, abandoned.
+- **Habits** — streak, longest streak, consistency (share of the last 14 days with reading), peak reading hour, most-read weekday, sessions, longest and average session, pages per hour.
 
 You can add several instances of the module, each with its own selection.
 
 ### Display styles
 
 - **Cards** — compact number cards.
-- **Detailed Cards** — adds charts: bars for the week and year, a heatmap, hour-of-day and weekday shares, and streak dots. When a card is too narrow for its chart it falls back to text. A row is as tall as its tallest card, and in a taller bento row the extra space is shared out between the rows of cards.
+- **Detailed Cards** — adds charts: bars for the week, the year, the books finished per month and the last 14 days, a heatmap, hour-of-day and weekday shares, and streak dots. When a card is too narrow for its chart it falls back to text. A row is as tall as its tallest card, and in a taller bento row the extra space is shared out between the rows of cards.
 - **List** — one line per stat.
 
 ### Card width and position
@@ -44,7 +44,7 @@ Every screen that shows a statistic reads it from one of these sources, so the h
 | Figure | Source |
 | --- | --- |
 | Daily history: time, pages, page turns and active days per day, week, month and year; streaks; heatmap days; Reading Insights totals; pages per month | `infra/stats/sui_stats_ledger.lua` (`Ledger.get`, `Snapshot`). Period totals come from `SP.periodTotals`; streak walks from `infra/stats/sui_stats_streak.lua`. |
-| Finished books, goals, books per month | `infra/stats/sui_stats_finished.lua` (`Finished.getFinishedBooks`, `Finished.countFinished`). |
+| Finished books, goals, books per month, books finished in the last 30 days (year projection) | `infra/stats/sui_stats_finished.lua` (`Finished.getFinishedBooks`, `Finished.countFinished`, `Finished.countFinishedBooks`). The projection itself is `modules/reading_stats/sui_projection.lua`. |
 | Per-book figures: days, time, pages read, time per page, book detail | `infra/stats/sui_stats_book.lua` (`BookStats.fetch`, `BookStats.fetchDetail`), capped by KOReader's statistics "max time per page". |
 | Reading sessions | `SP.getSessionRecords` (row-level query). |
 | Weekday × hour | `infra/stats/sui_stats_heatmap.lua` (row-level query). |

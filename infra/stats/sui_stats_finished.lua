@@ -369,23 +369,41 @@ function Finished.countFinished(books)
     return count
 end
 
---- Returns the counts for `year_str` and for all time. Manual books always
---- count towards their year; they count towards all time only when enabled.
-function Finished.countFinishedBooks(year_str)
+-- Month (1-12) of a "YYYY-MM..." completion stamp, nil without one.
+local function _monthOf(stamp)
+    local month = stamp and tonumber(stamp:match("^%d%d%d%d%-(%d%d)"))
+    return month and month >= 1 and month <= 12 and month or nil
+end
+
+--- Returns the counts for `year_str` and for all time, the counts of
+--- `year_str` by completion month (months[1..12]; books without a completion
+--- month count only towards the year) and, when `since` ("YYYY-MM-DD") is
+--- given, the count of the books completed on or after that day (nil
+--- otherwise). Manual books always count towards their year; they count
+--- towards all time only when enabled.
+function Finished.countFinishedBooks(year_str, since)
     local ledger     = _reconciledLedger()
     local store      = _finishedBooksStore()
     local preserve   = store.preserveGone()
     local manual_all = store.manualInAllTime()
     local year       = tonumber(year_str)
     local in_year, total = 0, 0
+    local months = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+    local recent = since and 0
     for _, entry in pairs(ledger.books) do
         if not entry.excluded and _isListed(entry, preserve) then
             local count = entry.count or 1
             if manual_all or not entry.manual then total = total + count end
-            if _storedYear(entry) == year then in_year = in_year + count end
+            if _storedYear(entry) == year then
+                in_year = in_year + count
+                local month = _yearOf(entry.finished) == year and _monthOf(entry.finished)
+                if month then months[month] = months[month] + count end
+            end
+            local day = recent and entry.finished and entry.finished:match("^%d%d%d%d%-%d%d%-%d%d")
+            if day and day >= since then recent = recent + count end
         end
     end
-    return in_year, total
+    return in_year, total, months, recent
 end
 
 --- Completion date a book's summary should carry. A book that is not
