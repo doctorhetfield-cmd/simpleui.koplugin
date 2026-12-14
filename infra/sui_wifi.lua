@@ -42,6 +42,16 @@ function M.isOn()
     return ok and on == true
 end
 
+-- True when Wi-Fi is on and the device has a network address. isOn() only
+-- tells that the radio is on, which is also the case when no network was
+-- joined after a resume. Reports "connected" when the state can't be read.
+function M.isConnected()
+    if not M.isOn() then return false end
+    if _hint ~= nil then return true end
+    local ok, connected = pcall(function() return getNetworkMgr():isConnected() end)
+    return not ok or connected == true
+end
+
 -- Rebuilds every Wi-Fi indicator. After a toggle: bottom bars, the topbar
 -- (when it shows Wi-Fi) and the live screens. After a network event: the
 -- bottom bars only while the reader is open, otherwise also the live screens.
@@ -79,7 +89,7 @@ local function _watch()
     end
     _hint = nil
     -- Nothing to redraw when the real state matches what was shown.
-    if M.isOn() then return end
+    if M.isConnected() then return end
     -- The instance tapped may be gone by now (FM closed for a book).
     local plugin = UI.getLivePlugin()
     -- While suspended the screens are restored on resume.
