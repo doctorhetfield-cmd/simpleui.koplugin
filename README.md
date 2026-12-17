@@ -30,10 +30,10 @@ A clean, distraction-free UI plugin for KOReader. SimpleUI adds a **dedicated Ho
 
 
 <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px; max-width: 1000px; justify-content: center;">
-<img src="https://github.com/user-attachments/assets/273ce811-cd3f-4509-81ea-e6bd6aa70888" width="24%" alt="simpleUI1" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/ac7935af-5fe4-41f7-806d-e7cdaa294921" width="24%" alt="simpleUI1" style="object-fit: contain;" />
 <img src="https://github.com/user-attachments/assets/85486a7e-9650-41ec-b617-f9bb7d6320c8" width="24%" alt="simpleUI2" style="object-fit: contain;" />
 <img src="https://github.com/user-attachments/assets/aab08379-f402-4a08-942d-b9cdbf88e325" width="24%" alt="simpleUI3" style="object-fit: contain;" />
-<img src="https://github.com/user-attachments/assets/53facc22-a70e-4d4e-8c84-9ce41a3025b8" width="24%" alt="simpleUI4" style="object-fit: contain;" />
+<img src="https://github.com/user-attachments/assets/09bc3950-d681-4246-ba3e-823f4e712d05" width="24%" alt="simpleUI4" style="object-fit: contain;" />
 <img src="https://github.com/user-attachments/assets/d8a4f941-c388-4ed7-9121-15fdbad8c66f" width="24%" alt="simpleUI5" style="object-fit: contain;" />
 <img src="https://github.com/user-attachments/assets/5107c6c0-cdc0-41e9-a5ad-3d41c423ff9b" width="24%" alt="simpleUI6" style="object-fit: contain;" />
 <img src="https://github.com/user-attachments/assets/d0e2e4fb-f973-40e4-9a26-2c3576a4b98e" width="24%" alt="simpleUI7" style="object-fit: contain;" />
