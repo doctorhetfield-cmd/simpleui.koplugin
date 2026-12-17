@@ -453,18 +453,8 @@ local function wrapBackingAndBadge(content, count, d, settings, pfx, label)
     local paint_text = badge_text.paintTo
     badge_text.paintTo = function(self, bb, x, y) paint_text(self, bb, x, y + 1) end
 
-    local badge = FrameContainer:new{
-        bordersize = SUIStyle.BADGE_BORDER_SZ,
-        color      = SUIStyle.BADGE_BORDER_CLR,
-        background = bg_color,
-        radius     = math.floor(d.badge_sz / 2),
-        padding    = 0,
-        dimen      = Geom:new{ w = d.badge_sz, h = d.badge_sz },
-        CenterContainer:new{
-            dimen = Geom:new{ w = d.badge_sz, h = d.badge_sz },
-            badge_text,
-        },
-    }
+    local badge = CoverWidgets.buildBadgeFrame(d.badge_sz, d.badge_sz, math.floor(d.badge_sz / 2),
+        bg_color, fg_color, badge_text)
     local at_bottom = settings.badgePosition(pfx) == "bottom"
     badge.overlap_offset = {
         d.backing.left + d.cover_w - d.badge_sz - d.badge_margin,

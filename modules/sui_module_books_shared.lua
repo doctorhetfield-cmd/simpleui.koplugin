@@ -217,9 +217,9 @@ end
 -- getBookCover
 -- ---------------------------------------------------------------------------
 local function buildBookCover(w, h, filepath)
-    -- Reserve 1px on each side for the border: request a bb that is 2px smaller.
-    local inner_w = math_max(1, w - 2)
-    local inner_h = math_max(1, h - 2)
+    -- Leave room for the border on every side.
+    local inner_w = math_max(1, w - 2 * SUIStyle.BADGE_BORDER_SZ)
+    local inner_h = math_max(1, h - 2 * SUIStyle.BADGE_BORDER_SZ)
     local bb = Config.getStretchedCoverBB(filepath, inner_w, inner_h)
     if not bb then return nil end
     local ok, img = pcall(function()
@@ -240,7 +240,7 @@ local function buildBookCover(w, h, filepath)
         }
     end)
     if not (ok and img) then return nil end
-    -- padding=0 + bordersize=1: the FrameContainer outer size is inner_w+2 × inner_h+2 = w×h.
+    -- The border around the image brings the frame to w × h.
     return FrameContainer:new{
         bordersize = SUIStyle.BADGE_BORDER_SZ, color = SUIStyle.COLOR.text_primary,
         padding    = 0, margin = 0,
@@ -270,8 +270,8 @@ end
 -- comment above for why that's both cheaper and correct there).
 -- ---------------------------------------------------------------------------
 local function buildCroppedBookCover(w, h, filepath, align)
-    local inner_w = math_max(1, w - 2)
-    local inner_h = math_max(1, h - 2)
+    local inner_w = math_max(1, w - 2 * SUIStyle.BADGE_BORDER_SZ)
+    local inner_h = math_max(1, h - 2 * SUIStyle.BADGE_BORDER_SZ)
     local bb = Config.getCroppedCoverBB(filepath, inner_w, inner_h, align)
     if not bb then return nil end
     local ok, img = pcall(function()
@@ -339,7 +339,7 @@ function SH.progressBadgeDesc(bd, eff_size, color)
     if not has_progress then return nil end
     local CW = getCoverWidgets()
     if not CW then return nil end
-    return CW.buildProgressBadgeDesc(eff_size, bd.status, bd.percent, SUIStyle.BADGE_BORDER_SZ,
+    return CW.buildProgressBadgeDesc(eff_size, bd.status, bd.percent,
         _resolveProgressBadgeColor(color))
 end
 
@@ -359,9 +359,10 @@ function SH.coverBadgeDesc(bd, cw, ch, opts)
     if ref_h and ref_h > 0 and ref_w and ref_w > 0 then
         base_min, fit = math_min(ref_w, ref_h), ch / ref_h
     end
-    local edge_margin = math_max(1, math_floor(base_min * 0.08 * fit))
-    local eff_size    = math_max(8, math_floor(base_min * 0.14 * fit * ((opts.scale_pct or 100) / 100)))
-    return SH.progressBadgeDesc(bd, eff_size, opts.color), edge_margin
+    local eff_size = math_max(8, math_floor(base_min * 0.14 * fit * ((opts.scale_pct or 100) / 100)))
+    local desc     = SH.progressBadgeDesc(bd, eff_size, opts.color)
+    if not desc then return nil end
+    return desc, math_max(1, math_floor(base_min * getCoverWidgets().PROGRESS_INSET * fit))
 end
 
 function SH.applyProgressBadge(cover_widget, bd, cw, ch, opts)

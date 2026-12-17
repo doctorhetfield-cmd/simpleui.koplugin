@@ -495,8 +495,8 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
         if wg then
             local sz = wg:getSize()
             -- Flush with the top edge (0, not margin); wider inset from
-            -- the right edge (edge_margin).
-            wg.overlap_offset = { cw - sz.w - edge_margin, 0 }
+            -- the right edge.
+            wg.overlap_offset = { cw - sz.w - math.max(1, math.floor(cell_min * CW.PROGRESS_INSET)), 0 }
             overlap[#overlap + 1] = wg
             badges_added = true
         end
@@ -862,8 +862,11 @@ function GridRenderer.build(w, ctx, opts)
         -- while the round percent-overlay is active; otherwise cover_widget
         -- is still exactly cw × ch here, so no extra height bookkeeping is
         -- needed.
+        local badged = false
         if badge_cfg then
-            cover_widget = GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, badge_cfg)
+            local bare = cover_widget
+            cover_widget = GridRenderer.applyBadges(bare, bd, fp, cw, ch, badge_cfg)
+            badged = cover_widget ~= bare
         end
 
         local cell = VerticalGroup:new{ align = "center", cover_widget }
@@ -983,7 +986,9 @@ function GridRenderer.build(w, ctx, opts)
         -- align/stretch fields dropped: SH.getBookCover is stretch-only now
         -- (infra/sui_cover_cache.lua), there's no crop alignment or elastic
         -- tolerance left to carry through to updateCovers below.
-        if use_overlay then
+        -- With something drawn over it, the cover is the first layer of
+        -- cover_widget; a cover that loads later replaces that layer only.
+        if use_overlay or badged then
             cover_slots[#cover_slots+1] = { container = cover_widget, idx = 1, fp = fp, w = cw, h = ch }
         else
             cover_slots[#cover_slots+1] = { container = cell, idx = 1, fp = fp, w = cw, h = ch }

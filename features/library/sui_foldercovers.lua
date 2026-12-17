@@ -1557,7 +1557,7 @@ function M.install()
                     math.min(self.width or 40, self.height or 40) * 0.14 * badge_scale))
                     local prog_desc = CoverWidgets.buildProgressBadgeDesc(
                         eff_size, self.status, self.percent_finished,
-                        SUIStyle.BADGE_BORDER_SZ, CE.getColor("progress"))
+                        CE.getColor("progress"))
                     if prog_desc then self._fc_progress_bb = prog_desc end
                 end
             end
@@ -1900,11 +1900,12 @@ function M.install()
             if prog_desc then
                 local fr     = prog_desc.border
                 local rect_w = prog_desc.bw + 2 * fr
+                local inset  = math.floor(math.min(fw, fh) * CoverWidgets.PROGRESS_INSET)
                 local badge_x
                 if BD.mirroredUILayout() then
-                    badge_x = fx + _BADGE_RIGHT_INSET
+                    badge_x = fx + inset
                 else
-                    badge_x = fx + fw - rect_w - _BADGE_RIGHT_INSET
+                    badge_x = fx + fw - rect_w - inset
                 end
                 CoverWidgets.drawProgressBadge(bb, badge_x, fy, prog_desc)
             end
@@ -1948,13 +1949,6 @@ function M.install()
                     CoverWidgets.paintCornerRibbon(bb,
                         cover_left, cover_right, fy, fh,
                         span, band_thick, _("New"), font_sz, self._fc_new_color)
-                    -- Repaint cover border over ribbon so it isn't obscured.
-                local brd = SUIStyle.BADGE_BORDER_SZ
-                    if brd > 0 then
-                        local bclr = SUIStyle.COLOR.text_primary
-                        bb:paintRect(cover_left,  fy, fw,  brd,  bclr)  -- top edge
-                        bb:paintRect(cover_right - brd, fy, brd, fh, bclr)  -- right edge
-                    end
                 end
             end
         end
