@@ -1090,6 +1090,10 @@ msgstr "Um ano inteiro de páginas não lidas à espera."
 msgid "AM"
 msgstr "AM"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:1236
+msgid "Abandoned"
+msgstr "Abandonado"
+
 #: screens/sui_menu.lua:4514 screens/sui_settings_window.lua:209
 #: screens/sui_settings_window.lua:934
 msgid "About"
@@ -4850,6 +4854,10 @@ msgstr "Na cama."
 msgid "In big letters."
 msgstr "Em letras grandes."
 
+#: modules/reading_stats/sui_module_reading_stats.lua:1233
+msgid "In progress"
+msgstr "Em andamento"
+
 #: features/library/cover_editor/sui_cover_search.lua:300
 msgid "Include Apple Books"
 msgstr "Incluir Apple Books"
@@ -5333,6 +5341,10 @@ msgstr "Botões da Biblioteca"
 #: features/sui_presets.lua:217
 msgid "Library View"
 msgstr "Visualização de Biblioteca"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:615
+msgid "Library by status"
+msgstr "Biblioteca por status"
 
 #: screens/sui_menu.lua:2814
 msgid ""
@@ -6467,6 +6479,10 @@ msgstr "Nem um livro sem abrir. Que exibicionismo."
 msgid "Not set"
 msgstr "Não definida"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:1234
+msgid "Not started"
+msgstr "Não iniciado"
+
 #: modules/critter/game_lines.lua:45
 msgid "Not this time."
 msgstr "Dessa vez não."
@@ -7425,6 +7441,10 @@ msgstr "Leia um pouco hoje para começar uma nova."
 #: modules/critter/phrases.lua:154
 msgid "Read again tomorrow to keep it going."
 msgstr "Leia novamente amanhã para manter a sequência."
+
+#: modules/reading_stats/sui_module_reading_stats.lua:616
+msgid "Read and to-read piles"
+msgstr "Pilhas de lidos e para ler"
 
 #: modules/critter/challenge.lua:200
 msgid "Read before %d:00?"
@@ -10774,7 +10794,7 @@ msgstr "código hex, ex. E001"
 
 #: modules/reading_stats/module_reading_stats.lua:497
 msgid "in progress"
-msgstr "a ler"
+msgstr "em andamento"
 
 #: screens/sui_stats_windows.lua:314 screens/sui_stats_windows.lua:1316
 msgid "jan"
@@ -10944,6 +10964,12 @@ msgstr "páginas/hora (90 dias)"
 msgid "peak reading hour"
 msgstr "hora de leitura preferida"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:1344
+msgid "read"
+msgid_plural "read"
+msgstr[0] "lido"
+msgstr[1] "lidos"
+
 #: modules/reading_stats/module_reading_stats.lua:466
 msgid "reading sessions (90 days)"
 msgstr "sessões de leitura (90 dias)"
@@ -10960,6 +10986,10 @@ msgstr "set"
 msgid "september"
 msgstr "setembro"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:1345
+msgid "to read"
+msgstr "para ler"
+
 #: modules/reading_stats/module_reading_stats.lua:446
 msgid "today"
 msgstr "hoje"
@@ -10970,7 +11000,7 @@ msgstr "total de páginas viradas"
 
 #: modules/reading_stats/module_reading_stats.lua:496
 msgid "unread"
-msgstr "por ler"
+msgstr "não lidos"
 
 #: modules/reading_stats/module_reading_stats.lua:482
 msgid "vs last week"
@@ -11520,6 +11550,12 @@ msgid_plural "books"
 msgstr[0] "livro"
 msgstr[1] "livros"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:618
+msgid "book to read"
+msgid_plural "books to read"
+msgstr[0] "livro para ler"
+msgstr[1] "livros para ler"
+
 #: modules/reading_stats/sui_module_reading_stats.lua:480
 msgid "current: %1 day"
 msgid_plural "current: %1 days"
@@ -11679,10 +11715,6 @@ msgstr "autores"
 msgid "books in library"
 msgstr "livros na biblioteca"
 
-#: modules/reading_stats/sui_module_reading_stats.lua:606
-msgid "finished"
-msgstr "concluídos"
-
 #: modules/reading_stats/sui_module_reading_stats.lua:588
 #: modules/reading_stats/sui_module_reading_stats.lua:594
 msgid "nothing read a year ago"
@@ -11730,24 +11762,6 @@ msgid_plural "%1 over %2 days"
 msgstr[0] "%1 em %2 dia"
 msgstr[1] "%1 em %2 dias"
 
-#: modules/reading_stats/sui_module_reading_stats.lua:1139
-msgid "%1 done"
-msgid_plural "%1 done"
-msgstr[0] "%1 concluído"
-msgstr[1] "%1 concluídos"
-
-#: modules/reading_stats/sui_module_reading_stats.lua:1141
-msgid "%1 new"
-msgid_plural "%1 new"
-msgstr[0] "%1 novo"
-msgstr[1] "%1 novos"
-
-#: modules/reading_stats/sui_module_reading_stats.lua:1142
-msgid "%1 dropped"
-msgid_plural "%1 dropped"
-msgstr[0] "%1 abandonado"
-msgstr[1] "%1 abandonados"
-
 #: modules/reading_stats/sui_module_reading_stats.lua:615
 msgid "author"
 msgid_plural "authors"
@@ -11765,6 +11779,10 @@ msgstr[1] "séries"
 #: modules/reading_stats/sui_module_reading_stats.lua:602
 msgid "%1 finished · %2 in progress"
 msgstr "%1 concluídos · %2 em andamento"
+
+#: modules/reading_stats/sui_module_reading_stats.lua:609
+msgid "%1 of %2"
+msgstr "%1 de %2"
 
 #: modules/reading_stats/sui_module_reading_stats.lua:543
 #: modules/reading_stats/sui_module_reading_stats.lua:557
@@ -11789,12 +11807,6 @@ msgstr "Toque para definir uma meta"
 #: modules/reading_stats/sui_module_reading_stats.lua:583
 msgid "What you read a year ago"
 msgstr "O que você leu há um ano"
-
-#: modules/reading_stats/sui_module_reading_stats.lua:1140
-msgid "%1 reading"
-msgid_plural "%1 reading"
-msgstr[0] "%1 lendo"
-msgstr[1] "%1 lendo"
 
 #: modules/sui_module_reading_goals.lua:1378
 msgid "  Set Goal  (%d day/week)"

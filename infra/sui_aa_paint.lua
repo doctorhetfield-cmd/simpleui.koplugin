@@ -526,4 +526,75 @@ function M.strokeRoundedRect(bb, x, y, w, h, radius, thickness, color)
     return true
 end
 
+-- Blits the two corner quadrants of `mask` on one side ("top", "left" or
+-- "right") of (x, y, w, h). Returns false when the buffer cannot colour-blit.
+local function _blitSideCorners(bb, mask, x, y, w, h, r, side, color)
+    local blit = bb.colorblitFromRGB32 or bb.colorblitFrom
+    if not blit then return false end
+    local far_x, far_y = x + w - r, y + h - r
+    if side ~= "right" then blit(bb, mask, x, y, 0, 0, r, r, color) end
+    if side ~= "left" then blit(bb, mask, far_x, y, r, 0, r, r, color) end
+    if side == "left" then
+        blit(bb, mask, x, far_y, 0, r, r, r, color)
+    elseif side == "right" then
+        blit(bb, mask, far_x, far_y, r, r, r, r, color)
+    end
+    return true
+end
+
+-- Corner radius that fits on one side of a w x h rectangle.
+local function _fitSideRadius(radius, w, h, side)
+    if side == "top" then return math.min(math.floor(radius), math.floor(w / 2), h) end
+    return math.min(math.floor(radius), w, math.floor(h / 2))
+end
+
+-- Fills the opaque rectangle (x, y, w, h) with anti-aliased rounded corners on
+-- one side only ("top", "left" or "right"); they are square when they cannot be
+-- drawn.
+function M.fillRoundedSide(bb, x, y, w, h, radius, side, color)
+    local r = _fitSideRadius(radius, w, h, side)
+    if r > 0 then
+        local mask = RasterCache.get("corner_fill", _maskKey(r, 255), _buildFillMask, r, 255).bb
+        if not _blitSideCorners(bb, mask, x, y, w, h, r, side, color) then r = 0 end
+    end
+    if side == "top" then
+        M.fillRect(bb, x + r, y,     w - 2 * r, r,     color, 255)
+        M.fillRect(bb, x,     y + r, w,         h - r, color, 255)
+    else
+        local left = side == "left"
+        M.fillRect(bb, left and x or x + w - r, y + r, r,     h - 2 * r, color, 255)
+        M.fillRect(bb, left and x + r or x,     y,     w - r, h,         color, 255)
+    end
+end
+
+-- Draws an opaque border of `thickness` inside (x, y, w, h) along one side
+-- ("top" or "left"), with anti-aliased rounded corners, and the two sides next
+-- to it; the opposite side is open. No two parts overlap, so the edges keep
+-- their coverage where the corners meet the straight lines.
+function M.strokeRoundedSide(bb, x, y, w, h, radius, thickness, side, color)
+    local r = _fitSideRadius(radius, w, h, side)
+    local depth = thickness   -- how far the rounded side reaches into the shape
+    if r > thickness then
+        local mask = RasterCache.get("corner_stroke", _maskKey(r, thickness), _buildStrokeMask, r, thickness).bb
+        if _blitSideCorners(bb, mask, x, y, w, h, r, side, color) then depth = r end
+    end
+    if side == "top" then
+        if depth > thickness then
+            M.fillRect(bb, x + r, y, w - 2 * r, thickness, color, 255)
+        else
+            M.fillRoundedSide(bb, x, y, w, thickness, r, side, color)
+        end
+        M.fillRect(bb, x,                 y + depth, thickness, h - depth, color, 255)
+        M.fillRect(bb, x + w - thickness, y + depth, thickness, h - depth, color, 255)
+    else
+        if depth > thickness then
+            M.fillRect(bb, x, y + r, thickness, h - 2 * r, color, 255)
+        else
+            M.fillRoundedSide(bb, x, y, thickness, h, r, side, color)
+        end
+        M.fillRect(bb, x + depth, y,                 w - depth, thickness, color, 255)
+        M.fillRect(bb, x + depth, y + h - thickness, w - depth, thickness, color, 255)
+    end
+end
+
 return M

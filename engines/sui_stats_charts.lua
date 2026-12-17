@@ -29,6 +29,15 @@
 --   local bar = Charts.progress{ done = 3, total = 12, mark = 5, w = avail_w, avail_h = h,
 --                                bar_h = max_h, color = c }   -- mark: expected amount, optional
 --
+--   local shelf = Charts.shelf{ done = 123, reading = 12, total = 372, w = avail_w, avail_h = h,
+--                               color = c }   -- books on a shelf: solid, leaning and outlined
+--
+--   local book = Charts.ribbonBook{ done = 123, total = 372, w = avail_w, avail_h = h,
+--                                   color = c }   -- closed book, its bookmark at done / total
+--
+--   local piles = Charts.piles{ done = 123, left = 246, w = avail_w, avail_h = h, color = c }
+--   piles.second_x   -- where the second pile starts, relative to the first
+--
 --   local x, y, w, h = Charts.clipRect(buf_w, buf_h, x, y, w, h)  -- nil when outside
 --
 -- Dot states: "read" (filled), "frozen" (ring) and anything else (faint).
@@ -77,6 +86,36 @@ local DRUM_RADIUS_PCT = 0.22 -- corner radius of a drum, relative to its width
 local DRUM_DIGIT_PCT = 0.62  -- digit size, relative to the drum height
 local DRUM_PITCH_PCT = 0.8   -- distance between two digits on a turning drum, relative to its height
 local DRUM_ROLL_PCT  = 0.3   -- how far the turning drum has moved to its next digit, relative to the pitch
+
+local MIN_SHELF_H    = 24    -- px; a shelf or a book shorter than this is not legible
+local SPINE_RATIO    = 0.17  -- width unit of the spines, relative to the shelf height
+local SPINE_W        = { 1.5, 1, 1.9, 1.2, 0.9, 1.6, 1.1, 2, 1.3, 1, 1.7 }  -- spine widths, in units, in turn
+local SPINE_H        = { 0.94, 0.78, 1, 0.7, 0.88, 0.82, 0.98, 0.74, 0.9, 0.8, 0.96 }  -- spine heights, relative to the shelf
+local SPINE_GAP      = 0.1   -- gap between spines, in units
+local SPINE_BANDS    = { 0.16, 0.78 }  -- bands across a finished spine, from its top, relative to its height
+local LEAN_W         = 1.2   -- thickness of the leaning book, in units
+local LEAN_RUN       = 0.26  -- how far its top leans, relative to the shelf height
+local LEAN_H         = 0.86  -- its height, relative to the shelf height
+local BOOK_ROUND     = 0.28  -- corner radius of the books on a shelf or a pile, relative to the thinnest one
+
+local MARK_LIFT      = 0.07  -- how far the bookmark rises over the book, relative to the full height
+local MARK_HANG      = 0.2   -- how far it hangs under the book
+local MARK_W         = 0.38  -- its width
+local MARK_ROUND     = 0.12  -- rounding of its corners, relative to its width
+local MARK_NOTCH     = 0.32  -- depth of the notch in its end, relative to its width
+local SPINE_ROUND    = 0.15  -- corner radius of the spine of the closed book, relative to the book height
+local SPINE_T        = 2     -- thickness of that spine, relative to the covers
+local COVER_T        = 2     -- thickness of the covers, relative to the outline
+local PAGE_LINE_STEP = 3     -- distance between the page lines, relative to the outline
+local PAGE_ALPHA     = 110   -- 0-255 ink of the page lines
+local READ_ALPHA     = 95    -- 0-255 ink of the pages before the bookmark
+
+local PILE_BOOKS  = 9     -- books of the taller pile
+local PILE_W      = 0.42  -- width of a pile, relative to the width of both
+local PILE_RATIO  = 1.4   -- widest a pile gets, relative to its height
+local PILE_SPREAD = 1.5   -- start of the second pile when there is room to spare, in pile widths
+local PILE_LEFT   = { 0, 0.08, 0.02, 0.1, 0.04, 0, 0.09, 0.03, 0.06 }   -- left edge of each book, from
+local PILE_RIGHT  = { 0.05, 0, 0.1, 0.02, 0.08, 0.04, 0, 0.1, 0.06 }    -- the bottom, and right margin, relative to the pile
 
 local MIN_SEGMENT_W = 3     -- px; narrowest share segment drawn for a non-zero value
 local SEGMENT_GAP   = 2     -- space between share segments (px)
@@ -604,6 +643,265 @@ function Charts.progress(opts)
         if mark_x then
             AAPaint.fillRect(bb, x + mark_x, y, PROGRESS_MARK_W, bar_h + 2 * pad, color, FULL_ALPHA)
         end
+    end
+
+    return widget
+end
+
+-- The books of a shelf `w` x `h` standing for a library of `total` books: an
+-- array of { kind, x, w, h } with kind "done", "reading" or "left", left to right.
+-- The done ones take their share of the shelf and one leaning book stands for
+-- those being read; a status with books always keeps a place, and a library
+-- smaller than the shelf shows each of its books. `line` is the outline (px).
+function Charts.shelfBooks(done, reading, total, w, h, line)
+    local unit = math.max(line * 5, h * SPINE_RATIO)
+    local gap  = math.max(1, math.floor(unit * SPINE_GAP))
+    local lean = reading > 0 and 1 or 0
+    local lean_w = math.floor(h * LEAN_RUN) + math.floor(unit * LEAN_W)
+    local room = w - lean * (lean_w + 2 * gap)
+
+    -- Upright books that fit beside the leaning one.
+    local widths, used = {}, 0
+    while #widths + lean < total do
+        local bw = math.floor(unit * SPINE_W[#widths % #SPINE_W + 1])
+        if used + bw > room then break end
+        widths[#widths + 1] = bw
+        used = used + bw + gap
+    end
+    local count = #widths + lean
+    -- A full shelf reaches its end: the spines share the space left over.
+    if count < total and #widths > 0 then
+        local extra = math.floor((room - used + gap) / #widths)
+        for i = 1, #widths do widths[i] = widths[i] + math.max(0, extra) end
+    end
+    local left  = total - done - reading
+    local solid = done > 0 and math.max(1, math.floor(done / total * count + 0.5)) or 0
+    solid = math.max(0, math.min(solid, count - lean - (left > 0 and 1 or 0)))
+
+    local books, x, upright = {}, 0, 0
+    for i = 1, count do
+        if lean == 1 and i == solid + 1 then
+            x = x + gap
+            books[i] = { kind = "reading", x = x, w = lean_w, h = math.floor(h * LEAN_H) }
+            x = x + lean_w + gap
+        else
+            upright = upright + 1
+            books[i] = { kind = i <= solid and "done" or "left", x = x, w = widths[upright],
+                         h = math.floor(h * SPINE_H[(upright - 1) % #SPINE_H + 1]) }
+            x = x + widths[upright] + gap
+        end
+    end
+    return books
+end
+
+-- Corner radius of books whose thinnest one is `thick` px: wide enough to show
+-- inside an outline of `line` px, never enough to round a whole end.
+local function bookRadius(thick, line)
+    return math.min(math.max(line + 1, math.floor(thick * BOOK_ROUND)), math.floor(thick / 3))
+end
+
+-- A spine of a finished book: solid, with its head rounded and two bands left in
+-- the background.
+local function paintSpine(bb, x, y, w, h, radius, line, color)
+    local top = y
+    for i, at in ipairs(SPINE_BANDS) do
+        local band = y + math.floor(h * at)
+        AAPaint.fillRoundedSide(bb, x, top, w, band - top, i == 1 and radius or 0, "top", color)
+        AAPaint.fillRect(bb, x, band, line, line, color, FULL_ALPHA)
+        AAPaint.fillRect(bb, x + w - line, band, line, line, color, FULL_ALPHA)
+        top = band + line
+    end
+    AAPaint.fillRect(bb, x, top, w, y + h - top, color, FULL_ALPHA)
+end
+
+-- The book being read, in the w x h box at (x, y): it leans to the right, outlined
+-- in `color` and filled with `fill`. Both layers grow the same outline, the one
+-- through the centres of the corners, so their corners are concentric.
+local function paintLeaning(bb, x, y, w, h, thick, radius, line, color, fill)
+    local left, top, right, bottom = x + radius, y + radius, x + w - radius, y + h - radius
+    thick = thick - 2 * radius
+    local drop = thick * LEAN_RUN / LEAN_H
+    local pts = { right - thick, top, right, top + drop, left + thick, bottom, left, bottom - drop }
+    AAPaint.fillPolygon(bb, pts, radius, color, x, y, x + w - 1, y + h - 1)
+    AAPaint.fillPolygon(bb, pts, radius - line, fill, x, y, x + w - 1, y + h - 1)
+end
+
+-- Shelf of books (see Charts.shelfBooks): solid spines for the finished books,
+-- a leaning one for those being read and outlines for the rest.
+-- opts: done, reading, total, w (px), avail_h (px; the height of the widget), color.
+-- Returns nil without books or when avail_h cannot hold a legible shelf.
+function Charts.shelf(opts)
+    if opts.total <= 0 or opts.avail_h < MIN_SHELF_H then return nil end
+    local color, w, h = opts.color, opts.w, opts.avail_h
+    local line  = math.max(1, Screen:scaleBySize(1))
+    local books = Charts.shelfBooks(opts.done, opts.reading, opts.total, w, h - line, line)
+    local lean_color = Charts.fade(color)
+    local lean_run = math.floor(h * LEAN_RUN)
+    local thinnest = w
+    for _, book in ipairs(books) do
+        thinnest = math.min(thinnest, book.kind == "reading" and book.w - lean_run or book.w)
+    end
+    local radius = bookRadius(thinnest, line)
+    local widget = WidgetContainer:new{}
+    widget.dimen = Geom:new{ w = w, h = h }
+
+    function widget:getSize()
+        return self.dimen
+    end
+
+    function widget:paintTo(bb, x, y)
+        self.dimen.x, self.dimen.y = x, y
+        local board = y + h - line
+        for _, book in ipairs(books) do
+            local bx, by = x + book.x, board - book.h
+            if book.kind == "done" then
+                paintSpine(bb, bx, by, book.w, book.h, radius, line, color)
+            elseif book.kind == "left" then
+                AAPaint.strokeRoundedSide(bb, bx, by, book.w, book.h, radius, line, "top", color)
+            else
+                paintLeaning(bb, bx, by, book.w, book.h, book.w - lean_run, radius, line, color, lean_color)
+            end
+        end
+        AAPaint.fillRect(bb, x, board, w, line, color, FULL_ALPHA)
+    end
+
+    return widget
+end
+
+-- Books drawn in the piles standing for `done` and `left` books: the exact counts
+-- when both fit, else the larger one fills its pile and the other is in
+-- proportion, with a book at least when it has any.
+function Charts.pileBooks(done, left)
+    local most = math.max(done, left)
+    if most <= PILE_BOOKS then return done, left end
+    local function books(n)
+        return n > 0 and math.max(1, math.floor(n / most * PILE_BOOKS + 0.5)) or 0
+    end
+    return books(done), books(left)
+end
+
+-- A book lying on a pile, solid or outlined: its rounded spine on the left and, on
+-- the right, the covers reaching `line` px past the pages.
+local function paintLyingBook(bb, x, y, w, h, radius, line, color, solid)
+    if solid then
+        AAPaint.fillRoundedSide(bb, x, y, w - line, h, radius, "left", color)
+        AAPaint.fillRect(bb, x + w - line, y, line, line, color, FULL_ALPHA)
+        AAPaint.fillRect(bb, x + w - line, y + h - line, line, line, color, FULL_ALPHA)
+    else
+        AAPaint.strokeRoundedSide(bb, x, y, w, h, radius, line, "left", color)
+        AAPaint.fillRect(bb, x + w - 2 * line, y + line, line, h - 2 * line, color, FULL_ALPHA)
+    end
+end
+
+-- Two piles of books on a table: solid books for `done`, outlined for `left`.
+-- opts: done, left, w (px), avail_h (px; the height of the widget), color.
+-- The widget tells where the second pile starts in `second_x`. Returns nil
+-- without books or when avail_h cannot hold legible piles.
+function Charts.piles(opts)
+    local line = math.max(1, Screen:scaleBySize(1))
+    local color, w, h = opts.color, opts.w, opts.avail_h
+    local book_h = math.floor((h - line) / PILE_BOOKS)
+    if opts.done + opts.left <= 0 or book_h < 2 * line + 2 then return nil end
+    local done, left = Charts.pileBooks(opts.done, opts.left)
+    local pile_w = math.floor(math.min(w * PILE_W, h * PILE_RATIO))
+    local radius = bookRadius(book_h - 1, line)
+    local widget = WidgetContainer:new{}
+    widget.dimen = Geom:new{ w = w, h = h }
+    widget.second_x = math.min(w - pile_w, math.floor(pile_w * PILE_SPREAD))
+
+    function widget:getSize()
+        return self.dimen
+    end
+
+    local function paintPile(bb, x, table_y, count, solid)
+        for i = 1, count do
+            local from = math.floor(PILE_LEFT[i] * pile_w)
+            local bw = pile_w - from - math.floor(PILE_RIGHT[i] * pile_w)
+            local by = table_y - i * book_h
+            paintLyingBook(bb, x + from, by + 1, bw, book_h - 1, radius, line, color, solid)
+        end
+    end
+
+    function widget:paintTo(bb, x, y)
+        self.dimen.x, self.dimen.y = x, y
+        local table_y = y + h - line
+        paintPile(bb, x, table_y, done, true)
+        paintPile(bb, x + self.second_x, table_y, left, false)
+        AAPaint.fillRect(bb, x, table_y, self.second_x + pile_w, line, color, FULL_ALPHA)
+    end
+
+    return widget
+end
+
+-- A closed book seen from its edge, with a rounded spine on the left and a
+-- bookmark at done / total of its pages; the pages before it are shaded.
+-- opts: done, total, w (px), avail_h (px; the height of the widget), color.
+-- Returns nil when total is not positive or avail_h cannot hold a legible book.
+function Charts.ribbonBook(opts)
+    if opts.total <= 0 or opts.avail_h < MIN_SHELF_H then return nil end
+    local color, w, h = opts.color, opts.w, opts.avail_h
+    local line    = math.max(1, Screen:scaleBySize(1))
+    local lift    = math.floor(h * MARK_LIFT)
+    local book_h  = h - lift - math.floor(h * MARK_HANG)
+    local cover   = math.floor(math.min(line * COVER_T, book_h / 8))
+    local spine   = SPINE_T * cover
+    local radius  = math.min(spine, math.floor(book_h * SPINE_ROUND))
+    local pages_h = book_h - 2 * cover
+    local pages_w = w - 2 * cover        -- the covers reach past the pages
+    local step    = math.max(2, pages_h / math.max(2, math.floor(pages_h / (line * PAGE_LINE_STEP))))
+    local line_t  = math.max(1, line - 1)
+
+    local mark_w  = math.max(4 * line, math.floor(h * MARK_W))
+    local margin  = line                 -- background kept on both sides of the bookmark
+    local first   = 2 * spine + margin   -- pages show before the bookmark even at 0%
+    local mark_x  = first + math.floor(math.min(1, opts.done / opts.total) * (w - mark_w - first))
+    local shaded  = opts.done > 0
+    -- No room for a piece of the book after a bookmark close to its end.
+    local has_rest = w - (mark_x + mark_w + margin) >= 4 * cover
+    local widget = WidgetContainer:new{}
+    widget.dimen = Geom:new{ w = w, h = h }
+
+    function widget:getSize()
+        return self.dimen
+    end
+
+    function widget:paintTo(bb, x, y)
+        self.dimen.x, self.dimen.y = x, y
+        local top = y + lift
+        local before, after = mark_x - margin, mark_x + mark_w + margin
+
+        -- Pages: shaded up to the bookmark.
+        if shaded then
+            AAPaint.fillRect(bb, x + spine, top + cover, before - spine, pages_h, color, READ_ALPHA)
+        end
+        for i = 1, math.floor(pages_h / step + 0.5) - 1 do
+            local line_y = top + cover + math.floor(i * step)
+            AAPaint.fillRect(bb, x + spine, line_y, before - spine, line_t, color, PAGE_ALPHA)
+            if has_rest then
+                AAPaint.fillRect(bb, x + after, line_y, pages_w - line_t - after, line_t, color, PAGE_ALPHA)
+            end
+        end
+        if has_rest then
+            AAPaint.fillRect(bb, x + pages_w - line_t, top + cover, line_t, pages_h, color, PAGE_ALPHA)
+        end
+
+        -- The covers and the spine are one outline, thickened on the left; past
+        -- the bookmark the covers end rounded.
+        AAPaint.strokeRoundedSide(bb, x, top, before, book_h, radius, cover, "left", color)
+        AAPaint.fillRect(bb, x + cover, top + cover, spine - cover, pages_h, color, FULL_ALPHA)
+        if has_rest then
+            for _, cy in ipairs({ top, top + book_h - cover }) do
+                AAPaint.fillRoundedSide(bb, x + after, cy, w - after, cover, cover / 2, "right", color)
+            end
+        end
+
+        -- Bookmark: its corners are rounded by growing a smaller outline.
+        local round = mark_w * MARK_ROUND
+        local left, right, bottom = x + mark_x, x + mark_x + mark_w, y + h
+        AAPaint.fillPolygon(bb, {
+            left + round, y + round, right - round, y + round, right - round, bottom - round,
+            (left + right) / 2, bottom - round - mark_w * MARK_NOTCH, left + round, bottom - round,
+        }, round, color, left, y, right, bottom)
     end
 
     return widget

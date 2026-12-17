@@ -65,16 +65,21 @@ local _BASE_RS_PH_FS    = SUIStyle.FS_BODY      -- 18: placeholder text
 -- chart (or description) at the bottom. `_BASE_RS_DETAIL_H` is the tallest a
 -- card gets; its height follows its content, whose sizes are multiples of the
 -- label text height (so they follow the card width, like the text does).
-local _BASE_RS_DETAIL_H   = Screen:scaleBySize(150) -- tallest card
-local _DETAIL_PAD_L         = 0.8   -- inset of the card content
-local _DETAIL_ICON_L        = 1.5   -- icon box size
-local _DETAIL_GAP_L         = 0.25  -- gap between the title row and the value
-local _DETAIL_BODY_GAP_L    = 0.4   -- gap between the value and the card body
-local _DETAIL_DOT_L         = 0.8   -- largest streak dot, and thickness of the share bar
-local _DETAIL_CHART_L       = 2.4   -- height of the bars and the heatmap
+local _BASE_RS_DETAIL_H   = Screen:scaleBySize(135) -- tallest card
+local _DETAIL_PAD_L         = 0.65  -- inset of the card content
+local _DETAIL_ICON_L        = 1.2   -- icon box size
+local _DETAIL_GAP_L         = 0.2   -- gap between the title row and the value
+local _DETAIL_BODY_GAP_L    = 0.3   -- gap between the value and the card body
+local _DETAIL_DOT_L         = 0.6   -- largest streak dot, and thickness of the share bar
+local _DETAIL_CHART_L       = 2.2   -- height of the bars, the heatmap and the drawn books
+local _LEDGER_ROW_L         = 1.3   -- height of a line of the library ledger
+local _LEDGER_PAD_PCT       = 0.1   -- most inset above and under the ledger, relative to the card height
 local _STREAK_DOTS_SHORT    = 7     -- days of the streak dots in a narrow card
 local _DETAIL_GLYPH_PCT     = 0.6   -- glyph size inside the icon box, relative to the box
 local _DETAIL_VAL_BOOST     = 1.45  -- value size relative to the classic card
+local _DETAIL_VAL_FIT_MIN   = 0.6   -- smallest a long value shrinks to, relative to its regular size
+local _DETAIL_VAL_FIT_STEP  = 0.05  -- step it shrinks by
+local _DETAIL_LBL_FIT       = { 1, 0.9, 0.8 }  -- sizes a long description is tried at, relative to its regular size
 local _GROW_MAX_PCT         = 0.5   -- most a grid grows to fill a taller Home Screen row, relative to its height
 
 local RS_DEFAULT_COLS = 3
@@ -106,8 +111,8 @@ local _RS_LBL_FS_MIN   = 6
 -- Largest value / label text, relative to the card height.
 local _RS_VAL_CAP_PCT        = 0.40
 local _RS_LBL_CAP_PCT        = 0.20
-local _RS_DETAIL_VAL_CAP_PCT = 0.22
-local _RS_DETAIL_LBL_CAP_PCT = 0.10
+local _RS_DETAIL_VAL_CAP_PCT = 0.245
+local _RS_DETAIL_LBL_CAP_PCT = 0.111
 
 local function _clampFs(v, lo, hi)
     return math.max(lo, math.min(hi, math.floor(v)))
@@ -295,6 +300,17 @@ local function lineHeight(fs)
     return ok and h and math.ceil(h) or fs
 end
 
+-- Height of the box of a TextWidget whose text line is `line_h` tall.
+local function textBoxHeight(line_h)
+    return line_h + 2 * Size.padding.small
+end
+
+-- Space between a goal bar and the text under it, the same with and without a
+-- pace mark, whose overhang is part of it.
+local function goalTextGap(body_gap, marked)
+    return math.max(body_gap, Charts.PROGRESS_MARK_OVER) - (marked and Charts.PROGRESS_MARK_OVER or 0)
+end
+
 -- Sizes of a detailed card `basis_w` wide: the inset of the content, the icon
 -- box, the gaps between the card sections, the largest streak dot, the height of
 -- the bar and heatmap charts and the text heights.
@@ -309,7 +325,7 @@ local function detailMetrics(basis_w, raw_scale, styles, card_h)
         body_gap = lines(_DETAIL_BODY_GAP_L),
         dot_max  = lines(_DETAIL_DOT_L),
         chart_h  = lines(_DETAIL_CHART_L),
-        val_h    = lineHeight(val_fs),
+        val_h    = textBoxHeight(lineHeight(val_fs)),
         lbl_h    = lbl_h,
     }
 end
@@ -317,6 +333,9 @@ end
 -- Height a detailed card of `stat_id` needs, at most `card_h`.
 local function detailNaturalHeight(stat_id, m, card_h)
     local kind = Catalog.CHART[stat_id]
+    if kind == "ledger" then
+        return math.min(card_h, 2 * m.pad + 4 * math.floor(m.lbl_h * _LEDGER_ROW_L))
+    end
     local body
     if not kind then
         body = m.lbl_h
@@ -324,12 +343,8 @@ local function detailNaturalHeight(stat_id, m, card_h)
         body = m.dot_max
     elseif kind == "dayparts" then
         body = Charts.shareHeight(m.dot_max, m.lbl_h)
-    elseif kind == "status_share" then
-        body = m.dot_max + m.body_gap + m.lbl_h
-    elseif kind == "read_progress" then
-        body = m.dot_max
     elseif kind == "goal" then
-        body = m.dot_max + 2 * Charts.PROGRESS_MARK_OVER + m.body_gap + m.lbl_h
+        body = m.dot_max + 2 * Charts.PROGRESS_MARK_OVER + goalTextGap(m.body_gap, true) + m.lbl_h
     else
         body = m.chart_h
     end
@@ -443,27 +458,34 @@ local function goalStatus(id, p)
     return Goals.statusText(id, p) or _("Tap to set a goal")
 end
 
+-- Time `secs` in full hours, for a figure with no room for its minutes; nil under
+-- 10 h, where the minutes matter.
+local function fullHours(secs)
+    if secs >= 36000 then return Text.formatDuration(secs - secs % 3600) end
+end
+
 -- Per stat: `display_label` names it in menus; `value` and `label` (or
 -- `label_fn`) are the number and its description. Detailed cards also use
 -- `title` (card heading), `icon` (a SUIStyle.ICON name) and the optional
 -- `unit_fn`, a unit drawn small beside the value, `detail_value`, a value that
--- replaces `value` on detailed cards, and `value_pct`, the size of
+-- replaces `value` on detailed cards, `short_value`, the shorter figure a detailed
+-- card draws when the value has no room, and `value_pct`, the size of
 -- the value relative to the regular one (for text wider than a number). `detail_title` and
 -- `detail_label` (or `detail_label_fn`) override `title` and `label` on
 -- detailed cards, where the heading already carries part of the description.
 local STAT_MAP = {
     today_time  = { title = _("Today"), icon = "clock", display_label = _("Reading time today"),      value = function(s) return Text.formatDuration(s.today_secs) end,   label = _("of reading today"), detail_label = _("of reading") },
     today_pages = { title = _("Today"), icon = "page", display_label = _("Pages read today"),     value = function(s) return tostring(s.today_pages) end, label = _("pages read today"), detail_label = _("pages read") },
-    week_time   = { title = _("This week"), icon = "clock", display_label = _("Reading time this week"),  value = function(s) return Text.formatDuration(s.week_secs) end,    label = _("of reading this week"), detail_label = _("of reading") },
+    week_time   = { title = _("This week"), icon = "clock", display_label = _("Reading time this week"),  value = function(s) return Text.formatDuration(s.week_secs) end, short_value = function(s) return fullHours(s.week_secs) end,    label = _("of reading this week"), detail_label = _("of reading") },
     week_pages  = { title = _("This week"), icon = "page", display_label = _("Pages read this week"), value = function(s) return tostring(s.week_pages) end,  label = _("pages read this week"), detail_label = _("pages read") },
-    year_time   = { title = _("This year"), icon = "clock", display_label = _("Reading time this year"), value = function(s) return Text.formatDuration(s.year_secs) end,   label = _("of reading this year"), detail_label = _("of reading") },
+    year_time   = { title = _("This year"), icon = "clock", display_label = _("Reading time this year"), value = function(s) return Text.formatDuration(s.year_secs) end, short_value = function(s) return fullHours(s.year_secs) end,   label = _("of reading this year"), detail_label = _("of reading") },
     avg_time    = { title = _("Daily average"), icon = "clock", display_label = _("Daily average, last 7 days"),  value = function(s) return Text.formatDuration(s.avg_secs) end,     label = _("daily avg (7 days)"), detail_label = _("last 7 days") },
     avg_pages   = { title = _("Daily average"), icon = "page", display_label = _("Pages per day, last 7 days"), value = function(s) return tostring(s.avg_pages) end,   label = _("pages/day (7 days)"), detail_title = _("Pages per day"), detail_label = _("last 7 days") },
-    month_time  = { title = _("This month"), icon = "clock", display_label = _("Reading time this month"), value = function(s) return Text.formatDuration(s.month_secs) end,   label = _("of reading this month"), detail_label = _("of reading") },
+    month_time  = { title = _("This month"), icon = "clock", display_label = _("Reading time this month"), value = function(s) return Text.formatDuration(s.month_secs) end, short_value = function(s) return fullHours(s.month_secs) end,   label = _("of reading this month"), detail_label = _("of reading") },
     month_pages = { title = _("This month"), icon = "page", display_label = _("Pages read this month"),value = function(s) return tostring(s.month_pages) end, label = _("pages read this month"), detail_label = _("pages read") },
     pages_total = { title = _("Pages turned"), icon = "page", display_label = _("Total pages turned"), value = function(s) return tostring(s.total_turns) end, label = _("total pages turned"),
                     detail_value = function(s) return "+" .. s.today_turns end, unit_fn = function() return _("today") end },
-    total_time  = { title = _("All time"), icon = "clock", display_label = _("Total reading time"),   value = function(s) return Text.formatDuration(s.total_secs) end,   label = _("of reading, all time"), detail_label = _("of reading") },
+    total_time  = { title = _("All time"), icon = "clock", display_label = _("Total reading time"),   value = function(s) return Text.formatDuration(s.total_secs) end, short_value = function(s) return fullHours(s.total_secs) end,   label = _("of reading, all time"), detail_label = _("of reading") },
     total_books = { title = _("All time"), icon = "book", display_label = _("Books finished"),  value = function(s) return tostring(s.total_books) end, label = _("books finished") },
     books_year  = { title = _("This year"), icon = "book", display_label = _("Books finished this year"),
                     value = function(s) return tostring(s.books_year) end,
@@ -546,6 +568,7 @@ local STAT_MAP = {
                     label_fn = function(s) return goalStatus("annual", s.goal_year) end },
     goal_month  = { title = _("Monthly goal"), icon = "goal", display_label = _("Monthly reading time goal"),
                     value = function(s) return Text.formatDuration(s.month_secs) end,
+                    short_value = function(s) return fullHours(s.month_secs) end,
                     unit_fn = function(s) local p = s.goal_month; return p and T(_("of %1"), Text.formatDuration(p.goal)) or nil end,
                     label_fn = function(s) return goalStatus("monthly", s.goal_month) end },
     goal_today  = { title = _("Daily goal"), icon = "goal", display_label = _("Daily reading time goal"),
@@ -583,11 +606,16 @@ local STAT_MAP = {
                       end },
     library_read  = { title = _("Library"), icon = "book", display_label = _("Share of the library finished"),
                       value = function(s) return LibraryCounts.readShare(s.status_complete, s.library_total) end,
-                      unit_fn = function() return _("finished") end,
+                      unit_fn = function(s) return T(_("%1 of %2"), s.status_complete, s.library_total) end,
                       label = _("of the library finished"),
                       detail_label_fn = function(s)
                           return T(_("%1 of %2 books"), s.status_complete, s.library_total)
                       end },
+    -- Drawn as a ledger in every style (see _buildLedger).
+    library_status = { title = _("Library"), icon = "book", display_label = _("Library by status") },
+    library_piles = { title = _("Library"), icon = "book", display_label = _("Read and to-read piles"),
+                      value = function(s) return tostring(s.library_to_read) end,
+                      label_fn = function(s) return N_("book to read", "books to read", s.library_to_read) end },
     authors_count = { title = _("Library"), icon = "author", display_label = _("Authors in library"),
                       value = function(s) local n = s.library_counts and s.library_counts.authors; return n and n > 0 and tostring(n) or "—" end,
                       unit_fn = function(s)
@@ -632,7 +660,8 @@ for sid, kind in pairs(Catalog.CHART) do STAT_MAP[sid].chart = kind end
 -- callers can cheaply check "is a status_* card selected" without a table
 -- walk of STAT_MAP itself.
 local STATUS_STAT_IDS = { status_unread = true, status_reading = true, status_abandoned = true,
-                          library_total = true, library_read = true }
+                          library_total = true, library_read = true, library_status = true,
+                          library_piles = true }
 
 -- Stat ids backed by LibraryCounts.get() (authors and series of the library).
 local LIBRARY_STAT_IDS = { authors_count = true, series_count = true }
@@ -764,6 +793,8 @@ local STAT_CHANGED_CAT = {
     longest_streak = "streak",
     library_total    = "status",
     library_read     = "status",
+    library_status   = "status",
+    library_piles    = "status",
     status_unread    = "status",
     status_reading   = "status",
     status_abandoned = "status",
@@ -871,6 +902,9 @@ local DERIVED = {
     library_total = function(stats)
         return stats.status_complete + stats.status_reading + stats.status_unread + stats.status_abandoned
     end,
+    library_to_read = function(stats)
+        return stats.status_reading + stats.status_unread
+    end,
     week_delta = function(stats)
         local days, week = stats.chart_days, stats.chart_week
         if not (days and week) then return nil end
@@ -954,7 +988,7 @@ end
 -- To change spacing:     edit _STREAK_ICON_GAP.
 local _STREAK_ICON_GAP = 6                   -- pixels between icon and number
 
-local function makeStreakValWidget(val_str, d, clr_blk, clr_icon, max_w)
+local function makeStreakValWidget(val_str, d, face, bold, clr_blk, clr_icon, max_w)
     local icon = UI.makeColoredText{
         text    = SUIStyle.icon("streak"),
         face    = d.face_icon,
@@ -965,8 +999,8 @@ local function makeStreakValWidget(val_str, d, clr_blk, clr_icon, max_w)
         HorizontalSpan:new{ width = _STREAK_ICON_GAP },
         UI.makeColoredText{
             text    = val_str,
-            face    = d.face_val,
-            bold    = d.bold_val,
+            face    = face,
+            bold    = bold,
             fgcolor = clr_blk or SUIStyle.COLOR.text_primary,
             max_width = max_w and math.max(1, max_w - icon:getSize().w - _STREAK_ICON_GAP) or nil,
             truncate_with_ellipsis = true,
@@ -975,14 +1009,15 @@ local function makeStreakValWidget(val_str, d, clr_blk, clr_icon, max_w)
 end
 
 -- Value of a card: the streak comes with its icon from 5 days on, any other
--- stat is its plain value text. Text beyond `max_w` is truncated.
-local function _makeValueWidget(stat_id, val_str, stats, d, clr_blk, clr_icon, max_w)
-    if stat_id == "streak" and stats.streak >= 5 then
-        return makeStreakValWidget(val_str, d, clr_blk, clr_icon, max_w)
-    end
-    local pct = STAT_MAP[stat_id].value_pct
+-- stat is its plain value text, at `shrink` (default 1) of its regular size.
+-- Text beyond `max_w` is truncated.
+local function _makeValueWidget(stat_id, val_str, stats, d, clr_blk, clr_icon, max_w, shrink)
+    local pct = (STAT_MAP[stat_id].value_pct or 1) * (shrink or 1)
     local face, bold = d.face_val, d.bold_val
-    if pct then face, bold = d.valueFace(pct) end
+    if pct ~= 1 then face, bold = d.valueFace(pct) end
+    if stat_id == "streak" and stats.streak >= 5 then
+        return makeStreakValWidget(val_str, d, face, bold, clr_blk, clr_icon, max_w)
+    end
     return UI.makeColoredText{
         text = val_str,
         face = face,
@@ -1107,42 +1142,22 @@ local function _buildOdometer(stats, d, max_w, free_h, clr_fill, on_accent)
     }
 end
 
--- Legend of each segment of the library share bar, in segment order: short
--- words, so it fits on one line of a narrow card.
-local STATUS_LEGEND = {
-    function(n) return T(N_("%1 done", "%1 done", n), n) end,
-    function(n) return T(N_("%1 reading", "%1 reading", n), n) end,
-    function(n) return T(N_("%1 new", "%1 new", n), n) end,
-    function(n) return T(N_("%1 dropped", "%1 dropped", n), n) end,
-}
-
-local LEGEND_SEP = " · "
-
--- The legend `parts` on up to two lines `max_w` wide, broken between parts:
--- the first line takes the parts that fit, the second the rest (cut with an
--- ellipsis when too long). One line when `max_lines` is 1 or all parts fit.
-local function _buildLegend(parts, d, max_w, clr_sub, max_lines)
-    local function line(text)
-        return UI.makeColoredText{
-            text = text, face = d.face_lbl, bold = d.bold_lbl, fgcolor = clr_sub,
-            max_width = max_w, truncate_with_ellipsis = true,
-        }
+-- Description on a detailed card: smaller when it is wider than `max_w`, cut with
+-- an ellipsis when it does not fit at its smallest size either.
+local function _buildFitLabel(text, d, color, max_w)
+    local widget
+    for _, scale in ipairs(_DETAIL_LBL_FIT) do
+        if widget then widget:free() end
+        local face, bold = d.labelFace(scale)
+        widget = UI.makeColoredText{ text = text, face = face, bold = bold, fgcolor = color, padding = 0 }
+        if widget:getSize().w <= max_w then return widget end
     end
-    local first, n = parts[1], 1
-    if max_lines > 1 then
-        for i = 2, #parts do
-            local candidate = first .. LEGEND_SEP .. parts[i]
-            local probe = TextWidget:new{ text = candidate, face = d.face_lbl, bold = d.bold_lbl }
-            local fits = probe:getSize().w <= max_w
-            probe:free()
-            if not fits then break end
-            first, n = candidate, i
-        end
-    else
-        first, n = table.concat(parts, LEGEND_SEP), #parts
-    end
-    if n == #parts then return line(first) end
-    return VerticalGroup:new{ align = "left", line(first), line(table.concat(parts, LEGEND_SEP, n + 1)) }
+    widget:free()
+    local face, bold = d.labelFace(_DETAIL_LBL_FIT[#_DETAIL_LBL_FIT])
+    return UI.makeColoredText{
+        text = text, face = face, bold = bold, fgcolor = color, padding = 0,
+        max_width = max_w, truncate_with_ellipsis = true,
+    }
 end
 
 -- Chart drawn under the value of a detailed card (the stat's `chart` kind), or
@@ -1175,51 +1190,30 @@ local function _buildCardExtra(stat_id, stats, d, max_w, free_h, clr_blk, clr_su
         return _buildBars(stats.consistency_days, CONSISTENCY_DAYS, d, max_w, free_h, clr_blk)
     elseif kind == "months" then
         return _buildBars(stats.books_months, os.date("*t").month, d, max_w, free_h, clr_blk)
-    elseif kind == "status_share" then
-        -- Finished, in progress, unread and abandoned books, with a legend under
-        -- the bar naming the non-empty segments in their order.
-        local values = { stats.status_complete, stats.status_reading, stats.status_unread, stats.status_abandoned }
-        local parts = {}
-        for i, n in ipairs(values) do
-            if n > 0 then parts[#parts + 1] = STATUS_LEGEND[i](n) end
-        end
-        if #parts == 0 then return nil end
-        local text = _buildLegend(parts, d, max_w, clr_sub, 2)
-        if text:getSize().h > free_h then
-            -- No room for two lines: one, cut with an ellipsis.
-            text:free()
-            text = _buildLegend(parts, d, max_w, clr_sub, 1)
-        end
-        local bar = Charts.share{
-            values = values, highlight = 1, w = max_w, avail_h = free_h - text:getSize().h - d.body_gap,
-            bar_h = d.dot_max, color = clr_blk,
+    elseif kind == "shelf" then
+        return Charts.shelf{
+            done = stats.status_complete, reading = stats.status_reading, total = stats.library_total,
+            w = max_w, avail_h = free_h, color = clr_blk,
         }
-        if bar then
-            return VerticalGroup:new{ align = "left", bar, VerticalSpan:new{ width = d.body_gap }, text }
-        end
-        -- No room for both: the legend alone, which holds every figure.
-        return text
-    elseif kind == "read_progress" then
-        return Charts.progress{
+    elseif kind == "ribbon_book" then
+        return Charts.ribbonBook{
             done = stats.status_complete, total = stats.library_total,
-            w = max_w, avail_h = free_h, bar_h = d.dot_max, color = clr_blk,
+            w = max_w, avail_h = free_h, color = clr_blk,
         }
     elseif kind == "goal" then
         local p = stats[stat_id]
         if not p then return nil end
         -- The progress bar with the pace text under it.
-        local entry = STAT_MAP[stat_id]
-        local text = UI.makeColoredText{
-            text = entry.label_fn(stats), face = d.face_lbl, bold = d.bold_lbl, fgcolor = clr_sub,
-            max_width = max_w, truncate_with_ellipsis = true,
-        }
+        local text = _buildFitLabel(STAT_MAP[stat_id].label_fn(stats), d, clr_sub, max_w)
+        local mark = p.expected or p.mark
+        local text_gap = goalTextGap(d.body_gap, mark ~= nil)
         local opts = {
-            done = p.done, total = p.goal, mark = p.expected or p.mark,
-            w = max_w, avail_h = free_h - text:getSize().h - d.body_gap, bar_h = d.dot_max, color = clr_blk,
+            done = p.done, total = p.goal, mark = mark,
+            w = max_w, avail_h = free_h - text:getSize().h - text_gap, bar_h = d.dot_max, color = clr_blk,
         }
         local bar = Charts.progress(opts)
         if bar then
-            return VerticalGroup:new{ align = "left", bar, VerticalSpan:new{ width = d.body_gap }, text }
+            return VerticalGroup:new{ align = "left", bar, VerticalSpan:new{ width = text_gap }, text }
         end
         -- No room for both: the bar alone, else the description.
         text:free()
@@ -1228,9 +1222,52 @@ local function _buildCardExtra(stat_id, stats, d, max_w, free_h, clr_blk, clr_su
     end
 end
 
-local function _buildCardInner(stat_id, stats, d, align, clr_blk, clr_sub, max_w, clr_icon)
+-- Library ledger, a card of its own in every style: the number of books on the
+-- title line, then a ruled line per status. The abandoned books get a line only
+-- when there are some. A card too low for every line at the regular text size
+-- loses the title line first, then the text shrinks.
+local function _buildLedger(stats, d, clr_blk, clr_sub, card_w, card_h, clr_accent)
+    local rows = {
+        { _("Library"),     stats.library_total },
+        { _("Finished"),    stats.status_complete },
+        { _("In progress"), stats.status_reading },
+        { _("Not started"), stats.status_unread },
+    }
+    if stats.status_abandoned > 0 then rows[5] = { _("Abandoned"), stats.status_abandoned } end
+    local inner_w = math.max(1, card_w - 2 * d.ledger_pad)
+    local rows_h  = card_h - 2 * math.min(d.ledger_pad, math.floor(card_h * _LEDGER_PAD_PCT))
+    local titled  = math.floor(rows_h / #rows) >= d.lbl_h
+    if not titled then table.remove(rows, 1) end
+    local row_h   = math.floor(rows_h / #rows)
+    local face, bold = d.labelFace(row_h / d.lbl_h)
+    local ledger = VerticalGroup:new{ align = "left" }
+    for i, row in ipairs(rows) do
+        local line_h = i > 1 and d.sep_w or 0
+        if i > 1 then
+            ledger[#ledger + 1] = LineWidget:new{ dimen = Geom:new{ w = inner_w, h = line_h }, background = clr_sub }
+        end
+        local count = UI.makeColoredText{
+            text = tostring(row[2]), face = face, bold = true, fgcolor = clr_blk, padding = 0,
+        }
+        local name = UI.makeColoredText{
+            text = row[1], face = face, bold = bold, padding = 0,
+            fgcolor = i == 1 and titled and (clr_accent or clr_blk) or clr_sub,
+            max_width = math.max(1, inner_w - count:getSize().w - d.ledger_pad), truncate_with_ellipsis = true,
+        }
+        local dimen = Geom:new{ w = inner_w, h = row_h - line_h }
+        ledger[#ledger + 1] = OverlapGroup:new{
+            dimen = dimen,
+            LeftContainer:new{ dimen = dimen:copy(), name },
+            RightContainer:new{ dimen = dimen:copy(), count },
+        }
+    end
+    return ledger
+end
+
+local function _buildCardInner(stat_id, stats, d, align, clr_blk, clr_sub, max_w, card_h, clr_icon)
     local entry = STAT_MAP[stat_id]
     if not entry then return VerticalGroup:new{} end
+    if entry.chart == "ledger" then return _buildLedger(stats, d, clr_blk, clr_sub, max_w, card_h) end
     local val_str = entry.value(stats)
     local lbl_str = entry.label_fn and entry.label_fn(stats) or entry.label
     local actual_max_w = max_w and math.max(1, max_w - Screen:scaleBySize(8)) or nil
@@ -1255,6 +1292,84 @@ local function _textDescent(widget)
     return text:getSize().h - text:getBaseline()
 end
 
+-- Value and unit of a detailed card in `max_w`, as widgets. A long value shrinks
+-- beside its unit, then gives way to the stat's `short_value`; with no room
+-- for that either the unit is left out. Truncated only when nothing fits.
+local function _buildDetailValue(stat_id, stats, d, clr_blk, clr_sub, clr_icon, max_w)
+    local entry = STAT_MAP[stat_id]
+    local value = (entry.detail_value or entry.value)(stats)
+    local short = entry.short_value and entry.short_value(stats)
+
+    -- `text` at the largest size that fits in `avail`, or nil.
+    local function fit(text, avail)
+        if not text or avail <= 0 then return nil end
+        local steps = math.floor((1 - _DETAIL_VAL_FIT_MIN) / _DETAIL_VAL_FIT_STEP + 0.5)
+        for i = 0, steps do
+            local widget = _makeValueWidget(stat_id, text, stats, d, clr_blk, clr_icon, nil, 1 - i * _DETAIL_VAL_FIT_STEP)
+            if widget:getSize().w <= avail then return widget end
+            widget:free()
+        end
+    end
+
+    local unit = entry.unit_fn and entry.unit_fn(stats)
+    if unit then
+        local unit_w = UI.makeColoredText{
+            text = unit, face = d.face_lbl, bold = d.bold_lbl, fgcolor = clr_sub,
+        }
+        local avail = max_w - unit_w:getSize().w - d.dots_gap
+        local val_w = fit(value, avail) or fit(short, avail)
+        if val_w then return val_w, unit_w end
+        unit_w:free()
+    end
+    return fit(value, max_w) or fit(short, max_w)
+        or _makeValueWidget(stat_id, short or value, stats, d, clr_blk, clr_icon, max_w, _DETAIL_VAL_FIT_MIN)
+end
+
+-- The read and to-read piles in `w` x `h`, each with its count under it, or nil
+-- when they do not fit. Long captions shrink, then lose their words.
+local function _buildPiles(stats, d, clr_blk, clr_sub, w, h)
+    local function caption(count, word, scale)
+        local face, bold = d.labelFace(scale)
+        local group = HorizontalGroup:new{ align = "center",
+            UI.makeColoredText{ text = tostring(count), face = face, bold = true, fgcolor = clr_blk, padding = 0 },
+        }
+        if word then
+            group[2] = HorizontalSpan:new{ width = d.dots_gap }
+            group[3] = UI.makeColoredText{ text = word, face = face, bold = bold, fgcolor = clr_sub, padding = 0 }
+        end
+        return group
+    end
+    local done, left
+    for _i, scale in ipairs(_DETAIL_LBL_FIT) do
+        done  = caption(stats.status_complete, N_("read", "read", stats.status_complete), scale)
+        left  = caption(stats.library_to_read, _("to read"), scale)
+        if done:getSize().w + d.pad + left:getSize().w <= w then break end
+        done:free()
+        left:free()
+        done, left = nil, nil
+    end
+    if not done then
+        done, left = caption(stats.status_complete, nil, 1), caption(stats.library_to_read, nil, 1)
+    end
+    local caption_h = done:getSize().h
+    local piles = Charts.piles{
+        done = stats.status_complete, left = stats.library_to_read,
+        w = w, avail_h = h - caption_h - d.body_gap, color = clr_blk,
+    }
+    if not piles then
+        done:free()
+        left:free()
+        return nil
+    end
+    -- The second caption starts under its pile, or earlier to stay in the card.
+    local left_x = math.max(done:getSize().w + d.pad, math.min(piles.second_x, w - left:getSize().w))
+    return VerticalGroup:new{ align = "left",
+        piles,
+        VerticalSpan:new{ width = d.body_gap },
+        HorizontalGroup:new{ align = "center", done, HorizontalSpan:new{ width = left_x - done:getSize().w }, left },
+    }
+end
+
 -- Detailed card content: title and icon (unless hidden) on top, the value below (with
 -- its unit when it has one), then the stat's chart or, without one, its
 -- description. Always `card_h` tall and `card_w` wide, left-aligned. The
@@ -1262,12 +1377,16 @@ end
 local function _buildDetailedInner(stat_id, stats, d, clr_blk, clr_sub, card_w, card_h, clr_icon, clr_accent)
     local entry = STAT_MAP[stat_id]
     if not entry then return VerticalGroup:new{} end
+    if entry.chart == "ledger" then
+        return _buildLedger(stats, d, clr_blk, clr_sub, card_w, card_h, clr_accent)
+    end
     local inner_w = math.max(1, card_w - 2 * d.pad)
     local clr_head = clr_accent or clr_blk
 
     local title = UI.makeColoredText{
         text = entry.detail_title or entry.title, face = d.face_lbl, bold = d.bold_lbl, fgcolor = clr_head,
         max_width = math.max(1, inner_w - (d.hide_icons and 0 or d.icon_d + d.pad)), truncate_with_ellipsis = true,
+        padding = 0,
     }
     local header
     if d.hide_icons then
@@ -1291,12 +1410,18 @@ local function _buildDetailedInner(stat_id, stats, d, clr_blk, clr_sub, card_w, 
         }
     end
 
-    local unit = entry.unit_fn and entry.unit_fn(stats)
-    local unit_w = unit and UI.makeColoredText{
-        text = unit, face = d.face_lbl, bold = d.bold_lbl, fgcolor = clr_sub,
-    }
-    local val_w = _makeValueWidget(stat_id, (entry.detail_value or entry.value)(stats), stats, d, clr_blk, clr_icon,
-        math.max(1, inner_w - (unit_w and unit_w:getSize().w + d.dots_gap or 0)))
+    if entry.chart == "piles" then
+        local piles_h = card_h - 2 * d.pad - header:getSize().h - d.dots_gap
+        local piles = _buildPiles(stats, d, clr_head, clr_sub, inner_w, piles_h)
+        if piles then
+            return FrameContainer:new{
+                bordersize = 0, padding = d.pad,
+                VerticalGroup:new{ align = "left", header, VerticalSpan:new{ width = d.dots_gap }, piles },
+            }
+        end
+    end
+
+    local val_w, unit_w = _buildDetailValue(stat_id, stats, d, clr_blk, clr_sub, clr_icon, inner_w)
     -- The unit shares the value's baseline: its box is raised by the difference
     -- between the descents of the two sizes.
     local value_row = unit_w
@@ -1309,23 +1434,28 @@ local function _buildDetailedInner(stat_id, stats, d, clr_blk, clr_sub, card_w, 
             },
         }
         or  val_w
+    -- A smaller value takes the line of a full-size one, on its baseline, so the
+    -- values of a row line up.
+    local under = math.max(0, d.val_descent - _textDescent(val_w))
+    value_row = VerticalGroup:new{ align = "left",
+        VerticalSpan:new{ width = math.max(0, d.val_h - under - value_row:getSize().h) },
+        value_row,
+        VerticalSpan:new{ width = under },
+    }
 
     -- The body fills the height left under the value, so the card keeps its
-    -- height: the chart sits at the bottom, the description right under the value.
+    -- height: it sits at the bottom. In a row grown past the tallest card (see
+    -- `fills_row_height`) half of the extra height goes above the value.
+    local above  = math.max(0, math.floor((card_h - d.card_h) / 2))
     local body_h = math.max(0, card_h - 2 * d.pad - header:getSize().h - value_row:getSize().h
-        - d.dots_gap - d.body_gap)
+        - d.dots_gap - d.body_gap - above)
     local body_content = _buildCardExtra(stat_id, stats, d, inner_w, body_h, clr_head, clr_sub, clr_accent and true or false)
-        or UI.makeColoredText{
-            text = entry.detail_label or (entry.detail_label_fn and entry.detail_label_fn(stats))
-                or (entry.label_fn and entry.label_fn(stats) or entry.label),
-            face = d.face_lbl, bold = d.bold_lbl, fgcolor = clr_sub,
-            max_width = inner_w, truncate_with_ellipsis = true,
-        }
-    -- Height the content leaves over (a taller row, see `fills_row_height`): half
-    -- goes under the header, half above the body, which sits at the bottom.
-    local spare = math.max(0, body_h - body_content:getSize().h)
-    local above = math.floor(spare / 2)
-    local body = VerticalGroup:new{ VerticalSpan:new{ width = spare - above }, body_content }
+        or _buildFitLabel(entry.detail_label or (entry.detail_label_fn and entry.detail_label_fn(stats))
+            or (entry.label_fn and entry.label_fn(stats) or entry.label), d, clr_sub, inner_w)
+    local body = VerticalGroup:new{
+        VerticalSpan:new{ width = math.max(0, body_h - body_content:getSize().h) },
+        body_content,
+    }
 
     return FrameContainer:new{
         bordersize = 0, padding = d.pad,
@@ -1353,7 +1483,7 @@ local function buildStatCardWidget(card_w, card_h, stat_id, stats, d, align, sur
         if d.detailed then
             return _buildDetailedInner(stat_id, card_stats, d, clr_blk, clr_sub, card_w, card_h, clr_icon, clr_accent)
         end
-        return _buildCardInner(stat_id, card_stats, d, align, clr_blk, clr_sub, card_w, clr_icon)
+        return _buildCardInner(stat_id, card_stats, d, align, clr_blk, clr_sub, card_w, card_h, clr_icon)
     end
     local cc = CenterContainer:new{
         dimen = Geom:new{ w = card_w, h = card_h },
@@ -1392,7 +1522,7 @@ local function buildStatListCell(cell_w, stat_id, stats, show_sep, d, align)
 
     local cc = CenterContainer:new{
         dimen = Geom:new{ w = cell_w, h = d.card_h },
-        _buildCardInner(stat_id, stats, d, align, clr_blk, clr_sub, cell_w),
+        _buildCardInner(stat_id, stats, d, align, clr_blk, clr_sub, cell_w, d.card_h),
     }
     local card = FrameContainer:new{
         dimen      = Geom:new{ w = cell_w, h = d.card_h },
@@ -1415,7 +1545,7 @@ local function buildStatListCell(cell_w, stat_id, stats, show_sep, d, align)
     end
     local update_fn = function(new_stats)
         local old = cc[1]
-        cc[1] = _buildCardInner(stat_id, new_stats, d, align, clr_blk, clr_sub, cell_w)
+        cc[1] = _buildCardInner(stat_id, new_stats, d, align, clr_blk, clr_sub, cell_w, d.card_h)
         old:free()
     end
     return og, update_fn
@@ -1485,7 +1615,8 @@ local function openEditSheet(id, pfx, stat_id, on_changed)
 end
 
 -- Quick action opened by tapping the card of a library stat.
-local QA_OF = { library_total = "home", library_read = "home", authors_count = "browse_authors",
+local QA_OF = { library_total = "home", library_read = "home", library_status = "home",
+                library_piles = "home", authors_count = "browse_authors",
                 series_count = "browse_series" }
 
 -- Opens the window of a tapped card: its quick action or detail window, else
@@ -1614,11 +1745,20 @@ local function build(id, w, ctx)
             return pair[1], pair[2]
         end
         local face_lbl, bold_lbl = SUIStyle.getTextFace(styles.label, _lbl_fs)
+        local lbl_h = lineHeight(_lbl_fs)
+        -- Label face at `scale` of its regular size, at most that size.
+        local function labelFace(scale)
+            if scale >= 1 then return face_lbl, bold_lbl end
+            return SUIStyle.getTextFace(styles.label, _clampFs(_lbl_fs * scale, _RS_LBL_FS_MIN, _lbl_fs))
+        end
         sd = setmetatable({
             bar_max  = basis_w,
             face_val  = face_val,  bold_val = bold_val,
             valueFace = valueFace,
             face_lbl  = face_lbl,  bold_lbl = bold_lbl,
+            labelFace = labelFace,
+            lbl_h     = lbl_h,
+            ledger_pad = math.floor(lbl_h * _DETAIL_PAD_L),
             -- The streak icon is a symbol glyph the chosen family may lack.
             face_icon = Font:getFace(SUIStyle.FACE_REGULAR, _val_fs),
         }, { __index = d })
@@ -1629,6 +1769,10 @@ local function build(id, w, ctx)
             local dm = g.detailOf(span)
             sd.pad, sd.icon_d, sd.dots_gap, sd.body_gap, sd.dot_max =
                 dm.pad, dm.icon_d, dm.gap, dm.body_gap, dm.dot_max
+            -- Line of a full-size value: its height and the space under its baseline.
+            local probe = TextWidget:new{ text = "0", face = face_val, bold = bold_val }
+            sd.val_h, sd.val_descent = probe:getSize().h, _textDescent(probe)
+            probe:free()
         end
         span_dims[span] = sd
         return sd

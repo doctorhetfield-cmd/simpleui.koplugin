@@ -3,6 +3,8 @@
 --
 --   Catalog.GROUPS                     ordered { { key=, ids= }, ... }
 --   Catalog.CHART                      stat id -> chart kind drawn on detailed cards
+--                                      ("ledger" replaces the whole card, in every style,
+--                                      "piles" the value too)
 --   Catalog.ids()                      every stat id, in group order
 --   Catalog.usesCharts(stat_id, mode)  true when the stat reads the chart data
 --   Catalog.usesYear(stat_id, mode)    true when the stat reads the year data
@@ -20,7 +22,8 @@ Catalog.GROUPS = {
     { key = "time",   ids = { "today_time", "week_time", "month_time", "year_time", "avg_time", "total_time" } },
     { key = "pages",  ids = { "today_pages", "week_pages", "month_pages", "avg_pages", "pages_total" } },
     { key = "books",  ids = { "total_books", "books_year", "projection", "year_ago" } },
-    { key = "library", ids = { "library_total", "library_read", "authors_count", "series_count",
+    { key = "library", ids = { "library_total", "library_read", "library_status", "library_piles",
+                               "authors_count", "series_count",
                                "status_reading", "status_unread", "status_abandoned" } },
     { key = "goals",  ids = { "goal_year", "goal_month", "goal_today", "goal_pages_today", "goal_week_days" } },
     { key = "habits", ids = { "streak", "longest_streak", "consistency", "activity_map", "hours_chart",
@@ -46,8 +49,10 @@ Catalog.CHART = {
     goal_today  = "goal",
     goal_pages_today = "goal",
     goal_week_days   = "goal",
-    library_total = "status_share",
-    library_read  = "read_progress",
+    library_total  = "shelf",
+    library_read   = "ribbon_book",
+    library_status = "ledger",
+    library_piles  = "piles",
 }
 
 -- Stats whose value is drawn from the chart data in every card style.
