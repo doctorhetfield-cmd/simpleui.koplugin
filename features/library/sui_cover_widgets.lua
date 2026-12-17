@@ -1,6 +1,6 @@
 -- sui_cover_widgets.lua — Simple UI
 -- Pure rendering code for folder/book cover decoration: the progress
--- pentagon, the "New" corner ribbon, rounded-rectangle badges (pages,
+-- bookmark, the "New" corner ribbon, rounded-rectangle badges (pages,
 -- series index, "New"), the book pile and classic spine, the folder-name
 -- label overlay, the book-count circle badge, and 2×2 quad-cover assembly.
 --
@@ -11,7 +11,7 @@
 -- below can be exercised and reasoned about in isolation from the settings
 -- system and the monkeypatch machinery.
 --
--- Cached state kept here: the raster cache (AA pentagon, checkmark, rotated
+-- Cached state kept here: the raster cache (AA bookmark, checkmark, rotated
 -- ribbon sprites, built once per shape and blitted on every paint)
 -- and the label line-height memo. Both are cleared via the public clear*Cache()
 -- functions, which sui_foldercovers.lua calls from M.invalidateCache().
@@ -127,25 +127,28 @@ local _LABEL_LAYOUTS = {
 }
 local _DEFAULT_LABEL_LAYOUT = "floating"
 
--- ── Progress pentagon badge ──────────────────────────────────────────────────
--- Shape: downward-pointing pentagon (rectangle body + triangular tip).
+-- ── Progress bookmark badge ──────────────────────────────────────────────────
+-- Shape: a bookmark hanging from the top of the cover, with a V notch at its end.
 -- States: "complete" → checkmark; percent_finished set → "42%"; otherwise bare.
 --
 -- Edges are coverage-AA'd via infra/sui_aa_paint into an 8-bit mask, built once
 -- per size (see the raster cache) and composited with colorblitFromRGB32.
--- Uncovered mask pixels stay transparent, so cover art shows through the
--- triangular tip.
+-- Uncovered mask pixels stay transparent, so cover art shows through the notch.
 
-local function buildPentagonMask(w, h)
+local _MARK_NOTCH = 0.2   -- depth of the notch, relative to the bookmark width
+local _MARK_ROUND = 0.06  -- corner radius of its tails, relative to the bookmark width
+
+local function buildBookmarkMask(w, h, radius, notch)
     return { bb = AAPaint.buildMask(w, h, function(mask)
-        AAPaint.paintDownPentagonFill(mask, 0, 0, w, h, 0, 0, w - 1, h - 1)
+        AAPaint.paintBookmarkFill(mask, 0, 0, w, h, radius, notch, 0, 0, w - 1, h - 1)
     end) }
 end
 
--- Paints a filled AA pentagon of size (bw × bh) in `color` at (bx, by) on `bb`.
-local function pentagonPaintRect(bb, bx, by, bw, bh, color)
+-- Paints a filled AA bookmark of size (bw × bh) in `color` at (bx, by) on `bb`.
+local function paintBookmark(bb, bx, by, bw, bh, radius, notch, color)
     if bw <= 0 or bh <= 0 then return end
-    local mask = RasterCache.get("pentagon", bw * 4096 + bh, buildPentagonMask, bw, bh).bb
+    local key  = string.format("%d:%d:%d:%d", bw, bh, radius, notch)
+    local mask = RasterCache.get("bookmark", key, buildBookmarkMask, bw, bh, radius, notch).bb
     bb:colorblitFromRGB32(mask, bx, by, 0, 0, bw, bh, color)
 end
 
@@ -171,7 +174,7 @@ local function buildCheckMask(sq)
 end
 
 -- Paints the checkmark of the sq × sq box at (bx, by) in `color` on `bb`.
-local function pentagonPaintCheck(bb, bx, by, sq, color)
+local function paintCheck(bb, bx, by, sq, color)
     if sq <= 0 then return end
     local check = RasterCache.get("check", sq, buildCheckMask, sq)
     local mask  = check.bb
@@ -209,7 +212,7 @@ function CoverWidgets.buildProgressBadgeDesc(eff_size, status, percent_finished,
     local _, text_color = SUIStyle.badgeColors(color)
     local text_widget = nil
     -- Cap label width at 95% of the banner body so "100%" and wide icons
-    -- stay inside the pentagon on small covers.
+    -- stay inside the bookmark on small covers.
     local max_text_w  = math.max(1, math.floor(bw * 0.95))
 
     local function fitTextWidget(text, face_name, start_sz, bold)
@@ -264,8 +267,10 @@ function CoverWidgets.drawProgressBadge(bb, ox, oy, desc)
     -- The label widget is built once; follow the painted accent colour.
     if desc.text_widget then desc.text_widget.fgcolor = text_color end
 
-    pentagonPaintRect(bb, ox,      oy,      bw + 2 * fr, bh + 2 * fr, brd_color)
-    pentagonPaintRect(bb, ox + fr, oy + fr, bw,          bh,          fill_color)
+    local radius     = math.max(1, math.floor(bw * _MARK_ROUND))
+    local notch      = math.floor(bw * _MARK_NOTCH)
+    paintBookmark(bb, ox,      oy,      bw + 2 * fr, bh + 2 * fr, radius + fr, notch, brd_color)
+    paintBookmark(bb, ox + fr, oy + fr, bw,          bh,          radius,      notch, fill_color)
 
     local rect_h     = math.floor(bh * 30 / 42)
     local pad_x      = math.floor(bw * 0.12)
@@ -274,21 +279,21 @@ function CoverWidgets.drawProgressBadge(bb, ox, oy, desc)
     local icon_y     = oy + fr + pad_y
     local icon_w     = bw - 2 * pad_x
     local icon_h     = rect_h - 2 * pad_y
-    -- Shift content downward for visual balance with the triangular tip below.
+    -- Shift content downward for visual balance with the tails below.
     local text_y_offset = math.floor(rect_h * 0.15)
 
     if desc.status == "complete" then
         local sq   = math.min(icon_w, icon_h)
         local sq_x = icon_x + math.floor((icon_w - sq) / 2)
         local sq_y = oy + fr + math.floor((rect_h - sq) / 2) + text_y_offset
-        pentagonPaintCheck(bb, sq_x, sq_y, sq, text_color)
+        paintCheck(bb, sq_x, sq_y, sq, text_color)
     elseif desc.text_widget then
         local tw_sz = desc.text_widget:getSize()
         desc.text_widget:paintTo(bb,
             ox + fr + math.floor((bw     - tw_sz.w) / 2),
             oy + fr + math.floor((rect_h - tw_sz.h) / 2) + text_y_offset)
     end
-    -- No label: bare pentagon.
+    -- No label: bare bookmark.
 end
 
 -- Outer size of the badge `desc` describes: its body plus the border all round.
@@ -310,7 +315,7 @@ end
 -- GridRenderer cells). getSize()/paintTo() are enough to be laid out and
 -- painted by a Group/OverlapGroup — the actual drawing still goes through
 -- drawProgressBadge, so there is exactly one place that knows how to paint
--- the pentagon — but a no-op handleEvent() is also required below, since
+-- the bookmark — but a no-op handleEvent() is also required below, since
 -- this can end up nested inside an interactive (tappable) tree, not just a
 -- passive one.
 -- Returns nil when desc is nil (mirrors buildProgressBadgeDesc's own

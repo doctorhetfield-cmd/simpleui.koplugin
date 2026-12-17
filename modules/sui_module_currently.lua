@@ -142,7 +142,7 @@ local function getBarStyle(pfx)
     return Config.readChoice(pfx .. BAR_STYLE_KEY, BAR_STYLE_VALUES, "with_pct")
 end
 
--- Progress badge (pentagon overlay on the cover) — same drawing primitive
+-- Progress badge (bookmark overlay on the cover) — same drawing primitive
 -- and settings shape as the Coverdeck / book-grid progress badge.
 -- Opt-in (unset == off). Color override nil means "Follow Style".
 local SETTING_SHOW_PROGRESS_BADGE  = "currently_show_progress_badge"
@@ -160,7 +160,7 @@ local function setProgressBadgeColor(pfx, v)
     SUISettings:saveSetting(pfx .. SETTING_PROGRESS_BADGE_COLOR, v)
 end
 
--- Draws the progress pentagon over a cover through the shared helper, using
+-- Draws the progress bookmark over a cover through the shared helper, using
 -- the module's own color and size settings.
 local function applyProgressBadge(cover, bd, cw, ch, pfx)
     local SH = getSH()
@@ -997,7 +997,7 @@ function M.build(w, ctx)
     local cover = SH.getBookCover(ctx.current_fp, cover_w, cover_h)
                   or SH.coverPlaceholder(bd.title, bd.authors, cover_w, cover_h)
 
-    -- Optional progress pentagon on the cover (same primitive as Coverdeck
+    -- Optional progress bookmark on the cover (same primitive as Coverdeck
     -- and the book-grid modules). Applied after the cover is resolved so
     -- late loads in updateCovers can re-apply it the same way.
     if showProgressBadge(pfx) then

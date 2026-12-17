@@ -95,7 +95,7 @@ local function getSH()
     return _SH
 end
 
--- Badge-drawing primitives (pentagon, rounded-rect, ribbon), shared with the
+-- Badge-drawing primitives (bookmark, rounded-rect, ribbon), shared with the
 -- file-manager Library grid (sui_foldercovers.lua) so both grids render
 -- badges identically.
 local _CoverWidgets = nil
@@ -137,7 +137,7 @@ local function _toggleLocked(mode)  return mode == "locked_on" or mode == "locke
 --   text     — "XX% Read" label below the cover
 --   bar_text — both of the above
 --   overlay  — round percentage overlay centered on the cover
---   badge    — Library-style pentagon badge, top-right corner
+--   badge    — Library-style bookmark badge, top-right corner
 --
 -- spec_cfg (module-level, from makeModule's spec.progress_style):
 --   default  string?  used when nothing is stored yet, and as the fallback
@@ -311,7 +311,7 @@ function GridRenderer.getBadgeScale(pfx, id)
 end
 
 -- Fixed +20% base-size boost for the "corner badge" family (progress
--- pentagon, pages, series, new-as-rounded-rect) in module-grid renders,
+-- bookmark, pages, series, new-as-rounded-rect) in module-grid renders,
 -- applied on top of GridRenderer.getBadgeScale in GridRenderer.applyBadges
 -- below. Module-only — the Library grid's own badges are untouched — and
 -- excludes the New Book ribbon, which keeps using the plain, unboosted
@@ -380,7 +380,7 @@ end
 -- corner badges as the file-manager Library grid
 -- (features/library/sui_cover_widgets.lua), reusing its drawing primitives so
 -- both grids render badges identically. Unlike the Library grid, badges here
--- stay INSIDE the cover's rectangle (the progress pentagon doesn't poke above
+-- stay INSIDE the cover's rectangle (the progress bookmark doesn't poke above
 -- the top edge), so cell_h stays a plain function of cw/ch with no extra
 -- bookkeeping to keep in sync between build() and getHeight().
 --
@@ -425,7 +425,7 @@ function GridRenderer.resolveBadgeConfig(badges_cfg, pfx, id, show_progress_badg
     -- Per-module-instance size, adjustable without touching any other
     -- module's badges or the Library grid's own "Badge Size".
     cfg.badge_scale = GridRenderer.getBadgeScale(pfx, id)
-    -- Corner-badge family (progress pentagon, pages, series, new-as-badge)
+    -- Corner-badge family (progress bookmark, pages, series, new-as-badge)
     -- reads 20% bigger than the ribbon at the same badge_scale — see
     -- _BG_CORNER_BADGE_BASE_BOOST's doc comment. Not applied to the New
     -- Book ribbon, which keeps using the plain `badge_scale`.
@@ -482,8 +482,8 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
         end
     end
 
-    -- Progress pentagon / New badge (top-right, mutually exclusive).
-    -- Progress uses the shared builder so the pentagon matches single-cover
+    -- Progress bookmark / New badge (top-right, mutually exclusive).
+    -- Progress uses the shared builder so the bookmark matches single-cover
     -- modules (Currently Reading, Coverdeck) exactly.
     local has_progress = cfg.show_progress
         and ((bd.percent or 0) > 0 or bd.status == "complete" or bd.status == "abandoned")

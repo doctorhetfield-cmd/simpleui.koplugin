@@ -209,7 +209,7 @@ function CE.set(kind, prop, value)
     if kind == "progress" then _syncCollectionMark() end
 end
 
--- How the library paints progress: "banner" (pentagon), "native" (file
+-- How the library paints progress: "banner" (bookmark), "native" (file
 -- browser marks) or "none" (no marks).
 function CE.progressMode()
     if not CE.isShown("progress") then return "none" end

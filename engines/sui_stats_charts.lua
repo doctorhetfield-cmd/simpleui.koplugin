@@ -33,7 +33,7 @@
 --                               color = c }   -- books on a shelf: solid, leaning and outlined
 --
 --   local book = Charts.ribbonBook{ done = 123, total = 372, w = avail_w, avail_h = h,
---                                   color = c }   -- closed book, its bookmark at done / total
+--                                   color = c }   -- closed book, its bookmark as high as done / total
 --
 --   local piles = Charts.piles{ done = 123, left = 246, w = avail_w, avail_h = h, color = c }
 --   piles.second_x   -- where the second pile starts, relative to the first
@@ -98,9 +98,9 @@ local LEAN_RUN       = 0.26  -- how far its top leans, relative to the shelf hei
 local LEAN_H         = 0.86  -- its height, relative to the shelf height
 local BOOK_ROUND     = 0.28  -- corner radius of the books on a shelf or a pile, relative to the thinnest one
 
-local MARK_LIFT      = 0.07  -- how far the bookmark rises over the book, relative to the full height
-local MARK_HANG      = 0.2   -- how far it hangs under the book
+local MARK_HANG      = 0.2   -- how far the bookmark hangs under the book, relative to the full height
 local MARK_W         = 0.38  -- its width
+local MARK_SIDE      = 1.1   -- its distance from the open side of the book, relative to its width
 local MARK_ROUND     = 0.12  -- rounding of its corners, relative to its width
 local MARK_NOTCH     = 0.32  -- depth of the notch in its end, relative to its width
 local SPINE_ROUND    = 0.15  -- corner radius of the spine of the closed book, relative to the book height
@@ -108,7 +108,7 @@ local SPINE_T        = 2     -- thickness of that spine, relative to the covers
 local COVER_T        = 2     -- thickness of the covers, relative to the outline
 local PAGE_LINE_STEP = 3     -- distance between the page lines, relative to the outline
 local PAGE_ALPHA     = 110   -- 0-255 ink of the page lines
-local READ_ALPHA     = 95    -- 0-255 ink of the pages before the bookmark
+local READ_ALPHA     = 95    -- 0-255 ink of the pages under the bookmark
 
 local PILE_BOOKS  = 9     -- books of the taller pile
 local PILE_W      = 0.42  -- width of a pile, relative to the width of both
@@ -833,16 +833,24 @@ function Charts.piles(opts)
     return widget
 end
 
--- A closed book seen from its edge, with a rounded spine on the left and a
--- bookmark at done / total of its pages; the pages before it are shaded.
+-- Height of the read pages of a closed book, out of `pages_h`. Between none and
+-- all of them, at least `least` px show on both sides of the bookmark.
+function Charts.readHeight(done, total, pages_h, least)
+    if done <= 0 then return 0 end
+    if done >= total then return pages_h end
+    return math.max(least, math.min(pages_h - least, math.floor(done / total * pages_h + 0.5)))
+end
+
+-- A closed book lying down, seen from its edge, with a rounded spine on the left.
+-- The read pages are shaded from the bottom up; the bookmark comes out on top of
+-- them, at done / total of the pages, and hangs over them past the book.
 -- opts: done, total, w (px), avail_h (px; the height of the widget), color.
 -- Returns nil when total is not positive or avail_h cannot hold a legible book.
 function Charts.ribbonBook(opts)
     if opts.total <= 0 or opts.avail_h < MIN_SHELF_H then return nil end
     local color, w, h = opts.color, opts.w, opts.avail_h
     local line    = math.max(1, Screen:scaleBySize(1))
-    local lift    = math.floor(h * MARK_LIFT)
-    local book_h  = h - lift - math.floor(h * MARK_HANG)
+    local book_h  = h - math.floor(h * MARK_HANG)
     local cover   = math.floor(math.min(line * COVER_T, book_h / 8))
     local spine   = SPINE_T * cover
     local radius  = math.min(spine, math.floor(book_h * SPINE_ROUND))
@@ -852,12 +860,10 @@ function Charts.ribbonBook(opts)
     local line_t  = math.max(1, line - 1)
 
     local mark_w  = math.max(4 * line, math.floor(h * MARK_W))
-    local margin  = line                 -- background kept on both sides of the bookmark
-    local first   = 2 * spine + margin   -- pages show before the bookmark even at 0%
-    local mark_x  = first + math.floor(math.min(1, opts.done / opts.total) * (w - mark_w - first))
-    local shaded  = opts.done > 0
-    -- No room for a piece of the book after a bookmark close to its end.
-    local has_rest = w - (mark_x + mark_w + margin) >= 4 * cover
+    local mark_x  = w - mark_w - math.floor(math.min(mark_w * MARK_SIDE, (w - spine - mark_w) / 2))
+    local read_h  = Charts.readHeight(opts.done, opts.total, pages_h, line)
+    local mark_y  = cover + pages_h - read_h
+    local before, after = mark_x - line, mark_x + mark_w + line   -- background kept on both sides of it
     local widget = WidgetContainer:new{}
     widget.dimen = Geom:new{ w = w, h = h }
 
@@ -867,41 +873,38 @@ function Charts.ribbonBook(opts)
 
     function widget:paintTo(bb, x, y)
         self.dimen.x, self.dimen.y = x, y
-        local top = y + lift
-        local before, after = mark_x - margin, mark_x + mark_w + margin
+        local pages_x, pages_end = x + spine, x + pages_w - line_t
 
-        -- Pages: shaded up to the bookmark.
-        if shaded then
-            AAPaint.fillRect(bb, x + spine, top + cover, before - spine, pages_h, color, READ_ALPHA)
+        -- Pages: shaded under the bookmark, with a gap around it.
+        if read_h > 0 then
+            AAPaint.fillRect(bb, pages_x, y + mark_y, before - spine, read_h, color, READ_ALPHA)
+            AAPaint.fillRect(bb, x + after, y + mark_y, pages_end - x - after, read_h, color, READ_ALPHA)
         end
         for i = 1, math.floor(pages_h / step + 0.5) - 1 do
-            local line_y = top + cover + math.floor(i * step)
-            AAPaint.fillRect(bb, x + spine, line_y, before - spine, line_t, color, PAGE_ALPHA)
-            if has_rest then
-                AAPaint.fillRect(bb, x + after, line_y, pages_w - line_t - after, line_t, color, PAGE_ALPHA)
+            local line_y = cover + math.floor(i * step)
+            if line_y + line_t <= mark_y then
+                AAPaint.fillRect(bb, pages_x, y + line_y, pages_end - pages_x, line_t, color, PAGE_ALPHA)
+            else
+                AAPaint.fillRect(bb, pages_x, y + line_y, before - spine, line_t, color, PAGE_ALPHA)
+                AAPaint.fillRect(bb, x + after, y + line_y, pages_end - x - after, line_t, color, PAGE_ALPHA)
             end
         end
-        if has_rest then
-            AAPaint.fillRect(bb, x + pages_w - line_t, top + cover, line_t, pages_h, color, PAGE_ALPHA)
-        end
+        AAPaint.fillRect(bb, pages_end, y + cover, line_t, pages_h, color, PAGE_ALPHA)
 
-        -- The covers and the spine are one outline, thickened on the left; past
-        -- the bookmark the covers end rounded.
-        AAPaint.strokeRoundedSide(bb, x, top, before, book_h, radius, cover, "left", color)
-        AAPaint.fillRect(bb, x + cover, top + cover, spine - cover, pages_h, color, FULL_ALPHA)
-        if has_rest then
-            for _, cy in ipairs({ top, top + book_h - cover }) do
-                AAPaint.fillRoundedSide(bb, x + after, cy, w - after, cover, cover / 2, "right", color)
-            end
-        end
+        -- The covers and the spine are one outline, thickened on the left; the
+        -- covers end rounded on the right and the bookmark crosses the lower one.
+        AAPaint.strokeRoundedSide(bb, x, y, before, book_h, radius, cover, "left", color)
+        AAPaint.fillRect(bb, x + cover, y + cover, spine - cover, pages_h, color, FULL_ALPHA)
+        AAPaint.fillRoundedSide(bb, x + before, y, w - before, cover, cover / 2, "right", color)
+        AAPaint.fillRoundedSide(bb, x + after, y + book_h - cover, w - after, cover, cover / 2, "right", color)
 
         -- Bookmark: its corners are rounded by growing a smaller outline.
         local round = mark_w * MARK_ROUND
-        local left, right, bottom = x + mark_x, x + mark_x + mark_w, y + h
+        local left, right, top, bottom = x + mark_x, x + mark_x + mark_w, y + mark_y, y + h
         AAPaint.fillPolygon(bb, {
-            left + round, y + round, right - round, y + round, right - round, bottom - round,
+            left + round, top + round, right - round, top + round, right - round, bottom - round,
             (left + right) / 2, bottom - round - mark_w * MARK_NOTCH, left + round, bottom - round,
-        }, round, color, left, y, right, bottom)
+        }, round, color, left, top, right, bottom)
     end
 
     return widget

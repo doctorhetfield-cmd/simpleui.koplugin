@@ -1528,7 +1528,7 @@ M.PROGRESS_MARK_W    = Screen:scaleBySize(2)
 M.PROGRESS_MARK_OVER = Screen:scaleBySize(4)
 
 -- Global size trim applied on top of every corner-badge scale (progress
--- pentagon, pages, series index, new book) — both the Style badges
+-- bookmark, pages, series index, new book) — both the Style badges
 -- (features/sui_cover_elements.lua's getScale) and the
 -- book-grid modules' badges (engines/sui_book_grid.lua's
 -- GridRenderer.getBadgeScale). Baked in here, instead of into either

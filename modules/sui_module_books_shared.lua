@@ -301,12 +301,12 @@ function SH.getCroppedBookCover(filepath, w, h, align, layered)
 end
 
 -- ---------------------------------------------------------------------------
--- Progress badge helpers — single drawing path for the progress pentagon.
+-- Progress badge helpers — single drawing path for the progress bookmark.
 -- Used by single-cover modules (Currently Reading, Coverdeck) and by the
 -- book-grid engine so the badge looks identical everywhere.
 --
 -- progressBadgeDesc(bd, eff_size, color) → desc|nil
---   Pure builder of the pentagon's descriptor (see CoverWidgets). color is
+--   Pure builder of the bookmark's descriptor (see CoverWidgets). color is
 --   "dark"|"light"|"accent"|"secondary"|nil (nil follows Style). nil when the book has no
 --   progress to show.
 --

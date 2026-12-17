@@ -910,7 +910,7 @@ end
 -- ---------------------------------------------------------------------------
 -- 9. Widget builders — moved to features/sui_cover_widgets.lua
 -- ---------------------------------------------------------------------------
--- Pentagon progress badge, corner ribbon, rounded-rect badges, book pile,
+-- Bookmark progress badge, corner ribbon, rounded-rect badges, book pile,
 -- folder-name label, book-count badge, cell geometry, cover assembly, and
 -- the 2×2 quad-cover grid are all in sui_cover_widgets.lua now — pure
 -- rendering code with no settings reads (this file passes the values in).
@@ -1545,7 +1545,7 @@ function M.install()
                 end
             end
 
-            -- Progress pentagon: only for books that have been opened.
+            -- Progress bookmark: only for books that have been opened.
             if self._fc_overlay_progress then
                 -- Show the progress badge whenever percent_finished is non-nil
                 -- (even 0%), or status is complete/abandoned. This correctly
@@ -1892,8 +1892,8 @@ function M.install()
             end
         end
 
-        -- Progress pentagon badge (top-right).
-        -- Drawn directly onto bb so pixels outside the pentagon are never written.
+        -- Progress bookmark badge (top-right).
+        -- Drawn directly onto bb so pixels outside the bookmark are never written.
         -- Top edge flush with the cover FrameContainer top (same as modules).
         if self._fc_overlay_progress then
             local prog_desc = self._fc_progress_bb
@@ -1911,7 +1911,7 @@ function M.install()
         end
 
         -- "New" badge / ribbon (top-right).
-        -- Not shown when the progress pentagon is active for this item.
+        -- Not shown when the progress bookmark is active for this item.
         if self._fc_overlay_new then
             local has_progress_badge = self._fc_overlay_progress and self._fc_progress_bb
             if not has_progress_badge then
