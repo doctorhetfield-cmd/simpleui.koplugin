@@ -3621,6 +3621,15 @@ msgstr "Pastas"
 msgid "Folders mixed"
 msgstr "Pastas misturadas"
 
+#: screens/sui_menu.lua:3350
+msgid "Folders in Recent Window"
+msgstr "Pastas na Janela Recentes"
+
+#: screens/sui_menu.lua:3351
+msgid ""
+"Adds the folders opened most recently to the Recent window, below the books."
+msgstr "Adiciona as pastas abertas mais recentemente à janela Recentes, abaixo dos livros."
+
 #: engines/sui_book_grid.lua:1985 modules/module_coverdeck.lua:1684
 #: modules/module_currently.lua:1407
 msgid "Follow Style"

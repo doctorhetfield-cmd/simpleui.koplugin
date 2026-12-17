@@ -3242,8 +3242,10 @@ function QA.showQAFolderDialog(qa_id, title, fm, show_unavailable_fn)
 end
 
 -- ---------------------------------------------------------------------------
--- showRecentWindow — covers-only grid of the most recently read books,
--- tap to open. Data comes from module_books_shared.prefetchBooks(),
+-- showRecentWindow — a row with the covers of the most recently read books,
+-- tap to open, and the most recently opened library folders below it
+-- (features/library/sui_recent_folders.lua). Book data comes from
+-- module_books_shared.prefetchBooks(),
 -- independent of the homescreen ctx, so it works from anywhere the "recent"
 -- quickaction or the "Simple UI: Recent" gesture can fire (dock,
 -- quicksettings bar, FileManager, ReaderUI). Finished books are always
@@ -3253,8 +3255,9 @@ end
 -- instead of reserving a fixed screen fraction.
 -- ---------------------------------------------------------------------------
 
-local RECENT_NUM_COLS  = 4
-local RECENT_MAX_BOOKS = RECENT_NUM_COLS  -- single row, no wrapping
+local RECENT_NUM_COLS    = 4
+local RECENT_MAX_BOOKS   = RECENT_NUM_COLS  -- single row, no wrapping
+local RECENT_MAX_FOLDERS = 2
 
 local function _recentOpenBook(filepath)
     local BD = require("ui/bidi")
@@ -3287,7 +3290,9 @@ local function _recentMakeCoverCell(SH, fp, bd, cw, ch)
         Geom:new{ w = cw, h = ch })
 end
 
-local function _recentBuildRootScreen(ctx)
+-- `top_gap` leaves the gap of the cover grid above the covers, under the
+-- window title (sections bring their own spacing).
+local function _recentBookRows(ctx, top_gap)
     local SUIWindow       = require("engines/sui_window")
     local SH              = require("modules/sui_module_books_shared")
     local HorizontalGroup = require("ui/widget/horizontalgroup")
@@ -3322,6 +3327,7 @@ local function _recentBuildRootScreen(ctx)
     local rows = {}
     local gap  = ctx.SZ(Screen:scaleBySize(10))
     local cw   = math.floor((inner_w - (RECENT_NUM_COLS - 1) * gap) / RECENT_NUM_COLS)
+    if top_gap then rows[1] = VerticalSpan:new{ width = gap } end
     local ch   = math.floor(cw * 3 / 2)
 
     local i = 1
@@ -3345,6 +3351,43 @@ local function _recentBuildRootScreen(ctx)
         end
     end
 
+    return rows
+end
+
+-- One row per folder; a tap closes the window and shows the folder.
+local function _recentFolderRows(ctx, folders)
+    local SUIWindow       = require("engines/sui_window")
+    local BD              = require("ui/bidi")
+    local filemanagerutil = require("apps/filemanager/filemanagerutil")
+    local RecentFolders   = require("features/library/sui_recent_folders")
+    local rows = {}
+    for i, path in ipairs(folders) do
+        local parent, name = path:match("^(.*)/([^/]+)$")
+        rows[#rows + 1] = SUIWindow.ListRow{
+            inner_w   = ctx.inner_w,
+            left_icon = "folder",
+            title     = BD.directory(name or path),
+            subtitle  = parent and parent ~= "" and BD.dirpath(filemanagerutil.abbreviate(parent)) or nil,
+            separator = i < #folders,
+            on_tap    = function()
+                ctx.close()
+                RecentFolders.open(path)
+            end,
+        }
+    end
+    return rows
+end
+
+-- Books only while no folder is recorded; otherwise a section for each.
+local function _recentBuildRootScreen(ctx)
+    local folders   = require("features/library/sui_recent_folders").list(RECENT_MAX_FOLDERS)
+    local book_rows = _recentBookRows(ctx, #folders == 0)
+    if #folders == 0 then return book_rows end
+    local SUIWindow = require("engines/sui_window")
+    local rows = { SUIWindow.Section{ inner_w = ctx.inner_w, title = _("Books") } }
+    for _, w in ipairs(book_rows) do rows[#rows + 1] = w end
+    rows[#rows + 1] = SUIWindow.Section{ inner_w = ctx.inner_w, title = _("Folders") }
+    for _, w in ipairs(_recentFolderRows(ctx, folders)) do rows[#rows + 1] = w end
     return rows
 end
 

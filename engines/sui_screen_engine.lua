@@ -1611,8 +1611,11 @@ function ScreenWidget:_prefetchBooks()
     if not SH then return nil end
     local show_c = Registry.isEnabled(Registry.get("currently"), self._pfx)
     local recent_demand = Registry.getRecentDemand(self._pfx)
-    return SH.prefetchBooks(show_c, recent_demand > 0, recent_demand,
+    local state = SH.prefetchBooks(show_c, recent_demand > 0, recent_demand,
         { exclude_current = SH.isCurrentExcluded(self._pfx) })
+    -- The first paint after a reader return starts from these books.
+    SH.rememberBooks(self._pfx, state)
+    return state
 end
 
 -- ---------------------------------------------------------------------------
@@ -3217,6 +3220,11 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
             end
 
             Perf.mark("data refresh: book modules done")
+            -- A queued relayout paints every module from the ctx just read.
+            if self._relayout_queued then
+                Perf.finish("screen data refresh done")
+                return
+            end
             -- Stats modules
             -- Each slot uses setDirty targeted at its own dimen,
             -- avoiding a global repaint of the entire screen.
@@ -3327,14 +3335,14 @@ function ScreenWidget:_setCoverdeckIdx(mod_id, idx)
     end
 end
 
--- A spread laid out larger fills the height, so a module that grows in place
--- would push it past the footer: lays the page out again, once, after the
--- current event, which fits the spread anew.
-function ScreenWidget:_queueSpreadRefit()
-    if self._spread_refit_queued then return end
-    self._spread_refit_queued = true
+-- The page layout keeps the height of every module it placed, so a module
+-- whose height changes cannot be swapped in place: lays the page out again,
+-- once, after the current event (which also fits a spread anew).
+function ScreenWidget:_queueRelayout()
+    if self._relayout_queued then return end
+    self._relayout_queued = true
     UIManager:nextTick(function()
-        self._spread_refit_queued = nil
+        self._relayout_queued = nil
         if _sget(self._id, "_instance") == self and self._body
                 and not (self._parked or self._suspended) then
             self:_refresh(true)
@@ -3353,9 +3361,12 @@ end
 -- refreshes on the next e-ink update — no other module repaints, no
 -- full-screen flash.
 --
--- Returns true if the slot was found and repainted, false otherwise (caller
--- should fall back to _refreshImmediate as a safety net — e.g. if the slot
--- doesn't exist yet, build() returned nil, or anything is missing).
+-- A module that no longer builds, or whose height changes, is not swapped:
+-- the page is laid out again instead (_queueRelayout).
+--
+-- Returns true if the slot was found and repainted or a relayout queued,
+-- false otherwise (caller should fall back to _refreshImmediate as a safety
+-- net — e.g. if the slot doesn't exist yet, or anything is missing).
 -- ---------------------------------------------------------------------------
 -- _bookModRefreshType(mod_id) — "ui" | "flashui"
 --
@@ -3446,7 +3457,13 @@ function ScreenWidget:_syncBookModLabel(mod_id)
     local ctx  = self._ctx_cache
     if not (slot and slot.parent and ctx) then return end
     local new_label = self:_labelFor(slot.mod, slot.col_w, ctx, slot.inside)
-    if not new_label or new_label == slot.parent[slot.index] then return end
+    local old_label = slot.parent[slot.index]
+    if not new_label or new_label == old_label then return end
+    -- A label whose height changes (e.g. gaining the page chevrons) is laid
+    -- out with the page.
+    if old_label and new_label:getSize().h ~= old_label:getSize().h then
+        return self:_queueRelayout()
+    end
     slot.parent[slot.index] = new_label
     if new_label.dimen then
         self:_repaintIfShown(function() return "ui", new_label.dimen, true end)
@@ -3462,9 +3479,10 @@ function ScreenWidget:_refreshBookModSlot(mod_id)
 
     local old_h = slot.widget and slot.widget:getSize().h or 0
     local new_widget, new_content = self:_buildModWidget(slot.mod, slot.col_w, self._ctx_cache, slot.min_h)
-    if not new_widget then return false end
-    if self._spread_grown and new_widget:getSize().h > old_h then
-        self:_queueSpreadRefit()
+    -- A module that no longer builds, or changes height, is laid out with the page.
+    if not new_widget or new_widget:getSize().h ~= old_h then
+        self:_queueRelayout()
+        return true
     end
 
     if slot.has_menu then
@@ -3715,8 +3733,8 @@ function ScreenWidget:onShow()
             -- book) and SP.get() (DB queries) synchronously, blocking the
             -- first paint. Mirrors the pattern already used for
             -- reading_stats (_defer_stats -> SP.getStale()): SH.getStaleBooks()
-            -- returns an instant reference to the last successful
-            -- SH.prefetchBooks() result, persisted across process restarts
+            -- returns an instant reference to the last books a screen
+            -- remembered (SH.rememberBooks), persisted across process restarts
             -- too (see sui_module_books_shared.lua), with no ReadHistory walk
             -- and no sidecar lookups. is_book_mod modules (currently,
             -- coverdeck, recent) render with the exact same data they last
@@ -3734,7 +3752,7 @@ function ScreenWidget:onShow()
             -- (book finished, new book opened since the cache was built,
             -- etc.).
             local SH = _getBookShared()
-            local stale = SH and SH.getStaleBooks and SH.getStaleBooks()
+            local stale = SH and SH.getStaleBooks and SH.getStaleBooks(self._pfx)
             if stale then
                 -- Defensive: unlike prefetchBooks()'s live ReadHistory walk, this
                 -- persisted cross-process snapshot deliberately skips

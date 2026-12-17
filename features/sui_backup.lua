@@ -79,22 +79,20 @@ local EXCLUDED_EXACT = {
     ["simpleui_cqa_migrated_v1"]          = true,
     ["navbar_custom_qa_migrated_v1"]      = true,
     ["simpleui_stale_stats_v1"]           = true,
-    ["simpleui_stale_books_v1"]           = true,
+    ["simpleui_stale_books_v2"]           = true,
     ["simpleui_debug_button_bounds"]      = true,
     ["simpleui_last_backup"]              = true,
     ["simpleui_backup_scope"]             = true,
     ["simpleui_last_restore"]             = true,
     ["simpleui_library_defaults_applied"] = true,
+    ["simpleui_recent_folders"]           = true,
 }
 
--- Runtime state that must never travel, matched by prefix.
+-- Runtime state and migration flags that must never travel, matched by prefix.
 local EXCLUDED_PREFIXES = {
     "simpleui_critter_deck_",
+    "simpleui_settings_migrated_v",
 }
-
-for _i = 2, 9 do
-    EXCLUDED_EXACT["simpleui_settings_migrated_v" .. _i] = true
-end
 
 -- Small always-on set that makes a restored backup actually boot into the
 -- same shape (enabled state, onboarding already seen).

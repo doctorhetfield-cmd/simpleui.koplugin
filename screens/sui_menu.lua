@@ -3347,6 +3347,18 @@ SimpleUIPlugin._buildMenus = function(self)
                             end,
                         },
                         {
+                            text           = _("Folders in Recent Window"),
+                            help_text      = _("Adds the folders opened most recently to the Recent window, below the books."),
+                            keep_menu_open = true,
+                            checked_func   = function()
+                                return require("features/library/sui_recent_folders").isEnabled()
+                            end,
+                            callback       = function()
+                                local RecentFolders = require("features/library/sui_recent_folders")
+                                RecentFolders.setEnabled(not RecentFolders.isEnabled())
+                            end,
+                        },
+                        {
                             text           = _("Show Uncategorized Books"),
                             help_text      = _("Lists books without an author, series or tag as a separate group in the Authors, Series and Tags views."),
                             keep_menu_open = true,

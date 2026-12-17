@@ -15,6 +15,10 @@ local _    = I18n.translate
 -- Minimum KOReader release, as normalized by Version:getNormalizedVersion.
 local MIN_KOREADER_VERSION = 202603000000
 
+-- Flag set by the last migration in infra/sui_migrations.lua; the migrations
+-- module is loaded while it is missing (see migrations_gate_spec.lua).
+local LAST_MIGRATION_FLAG = "simpleui_settings_migrated_v16"
+
 -- On an older KOReader the plugin loads as an inert stub that only says so:
 -- the rest of the plugin depends on APIs those releases lack. An unknown
 -- version (no git-rev) loads normally.
@@ -209,7 +213,7 @@ function SimpleUIPlugin:init()
 
         -- One-time migrations: the module is loaded only while a flag is missing.
         if not G_reader_settings:isTrue("simpleui_userdata_migrated_v1")
-                or not SUISettings:isTrue("simpleui_settings_migrated_v15") then
+                or not SUISettings:isTrue(LAST_MIGRATION_FLAG) then
             require("infra/sui_migrations").run()
         end
 
@@ -1444,6 +1448,12 @@ function SimpleUIPlugin:onBookMetadataChanged(_prop_updated)
             if not screen._parked then screen:_refresh(false, true) end
         end
     end
+end
+
+-- Records each folder the file manager shows for the Recent window. Returns
+-- nothing, so the file manager still handles the event.
+function SimpleUIPlugin:onPathChanged(path)
+    require("features/library/sui_recent_folders").record(path)
 end
 
 function SimpleUIPlugin:onFrontlightStateChanged()

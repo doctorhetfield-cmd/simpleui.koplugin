@@ -837,6 +837,15 @@ function M.run()
         SUISettings:flush()
     end
     -- -------------------------------------------------------------------
+
+    -- Settings migration v16:
+    -- The books kept for the first paint after a reader return are kept per
+    -- screen, under a new key; the single shared copy is dropped.
+    if not SUISettings:isTrue("simpleui_settings_migrated_v16") then
+        SUISettings:delNoFlush("simpleui_stale_books_v1")
+        SUISettings:set("simpleui_settings_migrated_v16", true)
+    end
+    -- -------------------------------------------------------------------
 end
 
 return M

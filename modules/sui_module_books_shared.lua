@@ -751,24 +751,26 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Stale-data cache — mirrors sui_stats_provider.lua's _cache/getStale()
--- pattern. Holds the last successful SH.prefetchBooks() result so callers
+-- pattern. Holds the last book state a screen remembered (SH.rememberBooks,
+-- called by the screen engine after its own prefetch) so callers
 -- on the hot reader-return path (onCloseDocument, ScreenWidget:onShow)
 -- can render currently/coverdeck/recent with last-known-good data via
 -- SH.getStaleBooks() — a plain table reference, zero ReadHistory walk, zero
 -- lfs.attributes, zero sidecar cache lookups, zero new work of any kind.
 -- The authoritative SH.prefetchBooks() call on the deferred ~50ms tick (see
 -- _refresh() in engines/sui_screen_engine.lua) always still runs and overwrites this
--- cache with fresh data; getStaleBooks() is purely a synchronous-path
+-- cache with fresh data. Other callers of SH.prefetchBooks() (the Recent
+-- window, for instance) never touch it: they ask for another shape, without
+-- the book being read. getStaleBooks() is purely a synchronous-path
 -- optimisation, never a substitute for it.
 --
--- Unlike SP._cache (single shared state for the whole-app stats), this is
--- naturally per-(show_currently,show_recent,max_recent) call shape — but in
--- practice the homescreen always calls prefetchBooks with the same
--- (show_c, show_r, 15) triple, so a single last-result slot is sufficient,
--- exactly like SP's single _cache slot.
+-- Unlike SP._cache (single shared state for the whole-app stats), there is
+-- one slot per screen, keyed by its settings prefix: each screen asks for its
+-- own shape (with or without Currently Reading, its own number of recent
+-- books), and a screen paints from the books it asked for itself.
 --
 -- ── Cross-process-restart persistence ──────────────────────────────────────
--- _last_books_state is a plain Lua local: it lives only as long as this
+-- _last_books is a plain Lua local: it lives only as long as this
 -- module stays required, i.e. for the lifetime of the current KOReader
 -- process. On a genuine cold start (KOReader just launched, this module's
 -- first ever require in this run) it starts nil — exactly like SP._cache,
@@ -784,7 +786,7 @@ end
 --      :saveSetting(), which call :flush() on every write — see
 --      sui_store.lua's comment on SUISettings:set()). saveSetting() alone
 --      only mutates the in-memory settings table; zero disk I/O. This is
---      called every time prefetchBooks() succeeds, so the in-memory disk
+--      called every time a screen remembers its books, so the in-memory disk
 --      mirror is always fresh, but at zero extra I/O cost over what was
 --      already happening (none).
 --   2. FLUSH COST: the actual fsync-to-disk (:flush()) is intentionally
@@ -805,10 +807,10 @@ end
 -- getStaleBooks() call when the in-memory cache is still nil) — small,
 -- bounded, and off the hot path entirely after that single read.
 -- ---------------------------------------------------------------------------
-local _last_books_state       = nil
+local _last_books             = nil    -- { [pfx] = state }
 local _disk_books_load_tried  = false  -- guards the single lazy disk read
 
-local _STALE_BOOKS_SETTING_KEY = "simpleui_stale_books_v1"
+local _STALE_BOOKS_SETTING_KEY = "simpleui_stale_books_v2"
 
 -- Lazily resolve sui_store without a hard require at module load time, to
 -- avoid any chance of a circular dependency between module_books_shared and
@@ -824,17 +826,16 @@ local function _getSUIStore()
     return _SUIStore
 end
 
--- Writes _last_books_state into the in-memory settings table only — see the
--- WRITE COST note above. Safe to call unconditionally after every
--- prefetchBooks() success; never performs disk I/O itself.
-local function _persistStaleBooks(state)
+-- Writes _last_books into the in-memory settings table only — see the
+-- WRITE COST note above. Never performs disk I/O itself.
+local function _persistStaleBooks(books)
     local SUIStore = _getSUIStore()
     if not SUIStore or not SUIStore.setNoFlush then return end
     -- prefetched_data values are plain strings/numbers/booleans only
     -- (percent, title, authors, doc_pages, partial_md5_checksum, stat_pages,
     -- stat_total_time, summary — see SH.getBookData()'s shape), so the whole
     -- table is safely serialisable by LuaSettings without any special-casing.
-    pcall(SUIStore.setNoFlush, SUIStore, _STALE_BOOKS_SETTING_KEY, state)
+    pcall(SUIStore.setNoFlush, SUIStore, _STALE_BOOKS_SETTING_KEY, books)
 end
 
 -- Reads the on-disk mirror back exactly once per process lifetime. Returns
@@ -919,7 +920,7 @@ end
 -- Drops the cached book lists so every screen rebuilds them from history.
 local function _invalidateBookLists()
     -- The stale snapshot may still list a hidden book.
-    _last_books_state      = nil
+    _last_books            = nil
     _disk_books_load_tried = true
     local store = _getSUIStore()
     if store and store.delNoFlush then pcall(store.delNoFlush, store, _STALE_BOOKS_SETTING_KEY) end
@@ -1054,27 +1055,38 @@ function SH.prefetchBooks(show_currently, show_recent, max_recent, opts)
         if has_current and has_recent then break end
     end
 
-    -- Only cache results that actually resolved something — an early-return
-    -- empty state (e.g. both show_currently/show_recent false) would
-    -- otherwise poison getStaleBooks() with an empty result on the next
-    -- reader-return, even though a perfectly good previous result exists.
-    if state.current_fp or #state.recent_fps > 0 then
-        _last_books_state = state
-        -- Mirror to the in-memory settings table (zero disk I/O — see the
-        -- WRITE COST note above _persistStaleBooks). This keeps the on-disk
-        -- copy fresh so the NEXT KOReader process launch can skip the
-        -- zeros/placeholder flash on its very first onShow(), the same way
-        -- SP._cache already avoids it for every reader-return WITHIN a
-        -- single running process.
-        _persistStaleBooks(state)
-    end
-
     return state
 end
 
+-- Keeps `state`, the SH.prefetchBooks() result of the screen whose settings
+-- prefix is `pfx`, as the books SH.getStaleBooks(pfx) returns on its next
+-- reader return.
+function SH.rememberBooks(pfx, state)
+    -- Only states that resolved something: an empty one (e.g. both
+    -- show_currently/show_recent false) would replace a good previous result.
+    if not (pfx and state and (state.current_fp or #state.recent_fps > 0)) then return end
+    local books = SH.getStaleBooks() or {}
+    books[pfx] = state
+    _last_books = books
+    -- Mirror to the in-memory settings table (zero disk I/O — see the
+    -- WRITE COST note above _persistStaleBooks), so the next KOReader launch
+    -- can skip the zeros/placeholder flash on its very first onShow().
+    _persistStaleBooks(books)
+end
+
+-- Drops the books remembered for the screen whose settings prefix is `pfx`
+-- (a deleted screen).
+function SH.forgetBooks(pfx)
+    local books = SH.getStaleBooks()
+    if not (pfx and books and books[pfx]) then return end
+    books[pfx] = nil
+    _persistStaleBooks(books)
+end
+
 -- ---------------------------------------------------------------------------
--- SH.getStaleBooks() — instant, zero-cost return of the last successful
--- SH.prefetchBooks() result. See the _last_books_state comment above the
+-- SH.getStaleBooks(pfx) — instant, zero-cost return of the last book state
+-- the screen whose settings prefix is `pfx` remembered (SH.rememberBooks);
+-- without `pfx`, the table of every screen's. See the _last_books comment above the
 -- cache declaration for the full rationale; this mirrors
 -- sui_stats_provider.lua's SP.getStale() exactly, with one addition:
 -- a single lazy disk read on cold start (see _loadStaleBooksFromDisk above)
@@ -1087,8 +1099,8 @@ end
 -- fall back to an empty stub in that case, same as SP.getStale() callers
 -- fall back to `{}`.
 -- ---------------------------------------------------------------------------
-function SH.getStaleBooks()
-    if not _last_books_state and not _disk_books_load_tried then
+function SH.getStaleBooks(pfx)
+    if not _last_books and not _disk_books_load_tried then
         -- Lazy, at-most-once-per-process disk read. Deliberately NOT done
         -- eagerly at module load time: most processes' first relevant call
         -- to getStaleBooks() happens from ScreenWidget:onShow() on the
@@ -1097,9 +1109,10 @@ function SH.getStaleBooks()
         -- read only happens if and when it's actually needed, not on every
         -- KOReader startup regardless of whether the homescreen is ever
         -- shown the books modules are even enabled.
-        _last_books_state = _loadStaleBooksFromDisk()
+        _last_books = _loadStaleBooksFromDisk()
     end
-    return _last_books_state
+    if not pfx then return _last_books end
+    return _last_books and _last_books[pfx]
 end
 
 

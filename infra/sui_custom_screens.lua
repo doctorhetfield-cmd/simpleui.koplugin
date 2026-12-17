@@ -226,7 +226,8 @@ end
 --      dead screen is the failure mode a user would actually notice
 --   2. removes its layout and its entry in the screen list
 --   3. purges every "<pfx>*" settings key it owns (module toggles/options/
---      instances placed on this screen, gesture overrides)
+--      instances placed on this screen, gesture overrides) and the books it
+--      remembered for the reader return
 function M.delete(id)
     local screen = M.get(id)
     if not screen then return false end
@@ -254,6 +255,9 @@ function M.delete(id)
     for _, k in ipairs(doomed) do
         SUISettings:delSetting(k)
     end
+    -- The books it remembered for the reader return live under a shared key.
+    local ok_sh, SH = pcall(require, "modules/sui_module_books_shared")
+    if ok_sh and SH then SH.forgetBooks(pfx) end
 
     logger.dbg("simpleui: sui_custom_screens: deleted", id,
         "(" .. #doomed .. " settings keys purged)")
