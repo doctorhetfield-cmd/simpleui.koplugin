@@ -1519,9 +1519,9 @@ M.BORDER_SZ   = math.max(1, Screen:scaleBySize(1))
 -- Thickness of the book cover borders, and border of the percentage circle
 M.BADGE_BORDER_SZ  = require("ui/size").border.thin
 M.BADGE_BORDER_CLR = M.COLOR.text_primary
--- Outline of the badges drawn over a cover. It takes the badge's text colour, so the shape stands out
--- on covers as dark, or as light, as its fill.
-M.BADGE_OUTLINE_SZ = math.max(2, M.BADGE_BORDER_SZ)
+-- Outline of the badges drawn over a cover, as thick as the cover's border. It takes the badge's text
+-- colour, so the shape stands out on covers as dark, or as light, as its fill.
+M.BADGE_OUTLINE_SZ = M.BADGE_BORDER_SZ
 
 -- Height of the progress bars shown by the modules and the Quick Settings panel
 M.PROGRESS_BAR_H = Screen:scaleBySize(8)

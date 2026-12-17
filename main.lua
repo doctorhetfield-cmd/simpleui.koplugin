@@ -17,7 +17,7 @@ local MIN_KOREADER_VERSION = 202603000000
 
 -- Flag set by the last migration in infra/sui_migrations.lua; the migrations
 -- module is loaded while it is missing (see migrations_gate_spec.lua).
-local LAST_MIGRATION_FLAG = "simpleui_settings_migrated_v16"
+local LAST_MIGRATION_FLAG = "simpleui_settings_migrated_v17"
 
 -- On an older KOReader the plugin loads as an inert stub that only says so:
 -- the rest of the plugin depends on APIs those releases lack. An unknown

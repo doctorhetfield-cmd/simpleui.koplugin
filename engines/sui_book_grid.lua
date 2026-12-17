@@ -441,6 +441,16 @@ function GridRenderer.resolveBadgeConfig(badges_cfg, pfx, id, show_progress_badg
     return cfg
 end
 
+-- Identifies a resolved badge config (nil included), so updateStats can tell
+-- whether the badges a widget was built with are still the live ones.
+local function badgeSignature(cfg)
+    if not cfg then return "" end
+    return string.format("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", tostring(cfg.show_pages),
+        tostring(cfg.show_series), tostring(cfg.new_mode), tostring(cfg.show_progress),
+        tostring(cfg.badge_scale), tostring(cfg.inset), tostring(cfg.badge_color.pages),
+        tostring(cfg.badge_color.series), tostring(cfg.badge_color.new), tostring(cfg.progress_color))
+end
+
 function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
     local CW = cfg.CW
     local badge_scale, corner_badge_scale = cfg.badge_scale, cfg.corner_badge_scale
@@ -460,8 +470,7 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
     if cfg.show_pages and bd.status ~= "complete" and bd.pages then
         local wg = CW.buildRectBadgeWidget(bd.pages .. _(" p."), false, cell_min, cfg.badge_color.pages, false, corner_badge_scale)
         if wg then
-            wg.overlap_offset = { edge_margin, ch - wg.dimen.h - margin }
-            overlap[#overlap + 1] = wg
+            overlap[#overlap + 1] = CW.placeBadge(wg, edge_margin, ch - wg.dimen.h - margin)
             badges_added = true
         end
     end
@@ -475,8 +484,7 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
         if sd then
             local wg = CW.buildRectBadgeWidget("#" .. sd.series_index, false, cell_min, cfg.badge_color.series, false, corner_badge_scale)
             if wg then
-                wg.overlap_offset = { edge_margin, margin }
-                overlap[#overlap + 1] = wg
+                overlap[#overlap + 1] = CW.placeBadge(wg, edge_margin, margin)
                 badges_added = true
             end
         end
@@ -516,8 +524,7 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
         else -- "badge"
             local wg = CW.buildRectBadgeWidget(_("New"), true, cell_min, new_color, true, corner_badge_scale)
             if wg then
-                wg.overlap_offset = { cw - wg.dimen.w - edge_margin, margin }
-                overlap[#overlap + 1] = wg
+                overlap[#overlap + 1] = CW.placeBadge(wg, cw - wg.dimen.w - edge_margin, margin)
                 badges_added = true
             end
         end
@@ -775,10 +782,10 @@ function GridRenderer.build(w, ctx, opts)
     -- Per-cell in-place-update closures, indexed the same 1..#page_fps
     -- ordinal as page_fps itself — see GridRenderer.updateStats below,
     -- which calls row_update_funcs[i](bd) with freshly-fetched book data
-    -- for page_fps[i], patching only the percent bar/text of that cell
-    -- without rebuilding it. Left at index i as a plain nil (table with
-    -- holes) for opts.renderCell cells and any cell where neither
-    -- draw_progress nor draw_text is active — updateStats treats a missing
+    -- for page_fps[i], patching only the percent bar/text and the corner
+    -- badges of that cell without rebuilding it. Left at index i as a plain
+    -- nil (table with holes) for opts.renderCell cells and any cell with
+    -- neither a progress bar/text nor badges — updateStats treats a missing
     -- entry as "nothing to patch for this cell", not an error.
     local row_update_funcs = {}
     local badge_cfg = not use_overlay
@@ -870,6 +877,12 @@ function GridRenderer.build(w, ctx, opts)
         end
 
         local cell = VerticalGroup:new{ align = "center", cover_widget }
+        -- With something drawn over it, the cover is the first layer of
+        -- cover_widget; a cover that loads later replaces that layer only.
+        local cover_slot = (use_overlay or badged)
+            and { container = cover_widget, idx = 1, fp = fp, w = cw, h = ch }
+            or  { container = cell,         idx = 1, fp = fp, w = cw, h = ch }
+        cover_slots[#cover_slots+1] = cover_slot
         -- Width of the drawn cover: the slot minus its shadow inset. Bar and
         -- label are centred on it, left-aligned in the cw-wide slot.
         local card_w = math.max(1, cw - SUIStyle.coverShadowOffset(SUIStyle.SHADOW_MODULES))
@@ -878,7 +891,19 @@ function GridRenderer.build(w, ctx, opts)
         -- row_update_funcs[i] closure after this cell's elements are
         -- built — see the doc comment on row_update_funcs above and on
         -- GridRenderer.updateStats below for what bar/text patching covers.
-        local _update_bar, _update_text
+        local _update_bar, _update_text, _update_badges
+
+        -- Badges follow percent/status (Pages hides once finished, New once
+        -- opened, the bookmark shows the percentage): rebuilt over the cover
+        -- currently shown, which keeps its slot.
+        if badge_cfg then
+            _update_badges = function(nd)
+                local bare = cover_slot.container[cover_slot.idx]
+                local layer = GridRenderer.applyBadges(bare, nd, fp, cw, ch, badge_cfg)
+                cell[1] = layer
+                cover_slot.container = layer ~= bare and layer or cell
+            end
+        end
 
         if draw_progress then
             cell[#cell+1] = SH.vspan(D.RB_GAP1, ctx.vspan_pool)
@@ -922,10 +947,11 @@ function GridRenderer.build(w, ctx, opts)
             end
         end
 
-        if _update_bar or _update_text then
+        if _update_bar or _update_text or _update_badges then
             row_update_funcs[i] = function(nd)
                 if _update_bar then _update_bar(nd) end
                 if _update_text then _update_text(nd) end
+                if _update_badges then _update_badges(nd) end
             end
         end
 
@@ -981,17 +1007,6 @@ function GridRenderer.build(w, ctx, opts)
                 if self._hold_fn then self._hold_fn(self._fp, self._mod_id) end
                 return true
             end
-        end
-
-        -- align/stretch fields dropped: SH.getBookCover is stretch-only now
-        -- (infra/sui_cover_cache.lua), there's no crop alignment or elastic
-        -- tolerance left to carry through to updateCovers below.
-        -- With something drawn over it, the cover is the first layer of
-        -- cover_widget; a cover that loads later replaces that layer only.
-        if use_overlay or badged then
-            cover_slots[#cover_slots+1] = { container = cover_widget, idx = 1, fp = fp, w = cw, h = ch }
-        else
-            cover_slots[#cover_slots+1] = { container = cell, idx = 1, fp = fp, w = cw, h = ch }
         end
 
         cell_widget = tappable
@@ -1075,14 +1090,15 @@ function GridRenderer.build(w, ctx, opts)
     result._cover_slots = cover_slots
     -- Snapshot for GridRenderer.updateStats (below): the exact file list
     -- this widget was built with (already sliced to the current page), the
-    -- per-cell patch closures, and the progress_style it was built with —
-    -- updateStats bails to a full rebuild if any of these no longer match
+    -- per-cell patch closures, and the progress_style and badge config it
+    -- was built with — updateStats bails to a full rebuild if any of these no longer match
     -- what's live. opts.renderCell cells never populate row_update_funcs,
     -- so a renderCell-based module (e.g. Collections) naturally ends up
     -- with an empty table here.
     result._row_fps             = page_fps
     result._row_update_funcs    = row_update_funcs
     result._row_progress_style  = progress_style
+    result._row_badge_sig       = badgeSignature(badge_cfg)
     result._row_uses_render_cell = opts.renderCell and true or false
     result._update_covers        = opts.updateCovers
     return result
@@ -1117,9 +1133,10 @@ end
 -- updateStats(widget, ctx, opts) — in-place stats refresh for a widget
 -- previously returned by build(), mirroring module_currently.updateStats/
 -- module_coverdeck.updateStats. Patches only each cell's progress bar/text
--- via the closures build() captured into widget._row_update_funcs; never
--- touches cover images, corner badges, or the round percent-overlay — the
--- guards below fall back to a full rebuild for any of those. Returns true
+-- and corner badges via the closures build() captured into
+-- widget._row_update_funcs; never touches cover images or the round
+-- percent-overlay, and falls back to a full rebuild when the badge settings
+-- changed since the build. Returns true
 -- if the patch was applied, false if the caller must fall back to a full
 -- mod.build() instead (identity mismatch, or a style/cell kind this
 -- function can't patch) — same true/false contract as
@@ -1166,18 +1183,9 @@ function GridRenderer.updateStats(widget, ctx, opts)
     -- use_progress_badge derivation).
     local progress_style = GridRenderer.getProgressStyle(pfx, id, opts.progress_style or {})
     if progress_style ~= widget._row_progress_style then return false end
-    if progress_style == "overlay" or progress_style == "badge" then return false end
-
-    -- Corner badges whose content depends on percent/status (Pages hides
-    -- once a book is finished; New disappears once a book is opened at
-    -- all) would go stale under a text/bar-only patch — bail to a full
-    -- rebuild. Series doesn't depend on percent/status, so its presence
-    -- alone doesn't block the fast path.
-    if opts.badges then
-        local show_pages = GridRenderer.showBadgePages(pfx, id, opts.badges.pages)
-        local new_mode    = GridRenderer.getBadgeNewMode(pfx, id, opts.badges.new)
-        if show_pages or new_mode ~= "none" then return false end
-    end
+    if progress_style == "overlay" then return false end
+    local badge_cfg = GridRenderer.resolveBadgeConfig(opts.badges, pfx, id, progress_style == "badge")
+    if badgeSignature(badge_cfg) ~= widget._row_badge_sig then return false end
 
     -- Re-derive the filtered file list exactly like build()'s cold-cache
     -- path.

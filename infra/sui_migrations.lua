@@ -846,6 +846,17 @@ function M.run()
         SUISettings:set("simpleui_settings_migrated_v16", true)
     end
     -- -------------------------------------------------------------------
+
+    -- Settings migration v17:
+    -- The collection mark starts hidden: KOReader's "Show collection mark",
+    -- which the Collection badge toggles, is turned off unless already set.
+    if not SUISettings:isTrue("simpleui_settings_migrated_v17") then
+        if G_reader_settings:readSetting("collection_show_mark") == nil then
+            G_reader_settings:saveSetting("collection_show_mark", false)
+        end
+        SUISettings:set("simpleui_settings_migrated_v17", true)
+    end
+    -- -------------------------------------------------------------------
 end
 
 return M

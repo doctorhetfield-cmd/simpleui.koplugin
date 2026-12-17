@@ -12,8 +12,9 @@
 -- system and the monkeypatch machinery.
 --
 -- Cached state kept here: the raster cache (AA bookmark, checkmark and ribbon
--- masks, built once per shape and blitted on every paint)
--- and the label line-height memo. Both are cleared via the public clear*Cache()
+-- masks, built once per shape and blitted on every paint), the shared badge
+-- widgets (rectangle badges and bookmark labels, see sharedBadge) and the
+-- label line-height memo. They are cleared via the public clear*Cache()
 -- functions, which sui_foldercovers.lua calls from M.invalidateCache().
 --
 -- Public API
@@ -37,6 +38,9 @@
 --   CoverWidgets.buildBadgeFrame(inner_w, inner_h, radius, bg, fg, content)
 --       -- Outlined badge body shared by the rectangular and the count badges.
 --   CoverWidgets.buildRectBadgeWidget(text, bold, cell_min, color, new_badge, badge_scale)
+--       -- Shared widget: holders drop it and never free it (see sharedBadge).
+--   CoverWidgets.placeBadge(widget, x, y)
+--       -- A shared badge at offset (x, y) of one OverlapGroup.
 --   CoverWidgets.pileInset(scale)
 --       -- Total px a cover gives up on the right and bottom for its pile
 --       -- (layer steps plus the front cover's shadow).
@@ -67,6 +71,7 @@
 --   CoverWidgets.fitCover(bb, w, h, max_w, max_h, uniform, disposable)
 --       -- Rendered cover image fitted in max_w × max_h; `uniform` fills a 2:3 box.
 --   CoverWidgets.clearLabelMetricsCache()
+--   CoverWidgets.clearBadgeCache()
 
 local _  = require("infra/sui_i18n").translate
 local BD = require("ui/bidi")
@@ -94,6 +99,7 @@ local Accent          = require("infra/sui_accent")
 local UI              = require("infra/sui_core")
 local AAPaint         = require("infra/sui_aa_paint")
 local RasterCache     = require("infra/sui_raster_cache")
+local LRU             = require("infra/sui_lru")
 local Backdrop        = require("infra/sui_backdrop")
 local Text            = require("infra/sui_text")
 local CoverShadow     = require("engines/sui_cover_shadow")
@@ -128,6 +134,62 @@ local _LABEL_LAYOUTS = {
     floating = { inset_frac = 0.05, lift_top = true  },
 }
 local _DEFAULT_LABEL_LAYOUT = "floating"
+
+-- ── Shared badge widgets ─────────────────────────────────────────────────────
+-- Badges with the same content, size and colour are built once and shared by
+-- every cover showing them. The cache owns them: a shared widget's free() is a
+-- no-op, so holders and the widget trees they sit in just drop the reference.
+-- An evicted widget releases its text layout and lays it out again if still
+-- painted.
+
+local function _noop() end
+
+local _badge_cache = LRU.new{
+    max_entries = 128,
+    free = function(widget)
+        if not widget then return end
+        widget.free = nil
+        widget:free()
+    end,
+}
+
+-- Key part of a badge colour choice: the choice, plus the accent stamp for
+-- palette choices and the night mode, which both change the resolved colours.
+local function colorKey(choice)
+    return string.format("%s|%s|%s", tostring(choice),
+        SUIStyle.isPaletteChoice(choice) and Accent.stamp() or "",
+        tostring(G_reader_settings:isTrue("night_mode")))
+end
+
+-- Widget cached under `key`, built with build(...) on a miss; nil when build
+-- returns nil.
+local function sharedBadge(key, build, ...)
+    local widget = _badge_cache:get(key)
+    if widget == nil then
+        widget = build(...) or false
+        if widget then widget.free = _noop end
+        _badge_cache:put(key, widget)
+    end
+    return widget or nil
+end
+
+function CoverWidgets.clearBadgeCache()
+    _badge_cache:clear()
+end
+
+-- A shared badge placed in one OverlapGroup: the offset belongs to this
+-- placement, so the shared widget itself is never changed.
+local PlacedBadge = {}
+PlacedBadge.__index = PlacedBadge
+
+function PlacedBadge:getSize() return self.widget:getSize() end
+function PlacedBadge:paintTo(bb, x, y) self.widget:paintTo(bb, x, y) end
+function PlacedBadge:handleEvent() return false end
+PlacedBadge.free = _noop
+
+function CoverWidgets.placeBadge(widget, x, y)
+    return setmetatable({ widget = widget, overlap_offset = { x, y } }, PlacedBadge)
+end
 
 -- ── Progress bookmark badge ──────────────────────────────────────────────────
 -- Shape: a bookmark hanging from the top of the cover, with a V notch at its end.
@@ -191,7 +253,7 @@ end
 
 -- Largest font size, at most `start_sz` and at least 7, at which `text` fits
 -- in `max_w`. Measured with RenderText (TextWidget:getSize can under-report
--- bold widths); the entry is cached per (text, face, size, bold, width).
+-- bold widths).
 local function fitFontSize(text, face_name, start_sz, bold, max_w)
     local font_sz = math.max(7, start_sz)
     -- TextWidget bold uses FreeType embolden, which widens glyphs beyond the
@@ -206,7 +268,18 @@ local function fitFontSize(text, face_name, start_sz, bold, max_w)
         if (measured and measured.x or 0) * bold_scale <= max_w then break end
         font_sz = font_sz - 1
     end
-    return { size = font_sz }
+    return font_sz
+end
+
+-- Bookmark label: `text` in the largest size that fits max_w, in `color`.
+local function buildFittedText(text, face_name, start_sz, bold, max_w, color)
+    return TextWidget:new{
+        text    = text,
+        face    = Font:getFace(face_name, fitFontSize(text, face_name, start_sz, bold, max_w)),
+        bold    = bold,
+        fgcolor = color,
+        padding = 0,
+    }
 end
 
 -- Returns a descriptor table for the progress badge, or nil when too small.
@@ -222,16 +295,11 @@ function CoverWidgets.buildProgressBadgeDesc(eff_size, status, percent_finished,
     -- stay inside the bookmark on small covers.
     local max_text_w  = math.max(1, math.floor(bw * 0.95))
 
+    -- The label is a shared widget (see sharedBadge).
     local function fitTextWidget(text, face_name, start_sz, bold)
-        local key = string.format("%s|%d|%s|%d|%s", face_name, start_sz, tostring(bold), max_text_w, text)
-        local fit = RasterCache.get("badge_font", key, fitFontSize, text, face_name, start_sz, bold, max_text_w)
-        return TextWidget:new{
-            text    = text,
-            face    = Font:getFace(face_name, fit.size),
-            bold    = bold,
-            fgcolor = text_color,
-            padding = 0,
-        }
+        local key = string.format("mark|%s|%d|%s|%d|%s|%s", face_name, start_sz, tostring(bold),
+            max_text_w, text, colorKey(color))
+        return sharedBadge(key, buildFittedText, text, face_name, start_sz, bold, max_text_w, text_color)
     end
 
     -- content: the end state, "reading" (icon), the rounded percentage, or "" (bare).
@@ -540,9 +608,7 @@ function CoverWidgets.buildBadgeFrame(inner_w, inner_h, radius, bg, fg, content)
     }
 end
 
-function CoverWidgets.buildRectBadgeWidget(text, bold, cell_min, color, new_badge, badge_scale)
-    badge_scale = badge_scale or 1.0
-    local eff_size = math.max(8, math.floor((cell_min or 40) * 0.15 * badge_scale))
+local function buildRectBadge(text, bold, eff_size, color)
     local font_sz  = math.max(7, math.floor(eff_size * 0.24))
     local pad_h    = math.max(1, math.floor(eff_size * 0.10))
     local pad_v    = math.max(1, math.floor(eff_size * 0.06))
@@ -566,8 +632,16 @@ function CoverWidgets.buildRectBadgeWidget(text, bold, cell_min, color, new_badg
     local w = inner_w + border * 2
     local h = inner_h + border * 2
     if w < 4 or h < 4 then tw:free(); return nil end
+    -- Shared: the label keeps its layout when a tree holding the badge closes.
+    tw.onCloseWidget = _noop
 
     return CoverWidgets.buildBadgeFrame(w, h, corner, bg, fg, tw)
+end
+
+function CoverWidgets.buildRectBadgeWidget(text, bold, cell_min, color, new_badge, badge_scale)
+    local eff_size = math.max(8, math.floor((cell_min or 40) * 0.15 * (badge_scale or 1.0)))
+    local key = string.format("rect|%s|%s|%d|%s", text, tostring(bold), eff_size, colorKey(color))
+    return sharedBadge(key, buildRectBadge, text, bold, eff_size, color)
 end
 
 -- ── Book pile ─────────────────────────────────────────────────────────────────

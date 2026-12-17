@@ -7,7 +7,8 @@
 -- defaults live under "simpleui_style_badge_<kind>_<prop>" and
 -- "simpleui_style_folder_<kind>_<prop>", so they travel with presets and
 -- backups through the "simpleui_style_" prefix. One `size` is shared by all
--- badges.
+-- badges. An element marked `native` has no setting of its own: its `show`
+-- is that KOReader setting.
 --
 -- Public API
 -- ----------
@@ -102,6 +103,12 @@ local ELEMENTS = {
             end,
         },
     },
+    -- The collection mark: KOReader's own toggle, which the file browser marks
+    -- and the bottom-right mark of the progress banner both follow.
+    collection = {
+        native = "collection_show_mark",
+        label = function() return _("Collection") end,
+    },
     onhold = {
         show = true, color = "accent",
         label = function() return _("On Hold (List View)") end,
@@ -155,7 +162,7 @@ ELEMENTS.name = {
     end,
 }
 
-CE.KINDS = { "pages", "series", "progress", "new", "onhold", "count" }
+CE.KINDS = { "pages", "series", "progress", "new", "collection", "onhold", "count" }
 
 local FOLDER_TYPES = { "single", "quad", "auto" }
 
@@ -176,6 +183,8 @@ end
 -- ---------------------------------------------------------------------------
 
 function CE.isShown(kind)
+    local native = ELEMENTS[kind].native
+    if native then return G_reader_settings:nilOrTrue(native) end
     local stored = SUISettings:readSetting(_key(kind, "show"))
     if stored == nil then return ELEMENTS[kind].show end
     return stored == true
@@ -196,17 +205,20 @@ function CE.getVariant(kind)
     return variant.default
 end
 
--- Progress is the only badge with a native counterpart: showing it as
--- "native" or hiding it hands the corner marks back to the file browser,
--- the banner replaces them.
-local function _syncCollectionMark()
-    G_reader_settings:saveSetting("collection_show_mark", CE.progressMode() ~= "banner")
+-- Stores a native `show` in KOReader's settings, and keeps the file browser's
+-- copy of the collection mark current, as KOReader's own menu does.
+local function _setNative(key, value)
+    G_reader_settings:saveSetting(key, value)
+    local FileManager = package.loaded["apps/filemanager/filemanager"]
+    local collections = FileManager and FileManager.instance and FileManager.instance.collections
+    if collections then collections.show_mark = G_reader_settings:nilOrTrue(key) end
 end
 
 function CE.set(kind, prop, value)
+    local native = ELEMENTS[kind].native
+    if native and prop == "show" then return _setNative(native, value) end
     if prop == "variant" then prop = _variantProp(kind) end
     SUISettings:saveSetting(_key(kind, prop), value)
-    if kind == "progress" then _syncCollectionMark() end
 end
 
 -- How the library paints progress: "banner" (bookmark), "native" (file

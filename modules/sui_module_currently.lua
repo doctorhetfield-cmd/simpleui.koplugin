@@ -996,10 +996,11 @@ function M.build(w, ctx)
     -- simply grows the cached bitmap — no special-casing needed.
     local cover = SH.getBookCover(ctx.current_fp, cover_w, cover_h)
                   or SH.coverPlaceholder(bd.title, bd.authors, cover_w, cover_h)
+    local bare_cover = cover
 
     -- Optional progress bookmark on the cover (same primitive as Coverdeck
     -- and the book-grid modules). Applied after the cover is resolved so
-    -- late loads in updateCovers can re-apply it the same way.
+    -- late loads in updateCovers and updateStats can re-apply it the same way.
     if showProgressBadge(pfx) then
         cover = applyProgressBadge(cover, bd, cover_w, cover_h, pfx)
     end
@@ -1041,10 +1042,10 @@ function M.build(w, ctx)
             },
         },
     }
-    -- align/stretch dropped: SH.getBookCover is stretch-only now.
+    -- `bare` is the cover without its bookmark.
     tappable._cover_slots = {
         { container = cover_frame, idx = 1, fp = ctx.current_fp,
-          w = cover_w, h = cover_h },
+          w = cover_w, h = cover_h, bare = bare_cover },
     }
     function tappable:onTapBook()
         if self._open_fn then self._open_fn(self._fp) end
@@ -1109,6 +1110,7 @@ function M.updateCovers(widget, _ctx)
         if not slot.done then
             local new_cover = SH.getBookCover(slot.fp, slot.w, slot.h)
             if new_cover then
+                slot.bare = new_cover
                 if show_badge then
                     local bd = SH.getBookData(slot.fp, _ctx and _ctx.prefetched and _ctx.prefetched[slot.fp])
                     new_cover = applyProgressBadge(new_cover, bd, slot.w, slot.h, pfx)
@@ -1551,10 +1553,7 @@ function M.updateStats(widget, ctx)
     -- does for its own fp list.
     if ctx.current_fp ~= fp then return false end
 
-    -- Progress badge is composited into the cover widget tree at build time.
-    -- Percent/status changes on the badge require a full rebuild.
     local pfx = (ctx and ctx.pfx) or ""
-    if showProgressBadge(pfx) then return false end
 
     local c = ctx.cfg and ctx.cfg.currently
     local show = c and c.show or _readShow(pfx)
@@ -1586,6 +1585,12 @@ function M.updateStats(widget, ctx)
         local bd = SH.getBookData(fp, prefetched_entry)
         for _, fn in ipairs(widget._cr_update_funcs) do
             fn(bstats, bd)
+        end
+        -- The bookmark follows percent/status: put back over the bare cover.
+        local show_badge = showProgressBadge(pfx)
+        for _, slot in ipairs(widget._cover_slots or {}) do
+            slot.container[slot.idx] = show_badge
+                and applyProgressBadge(slot.bare, bd, slot.w, slot.h, pfx) or slot.bare
         end
     end
     return true

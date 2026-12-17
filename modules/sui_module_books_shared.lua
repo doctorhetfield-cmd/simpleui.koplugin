@@ -17,6 +17,7 @@ local Config          = require("infra/sui_config")
 local SUIStyle        = require("features/sui_style")
 local CoverPlaceholder = require("engines/sui_cover_placeholder")
 local VirtualPaths     = require("infra/sui_virtual_paths")
+local LRU              = require("infra/sui_lru")
 
 local math_floor = math.floor
 local math_max   = math.max
@@ -403,6 +404,8 @@ end
 -- ---------------------------------------------------------------------------
 local _sidecar_cache = {}
 local _bim_fields    = {}   -- fp -> fields resolved from its BookInfoManager record
+-- fp -> series of its BookInfoManager record (see getBookSeries), bounded.
+local _series = LRU.new{ max_entries = 512 }
 
 -- Returns the preferred_location string used as part of cache validation.
 -- Reading G_reader_settings is a table lookup — no IO.
@@ -556,8 +559,8 @@ function SH.sidecarChangesSince(gen)
     return out
 end
 
--- Drops everything cached for fp — sidecar data and BookInfoManager fields —
--- or flushes everything (fp == nil).
+-- Drops everything cached for fp — sidecar data, BookInfoManager fields and
+-- series — or flushes everything (fp == nil).
 function SH.invalidateSidecarCache(fp)
     _sidecar_generation = _sidecar_generation + 1
     _change_log[_sidecar_generation - _CHANGE_LOG_MAX] = nil
@@ -568,8 +571,10 @@ function SH.invalidateSidecarCache(fp)
     end
     if fp then
         _sidecar_cache[fp], _bim_fields[fp] = nil, nil
+        _series:remove(fp)
     else
         _sidecar_cache, _bim_fields = {}, {}
+        _series:clear()
     end
 end
 
@@ -625,7 +630,10 @@ end
 -- background extraction are not reported, so the fields also expire.
 local _BIM_FIELDS_TTL = 60   -- seconds
 
-Config.onBookInfoChanged(function(fp) _bim_fields[fp] = nil end)
+Config.onBookInfoChanged(function(fp)
+    _bim_fields[fp] = nil
+    _series:remove(fp)
+end)
 
 local function _bimFields(fp)
     local fields = _bim_fields[fp]
@@ -717,30 +725,23 @@ function SH.getBookData(filepath, prefetched)
 end
 
 -- ---------------------------------------------------------------------------
--- getBookSeries — series name + index, memoized by filepath (BookInfoManager
--- lookups are cheap individually but add up over a full-library grid; this
--- cache mirrors the sidecar cache above and is cleared the same way).
--- Returns nil when the book isn't part of a series.
+-- getBookSeries — series name + index from the book's BookInfoManager record,
+-- or nil when the book isn't part of a series. Resolved once per book and
+-- dropped like the BookInfoManager fields (see _bimFields), TTL included.
 -- ---------------------------------------------------------------------------
-local _series_cache = {}
-
 function SH.getBookSeries(filepath)
-    local cached = _series_cache[filepath]
-    if cached ~= nil then
-        if cached == false then return nil end
-        return cached
-    end
-    local BIM = Config.getBookInfoManager()
-    local result = false
-    if BIM then
-        local ok, bi = pcall(BIM.getBookInfo, BIM, filepath, false)
+    local entry = _series:get(filepath)
+    if not entry or os.time() - entry.resolved_at >= _BIM_FIELDS_TTL then
+        entry = { resolved_at = os.time() }
+        local BIM = Config.getBookInfoManager()
+        local ok, bi = false, nil
+        if BIM then ok, bi = pcall(BIM.getBookInfo, BIM, filepath, false) end
         if ok and bi and bi.series and bi.series_index then
-            result = { series = bi.series, series_index = bi.series_index }
+            entry.series = { series = bi.series, series_index = bi.series_index }
         end
+        _series:put(filepath, entry)
     end
-    _series_cache[filepath] = result
-    if result == false then return nil end
-    return result
+    return entry.series
 end
 
 -- ---------------------------------------------------------------------------
