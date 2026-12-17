@@ -201,6 +201,18 @@ end
 
 local _MARK_NOTCH = 0.2   -- depth of the notch, relative to the bookmark width
 local _MARK_ROUND = 0.06  -- corner radius of its tails, relative to the bookmark width
+local _MARK_PAD_X = 0.12  -- side padding of the content box, relative to the bookmark width
+local _MARK_PAD_Y = 0.16  -- top/bottom padding of the content box, relative to its body
+local _MARK_ICON_INK = 0.75 -- longer side of an icon's ink, relative to the content box (as the checkmark)
+
+-- Body height above the tails, side padding and side of the square content box
+-- shared by the checkmark and the icons.
+local function bookmarkContentBox(bw, bh)
+    local rect_h = math.floor(bh * 30 / 42)
+    local pad_x  = math.floor(bw * _MARK_PAD_X)
+    local pad_y  = math.floor(rect_h * _MARK_PAD_Y)
+    return rect_h, pad_x, math.min(bw - 2 * pad_x, rect_h - 2 * pad_y)
+end
 
 -- Gap between the bookmark and the cover's right edge, relative to the cover's
 -- shorter side.
@@ -282,6 +294,27 @@ local function buildFittedText(text, face_name, start_sz, bold, max_w, color)
     }
 end
 
+-- Bookmark icon: `char` with an em in real pixels at which its ink spans
+-- `ink_px` along its longer side, kept within `max_w`. Symbol glyphs leave
+-- varying margins inside their em, so ink and advance are measured at a
+-- reference size.
+local _ICON_REF_PX = 100
+local function buildIconText(char, ink_px, max_w, color)
+    local ref = SUIStyle.pxFace(SUIStyle.FACE_ICONS, _ICON_REF_PX)
+    local ok, glyph = pcall(RenderText.getGlyph, RenderText, ref,
+        require("ffi/util").utf8charcode(char))
+    local ink = ok and glyph and math.max(glyph.bb:getWidth(), glyph.bb:getHeight()) or 0
+    local advance = RenderText:sizeUtf8Text(0, _ICON_REF_PX * 4, ref, char, true, false).x
+    local em = ink > 0 and _ICON_REF_PX * ink_px / ink or ink_px
+    if advance > 0 then em = math.min(em, _ICON_REF_PX * max_w / advance) end
+    return TextWidget:new{
+        text    = char,
+        face    = SUIStyle.pxFace(SUIStyle.FACE_ICONS, math.max(7, math.floor(em))),
+        fgcolor = color,
+        padding = 0,
+    }
+end
+
 -- Returns a descriptor table for the progress badge, or nil when too small.
 -- No Blitbuffer is allocated here — drawing is deferred to paintTo().
 function CoverWidgets.buildProgressBadgeDesc(eff_size, status, percent_finished, color)
@@ -302,6 +335,14 @@ function CoverWidgets.buildProgressBadgeDesc(eff_size, status, percent_finished,
         return sharedBadge(key, buildFittedText, text, face_name, start_sz, bold, max_text_w, text_color)
     end
 
+    -- Icons fill the content box like the checkmark.
+    local _, _, box = bookmarkContentBox(bw, bh)
+    local ink_px = math.floor(box * _MARK_ICON_INK)
+    local function fitIcon(char)
+        local key = string.format("markicon|%d|%d|%s|%s", ink_px, max_text_w, char, colorKey(color))
+        return sharedBadge(key, buildIconText, char, ink_px, max_text_w, text_color)
+    end
+
     -- content: the end state, "reading" (icon), the rounded percentage, or "" (bare).
     local start_sz = math.max(7, math.floor(eff_size * 0.26))
     local content = ""
@@ -309,11 +350,10 @@ function CoverWidgets.buildProgressBadgeDesc(eff_size, status, percent_finished,
         content = "complete"
     elseif status == "abandoned" then
         content = "abandoned"
-        text_widget = fitTextWidget("\u{EAE3}", SUIStyle.FACE_ICONS, start_sz, false)
+        text_widget = fitIcon("\u{EAE3}")
     elseif require("features/sui_cover_elements").getProgressContent() == "icon" then
         content = "reading"
-        text_widget = fitTextWidget(require("infra/sui_config").nerdIconChar("nerd:EB09"),
-            SUIStyle.FACE_ICONS, start_sz, false)
+        text_widget = fitIcon(require("infra/sui_config").nerdIconChar("nerd:EB09"))
     elseif percent_finished ~= nil then
         content = math.floor(percent_finished * 100 + 0.5)
         text_widget = fitTextWidget(content .. "%", SUIStyle.FACE_REGULAR, start_sz, true)
@@ -348,19 +388,12 @@ function CoverWidgets.drawProgressBadge(bb, ox, oy, desc)
     paintBookmark(bb, ox,      oy, bw + 2 * fr, bh + fr, radius + fr, notch, text_color, frame)
     paintBookmark(bb, ox + fr, oy, bw,          bh,      radius,      notch, fill_color, frame)
 
-    local rect_h     = math.floor(bh * 30 / 42)
-    local pad_x      = math.floor(bw * 0.12)
-    local pad_y      = math.floor(rect_h * 0.25)
-    local icon_x     = ox + fr + pad_x
-    local icon_y     = oy + pad_y
-    local icon_w     = bw - 2 * pad_x
-    local icon_h     = rect_h - 2 * pad_y
+    local rect_h, pad_x, sq = bookmarkContentBox(bw, bh)
     -- Shift content downward for visual balance with the tails below.
     local text_y_offset = math.floor(rect_h * 0.15)
 
     if desc.status == "complete" then
-        local sq   = math.min(icon_w, icon_h)
-        local sq_x = icon_x + math.floor((icon_w - sq) / 2)
+        local sq_x = ox + fr + pad_x + math.floor((bw - 2 * pad_x - sq) / 2)
         local sq_y = oy + math.floor((rect_h - sq) / 2) + text_y_offset
         paintCheck(bb, sq_x, sq_y, sq, text_color)
     elseif desc.text_widget then
