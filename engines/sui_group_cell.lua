@@ -453,12 +453,13 @@ local function wrapBackingAndBadge(content, count, d, settings, pfx, label)
     local paint_text = badge_text.paintTo
     badge_text.paintTo = function(self, bb, x, y) paint_text(self, bb, x, y + 1) end
 
-    local badge = CoverWidgets.buildBadgeFrame(d.badge_sz, d.badge_sz, math.floor(d.badge_sz / 2),
-        bg_color, fg_color, badge_text)
+    local disc    = d.badge_sz + 2 * SUIStyle.BADGE_BORDER_SZ
+    local outline = SUIStyle.BADGE_OUTLINE_SZ
+    local badge   = CoverWidgets.buildBadgeFrame(disc, disc, math.floor(disc / 2), bg_color, fg_color, badge_text)
     local at_bottom = settings.badgePosition(pfx) == "bottom"
     badge.overlap_offset = {
-        d.backing.left + d.cover_w - d.badge_sz - d.badge_margin,
-        at_bottom and (d.cover_h - d.badge_sz - d.badge_margin_t) or d.badge_margin_t,
+        d.backing.left + d.cover_w - d.badge_sz - d.badge_margin - outline,
+        (at_bottom and (d.cover_h - d.badge_sz - d.badge_margin_t) or d.badge_margin_t) - outline,
     }
     group[#group + 1] = badge
     return group

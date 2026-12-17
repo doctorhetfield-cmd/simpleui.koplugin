@@ -212,8 +212,8 @@ end
 -- Returns a descriptor table for the progress badge, or nil when too small.
 -- No Blitbuffer is allocated here — drawing is deferred to paintTo().
 function CoverWidgets.buildProgressBadgeDesc(eff_size, status, percent_finished, color)
-    local bw = math.floor(eff_size * 1.3)
-    local bh = math.floor(eff_size * 1.4)
+    local bw = math.floor(eff_size * 1.3) + 2 * SUIStyle.BADGE_BORDER_SZ
+    local bh = math.floor(eff_size * 1.4) + 2 * SUIStyle.BADGE_BORDER_SZ
     if bw < 4 or bh < 4 then return nil end
 
     local _, text_color = SUIStyle.badgeColors(color)
@@ -277,14 +277,14 @@ function CoverWidgets.drawProgressBadge(bb, ox, oy, desc)
 
     local radius     = math.max(1, math.floor(bw * _MARK_ROUND))
     local notch      = math.floor(bw * _MARK_NOTCH)
-    paintBookmark(bb, ox,      oy, bw + 2 * fr, bh + 2 * fr, radius + fr, notch, text_color, frame)
-    paintBookmark(bb, ox + fr, oy, bw,          bh + fr,     radius,      notch, fill_color, frame)
+    paintBookmark(bb, ox,      oy, bw + 2 * fr, bh + fr, radius + fr, notch, text_color, frame)
+    paintBookmark(bb, ox + fr, oy, bw,          bh,      radius,      notch, fill_color, frame)
 
     local rect_h     = math.floor(bh * 30 / 42)
     local pad_x      = math.floor(bw * 0.12)
     local pad_y      = math.floor(rect_h * 0.25)
     local icon_x     = ox + fr + pad_x
-    local icon_y     = oy + fr + pad_y
+    local icon_y     = oy + pad_y
     local icon_w     = bw - 2 * pad_x
     local icon_h     = rect_h - 2 * pad_y
     -- Shift content downward for visual balance with the tails below.
@@ -293,21 +293,21 @@ function CoverWidgets.drawProgressBadge(bb, ox, oy, desc)
     if desc.status == "complete" then
         local sq   = math.min(icon_w, icon_h)
         local sq_x = icon_x + math.floor((icon_w - sq) / 2)
-        local sq_y = oy + fr + math.floor((rect_h - sq) / 2) + text_y_offset
+        local sq_y = oy + math.floor((rect_h - sq) / 2) + text_y_offset
         paintCheck(bb, sq_x, sq_y, sq, text_color)
     elseif desc.text_widget then
         local tw_sz = desc.text_widget:getSize()
         desc.text_widget:paintTo(bb,
             ox + fr + math.floor((bw     - tw_sz.w) / 2),
-            oy + fr + math.floor((rect_h - tw_sz.h) / 2) + text_y_offset)
+            oy + math.floor((rect_h - tw_sz.h) / 2) + text_y_offset)
     end
     -- No label: bare bookmark.
 end
 
--- Outer size of the badge `desc` describes: its body plus the border all round.
+-- Outer size of the badge `desc` describes: its body plus the outline, which is
+-- open at the top.
 function CoverWidgets.progressBadgeSize(desc)
-    local border2 = 2 * desc.border
-    return desc.bw + border2, desc.bh + border2
+    return desc.bw + 2 * desc.border, desc.bh + desc.border
 end
 
 -- Key of everything drawProgressBadge paints for `desc`: size, border, colour
@@ -421,32 +421,32 @@ local function rotateLabelMask(upright)
     return mask
 end
 
--- Entry: { outline, fill, label }, the coverage masks of the whole band, of the
--- band inside its border and of the label. `outline` and `fill` share a square
+-- Entry: { outline, fill, label }, the coverage masks of the band grown by its
+-- outline, of the band and of the label. `outline` and `fill` share a square
 -- whose top-right corner is the cover's; `label` is centred on the band.
 local function buildRibbonMasks(span, band_thick, border, label, font_sz)
-    local side = span + math.ceil(band_thick * _COS_45) + 1
+    local outer = band_thick + 2 * border
+    local side  = span + math.ceil(outer * _COS_45) + 1
     local function band(thick)
         -- The stroke passes `span` px from the corner along both cover edges
         -- and ends outside the mask.
         return AAPaint.buildMask(side, side, function(mask)
-            AAPaint.paintCapsule(mask, side - span - band_thick - 0.5, -band_thick - 0.5,
-                side + band_thick - 0.5, span + band_thick - 0.5, thick, 0, 0, side - 1, side - 1)
+            AAPaint.paintCapsule(mask, side - span - outer - 0.5, -outer - 0.5,
+                side + outer - 0.5, span + outer - 0.5, thick, 0, 0, side - 1, side - 1)
         end)
     end
-    local inner   = band_thick - 2 * border
     local upright = buildLabelMask(label, font_sz,
-        math.floor((span + band_thick * 2) / _COS_45 * 0.82), math.max(1, inner))
+        math.floor((span + band_thick * 2) / _COS_45 * 0.82), band_thick)
     local rotated = rotateLabelMask(upright)
     upright:free()
-    return { outline = band(band_thick), fill = band(inner), label = rotated }
+    return { outline = band(outer), fill = band(band_thick), label = rotated }
 end
 
 -- The ribbon leaves the cover's own border uncovered.
 function CoverWidgets.paintCornerRibbon(bb, cover_left, cover_right, cover_top, cover_h,
                                         span, band_thick, label, font_sz, color)
     local border = SUIStyle.BADGE_OUTLINE_SZ
-    if span <= 0 or band_thick <= 2 * border then return end
+    if span <= 0 or band_thick <= 0 then return end
     local key = string.format("%d|%d|%d|%s|%d", span, band_thick, border, label, font_sz)
     local masks = RasterCache.get("ribbon", key, buildRibbonMasks, span, band_thick, border, label, font_sz)
 
@@ -547,7 +547,7 @@ function CoverWidgets.buildRectBadgeWidget(text, bold, cell_min, color, new_badg
     local pad_h    = math.max(1, math.floor(eff_size * 0.10))
     local pad_v    = math.max(1, math.floor(eff_size * 0.06))
     local corner   = math.max(1, math.floor(eff_size * 0.08))
-    local border   = SUIStyle.BADGE_OUTLINE_SZ
+    local border   = SUIStyle.BADGE_BORDER_SZ
 
     local bg, fg = SUIStyle.badgeColors(color)
 
@@ -567,7 +567,7 @@ function CoverWidgets.buildRectBadgeWidget(text, bold, cell_min, color, new_badg
     local h = inner_h + border * 2
     if w < 4 or h < 4 then tw:free(); return nil end
 
-    return CoverWidgets.buildBadgeFrame(inner_w, inner_h, corner, bg, fg, tw)
+    return CoverWidgets.buildBadgeFrame(w, h, corner, bg, fg, tw)
 end
 
 -- ── Book pile ─────────────────────────────────────────────────────────────────
@@ -950,11 +950,10 @@ function CoverWidgets.buildBadge(mandatory, cover_dimen, cv_scale, cell_dimen, o
     local paint_text = tw.paintTo
     tw.paintTo = function(self, bb, x, y) paint_text(self, bb, x, y + 1) end
 
-    local body  = nb_size - 2 * SUIStyle.BADGE_OUTLINE_SZ
-    local badge = CoverWidgets.buildBadgeFrame(body, body, math.floor(body / 2), bg_color, fg_color, tw)
+    local badge = CoverWidgets.buildBadgeFrame(nb_size, nb_size, math.floor(nb_size / 2), bg_color, fg_color, tw)
 
     local inner = RightContainer:new{
-        dimen = Geom:new{ w = cover_dimen.w, h = nb_size + badge_margin },
+        dimen = Geom:new{ w = cover_dimen.w, h = badge:getSize().h + badge_margin },
         FrameContainer:new{
             padding       = 0,
             padding_right = badge_margin_r,
@@ -1157,9 +1156,9 @@ function CoverWidgets.buildQuadCover(item, img_list, border, backing, max_img_w,
     return CoverWidgets.assembleCoverWidget(item, grid, size, border, backing, display)
 end
 
--- Pause badge: an outlined disc of diameter `d` with two bars, in the
--- badge colour `color` (see SUIStyle.badgeColors). Painted straight into the
--- buffer; its size is `d` square.
+-- Pause badge: a disc of diameter `d` with two bars, in the badge colour
+-- `color` (see SUIStyle.badgeColors), and an outline around it. Painted
+-- straight into the buffer.
 local _PauseBadge
 function CoverWidgets.buildPauseBadge(d, color)
     if not _PauseBadge then
@@ -1169,8 +1168,9 @@ function CoverWidgets.buildPauseBadge(d, color)
             self.dimen.x, self.dimen.y = x, y
             local d, border = self.d, SUIStyle.BADGE_OUTLINE_SZ
             local fill, ink = SUIStyle.badgeColors(self.color)
-            AAPaint.fillPill(bb, x, y, d, d, ink, 255)
-            AAPaint.fillPill(bb, x + border, y + border, d - 2 * border, d - 2 * border, fill, 255)
+            AAPaint.fillPill(bb, x, y, d + 2 * border, d + 2 * border, ink, 255)
+            x, y = x + border, y + border
+            AAPaint.fillPill(bb, x, y, d, d, fill, 255)
             local bar_w = math.max(2, math.floor(d * 0.14))
             local bar_h = math.floor(d * 0.44)
             local gap   = math.max(2, math.floor(d * 0.14))
@@ -1180,7 +1180,8 @@ function CoverWidgets.buildPauseBadge(d, color)
             AAPaint.fillRect(bb, left + bar_w + gap, top, bar_w, bar_h, ink, 255)
         end
     end
-    return _PauseBadge:new{ dimen = Geom:new{ w = d, h = d }, d = d, color = color }
+    local size = d + 2 * SUIStyle.BADGE_OUTLINE_SZ
+    return _PauseBadge:new{ dimen = Geom:new{ w = size, h = size }, d = d, color = color }
 end
 
 return CoverWidgets
