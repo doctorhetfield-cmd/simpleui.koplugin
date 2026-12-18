@@ -52,6 +52,7 @@ local Device     = require("device")
 local Screen     = Device.screen
 local Font       = require("ui/font")
 local Geom       = require("ui/geometry")
+local Focus      = require("engines/sui_focus")
 local UIManager  = require("ui/uimanager")
 local UI         = require("infra/sui_core")
 local Math       = require("optmath")
@@ -401,7 +402,7 @@ local function buildActionWidgets(touch_menu, refs, makeButton)
             callback  = function() return runAction(touch_menu, action_id) end,
         })
         widgets[#widgets + 1] = group
-        focus_row[#focus_row + 1] = UI.makeFocusable(frame)
+        focus_row[#focus_row + 1] = Focus.stop(frame)
     end
     if #focus_row > 0 then table.insert(refs.focus_rows, focus_row) end
     return widgets, focus_row
@@ -1079,7 +1080,7 @@ local function buildBookActionRow(touch_menu, ui, refs, m)
     if exit then
         -- Exit joins the buttons' focus row, creating it when there are no buttons.
         if #focus_row == 0 then table.insert(refs.focus_rows, focus_row) end
-        focus_row[#focus_row + 1] = UI.makeFocusable(exit)
+        focus_row[#focus_row + 1] = Focus.stop(exit)
     end
 
     local row = HorizontalGroup:new{ align = "center", buttons }

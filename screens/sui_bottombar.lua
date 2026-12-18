@@ -412,6 +412,38 @@ function M.buildTabCell(action_id, active, tab_w, mode)
     return og
 end
 
+-- The live FileManager instance, if any.
+local function _liveFM()
+    local FM = package.loaded["apps/filemanager/filemanager"]
+    return FM and FM.instance
+end
+
+-- The widget that owns the navbar now: the topmost fullscreen widget with a
+-- bar container, else the FileManager.
+function M.navbarTarget()
+    return require("infra/patches/sui_menus_patches")._getNavbarTarget(_liveFM())
+end
+
+-- Runs the action of tab `action_id` on the widget that owns the navbar now,
+-- like a tap on the bar. Returns true when the action is a toggle, which runs
+-- in place.
+function M.activateTab(action_id)
+    local plugin = require("infra/patches/sui_nav_state").live_plugin
+    local host = M.navbarTarget()
+    if not (plugin and host) then return false end
+    plugin:_activateAction(action_id, host, { from_bar = true })
+    return _QA().getKind(action_id) == "toggle"
+end
+
+-- Marks a tab cell of the bar as a D-pad focus stop that activates its tab.
+local function _markTab(cell, action_id)
+    return require("engines/sui_focus").stop(cell, {
+        id        = require("screens/sui_navbar_focus").tabId(action_id),
+        on_select = function() return M.activateTab(action_id) end,
+        ring      = { color = _getBarFg() },
+    })
+end
+
 -- Builds a navpager arrow cell (Prev or Next).
 -- `enabled`  — false → dimmed (no prev/next page exists).
 -- `is_prev`  — true → left arrow, false → right arrow.
@@ -644,7 +676,8 @@ local function _appendTabCells(hg_args, tab_config, count, active_action_id, wid
         local action_id = tab_config[pos]
         local width     = widths[first_slot + pos - 1]
         if action_id then
-            hg_args[#hg_args + 1] = M.buildTabCell(action_id, action_id == active_action_id, width, mode)
+            hg_args[#hg_args + 1] = _markTab(
+                M.buildTabCell(action_id, action_id == active_action_id, width, mode), action_id)
             cells[#cells + 1] = { id = action_id, pos = pos, width = width, index = #hg_args }
         else
             hg_args[#hg_args + 1] = HorizontalSpan():new{ width = width }
@@ -716,42 +749,6 @@ function M.buildBarWidgetWithArrows(active_action_id, tab_config, mode, has_prev
     hg_args[#hg_args + 1] = M.buildNavpagerArrowCell(false, has_next, widths[total_n], mode)
 
     return _buildBarContainer(hg_args, true, tab_state)
-end
-
--- Builds a bottom bar identical to buildBarWidget but with a keyboard-focus
--- rectangle rendered over the tab at kbfocus_idx (1-based).
--- Used by the navbar keyboard navigation mode.
--- Falls back to plain buildBarWidget when navpager is active or kbfocus_idx is nil.
-function M.buildBarWidgetWithKeyFocus(active_action_id, tab_config, kbfocus_idx, num_tabs, mode)
-    if not kbfocus_idx or Config.isNavpagerEnabled() then
-        return M.buildBarWidget(active_action_id, tab_config, num_tabs, mode)
-    end
-    num_tabs = num_tabs or Config.getNumTabs()
-    mode     = mode     or Config.getNavbarMode()
-    local screen_w = Screen:getWidth()
-    local side_m   = _UI().SIDE_M()
-    local usable_w = _UI().getUsableW(screen_w)
-    local widths   = M.getTabWidths(num_tabs, usable_w)
-    local hg_args  = { align = "top" }
-    for i = 1, num_tabs do
-        local action_id = tab_config[i]
-        local cell = M.buildTabCell(action_id, action_id == active_action_id, widths[i], mode)
-        if i == kbfocus_idx then
-            cell = _UI().wrapFocusRing(cell, widths[i], M.BAR_H(), _getBarFg())
-        end
-        hg_args[#hg_args + 1] = cell
-    end
-
-    return _buildBarContainer(hg_args, false)
-end
-
--- Draws the keyboard focus ring on tab `idx` of the bar on `widget`, or
--- removes it when `idx` is nil. Rebuilds of that bar keep the ring until it
--- is removed.
-function M.setKeyFocus(widget, idx, active_action_id, tabs)
-    widget._navbar_kb_idx = idx
-    M.replaceBar(widget, M.buildBarWidgetWithKeyFocus(active_action_id, tabs, idx), tabs)
-    UIManager:setDirty(widget, "ui")
 end
 
 local function _showNavbarSettingsWindow(plugin)
@@ -833,10 +830,12 @@ local function _swapActiveCells(bar, action_id, tabs)
 
     local row = bar._tab_row
     if prev_cell then
-        row[prev_cell.index] = M.buildTabCell(prev_cell.id, false, prev_cell.width, state.mode)
+        row[prev_cell.index] = _markTab(
+            M.buildTabCell(prev_cell.id, false, prev_cell.width, state.mode), prev_cell.id)
     end
     if next_cell then
-        row[next_cell.index] = M.buildTabCell(next_cell.id, true, next_cell.width, state.mode)
+        row[next_cell.index] = _markTab(
+            M.buildTabCell(next_cell.id, true, next_cell.width, state.mode), next_cell.id)
     end
     state.active = action_id
     return true, prev_cell ~= nil or next_cell ~= nil
@@ -863,7 +862,7 @@ function M.setActiveTab(widget, action_id, tabs)
             return changed
         end
     end
-    M.replaceBar(widget, M.buildBarWidgetWithKeyFocus(action_id, tabs, widget._navbar_kb_idx), tabs)
+    M.replaceBar(widget, M.buildBarWidget(action_id, tabs), tabs)
     return true
 end
 
@@ -1272,7 +1271,7 @@ function M.rebuildAllNavbars(plugin)
     local function rebuildWidget(w)
         if not w or not w._navbar_container or seen[w] then return end
         seen[w] = true
-        M.replaceBar(w, M.buildBarWidgetWithKeyFocus(plugin.active_action, tabs, w._navbar_kb_idx, num_tabs, mode), tabs)
+        M.replaceBar(w, M.buildBarWidget(plugin.active_action, tabs, num_tabs, mode), tabs)
         if new_topbar then
             UI.replaceTopbar(w, new_topbar)
         end
@@ -1464,24 +1463,11 @@ end
 -- navigation/indicator/active-tab bookkeeping stays perfectly in sync with
 -- the real bar.
 
--- Resolve the live FileManager instance, if any. Mirrors the equivalent
--- private helper in sui_quickactions.lua — kept local here (not exported)
--- since it's a one-line lookup, not worth adding cross-module coupling for.
-local function _liveFM()
-    local FM = package.loaded["apps/filemanager/filemanager"]
-    return FM and FM.instance
-end
-
 -- Returns the topmost fullscreen widget that already has the bar injected on
 -- it (FileManager, Homescreen, or any injected screen — Collections, History,
--- Custom Screens, …), or nil when none does. Delegates entirely to
--- Menus._getNavbarTarget (single source of truth for "which widget owns the
--- navbar right now", also relied on by the navpager page-info patches) so
--- this stays in sync with however that resolution logic evolves.
+-- Custom Screens, …), or nil when none does. Resolved by M.navbarTarget.
 function M.getInjectedBarWidget()
-    local ok_m, Menus = pcall(require, "infra/patches/sui_menus_patches")
-    if not (ok_m and Menus) then return nil end
-    local target = Menus._getNavbarTarget(_liveFM())
+    local target = M.navbarTarget()
     -- _navbar_bar_idx is only set when wrapWithNavbar actually built a bar
     -- (i.e. "simpleui_bar_enabled" is on) — a widget can carry a
     -- _navbar_container with no bar in it (bar disabled), which must NOT

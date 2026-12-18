@@ -14,9 +14,7 @@ local SUISettings = require("infra/sui_store")
 local HookState    = require("infra/sui_hook_state")
 local Perf         = require("infra/sui_perf")
 local NavState     = require("infra/patches/sui_nav_state")
-local Menus        = require("infra/patches/sui_menus_patches")
 
-local FocusManager = NavState.FocusManager
 local Titlebar = NavState.Titlebar
 local _makeQaTap = NavState.makeQaTap
 local liveFM = NavState.liveFM
@@ -36,20 +34,6 @@ local M = {}
 -- True after the first FM show on boot; prevents the homescreen auto-open
 -- from firing more than once.
 local _hs_boot_done = false
-
--- Navbar keyboard-focus state (D-pad devices only).
--- _navbar_kb_capture: the transparent InputContainer on the UIManager stack,
---   or nil when keyboard focus is inactive.
--- _navbar_kb_idx: 1-based index of the currently focused tab.
--- _navbar_kb_return_fn: optional callback invoked when the user exits focus
---   (e.g. the homescreen restores its own focus instead of the file-chooser).
-local _navbar_kb_capture   = nil
-local _navbar_kb_idx       = 1
-local _navbar_kb_return_fn = nil
-
--- Set once by patchFileManagerClass so external callers (ScreenWidget)
--- can trigger navbar keyboard focus via M.enterNavbarKbFocus().
-local _enterNavbarKbFocus_fn = nil
 
 -- ---------------------------------------------------------------------------
 -- FileManager class patches
@@ -610,149 +594,6 @@ function M.patchFileManagerClass(plugin)
             local SE = liveEngine()
             if SE then SE.markLibraryVisited() end
         end
-
-        -- Navbar keyboard focus (D-pad devices only).
-        -- Pushes a transparent InputContainer that captures directional keys
-        -- while the user navigates tabs, then pops itself on Press or Back.
-        -- `idx` focuses that tab instead of the active one; `under_windows`
-        -- places the capture right above the bar's widget, below windows
-        -- opened over it since, so they keep the keys until they close.
-        local _enterNavbarKbFocus
-        _enterNavbarKbFocus = function(return_fn, idx, under_windows)
-            if not Device:hasDPad() then return end
-            if not SUISettings:nilOrTrue("simpleui_bar_enabled") then return end
-            if _navbar_kb_capture then return end  -- already active
-
-            _navbar_kb_return_fn = return_fn or false
-
-            -- Focus `idx`, or the currently active tab.
-            local tabs = Config.loadTabConfig()
-            _navbar_kb_idx = idx or 1
-            if not idx then
-                for i, t in ipairs(tabs) do
-                    if t == plugin.active_action then _navbar_kb_idx = i; break end
-                end
-            end
-
-            -- Draw the bar with a focus-border on the focused tab.
-            local target0 = Menus._getNavbarTarget(liveFM())
-            if target0 then
-                Bottombar.setKeyFocus(target0, _navbar_kb_idx, plugin.active_action, tabs)
-            end
-
-            -- Build the transparent key-capture overlay.
-            local InputContainer = require("ui/widget/container/inputcontainer")
-            local Geom           = require("ui/geometry")
-            local capture = InputContainer:new{
-                dimen             = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() },
-                covers_fullscreen = false,
-            }
-            function capture:paintTo() end  -- fully transparent
-
-            local function _moveNavbar(delta)
-                local t2      = Config.loadTabConfig()
-                _navbar_kb_idx = ((_navbar_kb_idx - 1 + delta + #t2) % #t2) + 1
-                local target2 = Menus._getNavbarTarget(liveFM())
-                if target2 then
-                    Bottombar.setKeyFocus(target2, _navbar_kb_idx, plugin.active_action, t2)
-                end
-            end
-
-            local function _exitNavbarKb()
-                _navbar_kb_capture = nil
-                UIManager:close(capture)
-                -- Restore the unfocused bar.
-                local fm2     = liveFM()
-                local target2 = Menus._getNavbarTarget(fm2)
-                if target2 then
-                    Bottombar.setKeyFocus(target2, nil, plugin.active_action, Config.loadTabConfig())
-                end
-                -- Call the return callback, or restore focus to the file chooser.
-                local ret_fn = _navbar_kb_return_fn
-                _navbar_kb_return_fn = nil
-                if ret_fn then
-                    ret_fn()
-                else
-                    local FC = package.loaded["ui/widget/filechooser"]
-                    local fm2i = liveFM()
-                    local fc   = FC and fm2i and fm2i.file_chooser
-                    if fc and fc.layout then
-                        fc:moveFocusTo(1, #fc.layout, FocusManager().FORCED_FOCUS)
-                    end
-                end
-            end
-
-            capture.key_events = {
-                NavbarKbLeft  = { { "Left"  } },
-                NavbarKbRight = { { "Right" } },
-                NavbarKbPress = { { "Press" } },
-                NavbarKbUp    = { { "Up"    } },
-            }
-            if Device.input and Device.input.group and Device.input.group.Back then
-                capture.key_events.NavbarKbBack = { { Device.input.group.Back } }
-            end
-
-            function capture:onNavbarKbLeft()  _moveNavbar(-1); return true end
-            function capture:onNavbarKbRight() _moveNavbar(1);  return true end
-            function capture:onNavbarKbUp()    _exitNavbarKb(); return true end
-            function capture:onNavbarKbBack()  _exitNavbarKb(); return true end
-            -- The capture closes before the action runs: events the action
-            -- sends must reach the windows beneath it. A toggle runs in place,
-            -- so the focus comes back to its tab once it has run.
-            function capture:onNavbarKbPress()
-                local idx, ret_fn = _navbar_kb_idx, _navbar_kb_return_fn
-                _navbar_kb_capture = nil
-                _navbar_kb_return_fn = nil
-                UIManager:close(capture)
-                local t2     = Config.loadTabConfig()
-                local action = t2[idx]
-                local fm2    = liveFM()
-                if action and fm2 then
-                    local target = Menus._getNavbarTarget(fm2)
-                    if target then target._navbar_kb_idx = nil end
-                    plugin:_activateAction(action, target, { from_bar = true })
-                    if target and require("features/sui_quickactions").getKind(action) == "toggle" then
-                        UIManager:scheduleIn(0, function()
-                            if Menus._getNavbarTarget(liveFM()) == target then
-                                _enterNavbarKbFocus(ret_fn, idx, true)
-                            end
-                        end)
-                    end
-                end
-                return true
-            end
-
-            _navbar_kb_capture = capture
-            UIManager:show(capture)
-            if under_windows and target0 then
-                local stack = UIManager._window_stack
-                for i = #stack - 1, 1, -1 do
-                    if stack[i].widget == target0 then
-                        table.insert(stack, i + 1, table.remove(stack))
-                        break
-                    end
-                end
-            end
-        end
-
-        -- Expose for ScreenWidget:onScreenFocusDown.
-        _enterNavbarKbFocus_fn = _enterNavbarKbFocus
-
-        -- On D-pad devices, pressing Down at the last file enters navbar focus
-        -- instead of wrapping back to the top of the list.
-        if Device:hasDPad() and fm_self.file_chooser then
-            local fc = fm_self.file_chooser
-            if rawget(fc, "_wrapAroundY") == nil then
-                local origWrapY = fc._wrapAroundY
-                fc._wrapAroundY = function(self_fc, dy)
-                    if dy > 0 and self_fc.page == (self_fc.total_pages or 1) then
-                        _enterNavbarKbFocus()
-                    else
-                        return origWrapY(self_fc, dy)
-                    end
-                end
-            end
-        end
     end
     HookState.track(layout_state, { { FileManager, "setupLayout", orig_setupLayout } })
     end -- if not setup_already_patched
@@ -784,13 +625,6 @@ function M._resolveTabForPath(path, tabs, home_dir_norm)
         end
     end
     return nil
-end
-
--- Public entry point for ScreenWidget:onScreenFocusDown.
-function M.enterNavbarKbFocus(return_fn)
-    if _enterNavbarKbFocus_fn then
-        _enterNavbarKbFocus_fn(return_fn)
-    end
 end
 
 -- ---------------------------------------------------------------------------

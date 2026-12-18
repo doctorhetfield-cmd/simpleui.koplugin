@@ -21,6 +21,7 @@ local VerticalGroup    = require("ui/widget/verticalgroup")
 local CoverPlaceholder = require("engines/sui_cover_placeholder")
 local CoverShadow      = require("engines/sui_cover_shadow")
 local CoverWarp        = require("engines/sui_cover_warp")
+local Focus            = require("engines/sui_focus")
 local CoverWidgets     = require("features/library/sui_cover_widgets")
 local Screen           = Device.screen
 local _ = require("infra/sui_i18n").translate
@@ -1019,26 +1020,20 @@ local getHeight
 -- D-pad stop ids of the covers next to the centre and of the centre cover.
 local FOCUS_IDS = { [-1] = "left", [0] = "book", [1] = "right" }
 
--- Registers the deck's D-pad stops, left to right: a side cover next to the
--- centre moves the deck as a tap on it does, the centre cover opens its book.
--- Called again when covers are patched in, under the same ids.
-local function setFocusStops(id, ctx, slots, nav)
-    if not ctx.kbStops then return end
-    local stops = {}
-    for rel = -1, 1 do
-        for _i, slot in ipairs(slots) do
-            if slot.rel == rel then
-                local cover = slot.container[slot.idx]
-                if not cover._cd_focusable then
-                    cover._cd_focusable = true
-                    UI.makeFocusable(UI.trackDimen(cover), rel == 0 and function() nav:_openCurrent() end
-                        or function() nav:_navigateSide(rel) end)
-                end
-                stops[#stops + 1] = { id = FOCUS_IDS[rel], widget = cover }
-            end
+-- Marks the deck's D-pad stops: a side cover next to the centre moves the
+-- deck as a tap on it does, the centre cover opens its book. Called again
+-- when covers are patched in, under the same ids.
+local function markFocusStops(id, slots, nav)
+    for _i, slot in ipairs(slots) do
+        local rel = slot.rel
+        if FOCUS_IDS[rel] then
+            Focus.stop(slot.container[slot.idx], {
+                id        = id .. ":" .. FOCUS_IDS[rel],
+                on_select = rel == 0 and function() nav:_openCurrent() end
+                    or function() nav:_navigateSide(rel) end,
+            })
         end
     end
-    ctx.kbStops(id, stops)
 end
 
 local function build(id, w, ctx)
@@ -1054,13 +1049,11 @@ local function build(id, w, ctx)
     local fps = getFps(source, ctx, showFinished(id, pfx))
     if not fps or #fps == 0 then
         logger.dbg("coverdeck: no books found, source=", source)
-        if ctx.kbStops then ctx.kbStops(id, {}) end
         return _emptyPlaceholder(w, getHeight(id, ctx), ctx.text_alpha, ctx.ink)
     end
 
     local SH = getSH()
     if not SH then
-        if ctx.kbStops then ctx.kbStops(id, {}) end
         return _emptyPlaceholder(w, getHeight(id, ctx), ctx.text_alpha, ctx.ink)
     end
 
@@ -1225,7 +1218,7 @@ local function build(id, w, ctx)
         end
         return true
     end
-    setFocusStops(id, ctx, slots, tappable)
+    markFocusStops(id, slots, tappable)
 
     function tappable:onSwipe(_, ges)
         local dir = ges.direction
@@ -1466,7 +1459,7 @@ local function updateCovers(id, widget, ctx)
             all_done = false
         end
     end
-    if changed and ctx then setFocusStops(id, ctx, widget._cover_slots, widget._cd_nav) end
+    if changed and ctx then markFocusStops(id, widget._cover_slots, widget._cd_nav) end
     return all_done, changed
 end
 

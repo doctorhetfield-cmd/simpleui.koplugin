@@ -30,6 +30,7 @@ local T               = require("ffi/util").template
 local SectionLabel    = require("engines/sui_section_label")
 local AAPaint         = require("infra/sui_aa_paint")
 
+local Focus        = require("engines/sui_focus")
 local UI           = require("infra/sui_core")
 local SUISettings  = require("infra/sui_store")
 local Goals        = require("infra/sui_goals")
@@ -258,16 +259,17 @@ local function _scaledDims(scale, styles)
     }, styles, label_fs, value_fs, detail_fs)
 end
 
--- Room kept around each goal's tap area for the D-pad focus frame, which is
--- drawn inside that area; none on devices without a D-pad.
-local function _focusPad()
-    return Device:hasDPad() and Screen:scaleBySize(6) or 0
+-- Box of a goal's D-pad ring: its tap area with some room around it, so the
+-- ring clears the goal's text and ring.
+local function _ringRoom(d)
+    local m = Screen:scaleBySize(4)
+    return { x = d.x - m, y = d.y - m, w = d.w + 2 * m, h = d.h + 2 * m }
 end
 
 -- Returns total pixel height for n compact rows including inter-row gap.
 -- Accepts a dims table from _compactDims() so it uses current screen geometry.
 local function _compactRowsHeight(n, cd)
-    return n * (cd.row_h + 2 * _focusPad()) + math.max(0, n - 1) * cd.row_gap
+    return n * cd.row_h + math.max(0, n - 1) * cd.row_gap
 end
 
 -- Measures the rendered width of each active label using the given face and
@@ -383,12 +385,8 @@ end
 -- on_tap is nil (rows without a settings dialog, e.g. read-only summaries).
 local function _wrapTappable(frame, w, h, on_tap)
     if not on_tap then return frame end
-    local pad = _focusPad()
-    if pad > 0 then
-        frame = FrameContainer:new{ bordersize = 0, padding = pad, margin = 0, frame }
-    end
     local tappable = InputContainer:new{
-        dimen   = Geom:new{ w = w + 2 * pad, h = h + 2 * pad },
+        dimen   = Geom:new{ w = w, h = h },
         [1]     = frame,
         _on_tap = on_tap,
     }
@@ -1062,13 +1060,9 @@ local function build(id, w, ctx)
 
     local show_pace = getShowPace(id, ctx.pfx)
 
-    -- D-pad focus stops of the goals, in display order: a tap target becomes
-    -- one when the device has keys.
-    local stops = {}
+    -- Each goal's tap target is a D-pad focus stop.
     local function addStop(kind, widget)
-        if not ctx.kbStops then return end
-        UI.makeFocusable(widget, KINDS[kind].on_tap)
-        stops[#stops + 1] = { id = kind, widget = widget }
+        Focus.stop(widget, { id = id .. ":" .. kind, on_select = KINDS[kind].on_tap, ring_box = _ringRoom })
     end
 
     -- Registers the in-place update of the row of `kind` (see _rowData).
@@ -1078,18 +1072,15 @@ local function build(id, w, ctx)
         end }
     end
 
-    -- Goals are built narrower by the room their focus frame keeps around them.
-    local focus_pad = _focusPad()
-
     if layout == "rings" then
-        local card_w, gap, cd = _ringsCardW(scale, inner_w - 2 * focus_pad * #kinds, #kinds, id, ctx.pfx, styles)
+        local card_w, gap, cd = _ringsCardW(scale, inner_w, #kinds, id, ctx.pfx, styles)
         cd.ring_style = getRingStyle(id, ctx.pfx)
         local ring_content = getRingContent(id, ctx.pfx)
         local ring_align   = getRingAlign(id, ctx.pfx)
         -- The ring hole only holds the detail; below the ring the progress
         -- against the pace gets a line of its own.
         local status = show_pace and ring_content == "outside" and "apart"
-        local card_h = _ringCardApproxHeight(card_w, cd, ring_content, status) + 2 * focus_pad
+        local card_h = _ringCardApproxHeight(card_w, cd, ring_content, status)
         local row = HorizontalGroup:new{ align = "center" }
         for i, kind in ipairs(kinds) do
             if i > 1 then row[#row + 1] = HorizontalSpan:new{ width = gap } end
@@ -1131,7 +1122,7 @@ local function build(id, w, ctx)
             if i > 1 then rows_children[#rows_children+1] = VerticalSpan:new{ width = cd.row_gap } end
             local r = rows[kind]
             local row_widget, row_update_fn = buildCompactGoalRow(
-                inner_w - 2 * focus_pad, cd.lbl_w, group, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
+                inner_w, cd.lbl_w, group, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
                 KINDS[kind].on_tap, cd, ink)
             rows_children[#rows_children+1] = row_widget
             addStop(kind, row_widget)
@@ -1148,22 +1139,11 @@ local function build(id, w, ctx)
             if i > 1 then rows_children[#rows_children+1] = VerticalSpan:new{ width = d.row_gap } end
             local r = rows[kind]
             local row_widget, row_update_fn = buildGoalRow(
-                inner_w - 2 * focus_pad, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
+                inner_w, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
                 KINDS[kind].on_tap, d, ink)
             rows_children[#rows_children+1] = row_widget
             addStop(kind, row_widget)
             track(kind, row_update_fn, show_pace and "joined", show_pace)
-        end
-    end
-
-    if ctx.kbStops then
-        if layout == "rings" then
-            ctx.kbStops(id, stops)
-        else
-            -- One focus row per goal, so Up and Down move between them.
-            local focus_rows = {}
-            for i, stop in ipairs(stops) do focus_rows[i] = { stop } end
-            UI.setFocusRows(ctx, id, #focus_rows, focus_rows)
         end
     end
 
@@ -1236,7 +1216,6 @@ local function getHeight(id, _ctx)
     local scale = Config.getModuleScale(id, pfx) * lf
     local styles = Config.resolveTextStyles(_ctx, id, TEXT_ELEMS)
     local h = 0
-    local focus_pad = _focusPad()
     local layout = getLayout(id, pfx)
     if layout == "rings" then
         local top_gap = _ringTopGap(scale)
@@ -1248,13 +1227,13 @@ local function getHeight(id, _ctx)
         end
         local fraction = Config.getBentoFraction(id, pfx)
         local approx_inner = Chrome.contentWidth(math.floor(content_w * fraction), Chrome.resolve(pfx, id))
-        local card_w, _, cd = _ringsCardW(scale, approx_inner - 2 * focus_pad * n, n, id, pfx, styles)
-        h = top_gap + _ringCardApproxHeight(card_w, cd, getRingContent(id, pfx), getShowPace(id, pfx)) + 2 * focus_pad
+        local card_w, _, cd = _ringsCardW(scale, approx_inner, n, id, pfx, styles)
+        h = top_gap + _ringCardApproxHeight(card_w, cd, getRingContent(id, pfx), getShowPace(id, pfx))
     elseif layout == "compact" then
         h = _compactRowsHeight(n, _compactDims(scale, styles))
     else
         local d = _scaledDims(scale, styles)
-        h = n * (d.goal_row_h + 2 * focus_pad) + (n > 1 and (n - 1) * d.row_gap or 0)
+        h = n * d.goal_row_h + (n > 1 and (n - 1) * d.row_gap or 0)
     end
     -- The module chrome adds its padding and border around the content.
     h = h + Chrome.boxInset(Chrome.resolve(pfx, id))

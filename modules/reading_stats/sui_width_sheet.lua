@@ -43,8 +43,6 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputContainer  = require("ui/widget/container/inputcontainer")
 local PageNav         = require("engines/sui_page_nav")
-local SUIWindow       = require("engines/sui_window")
-local UI              = require("infra/sui_core")
 local VerticalSpan    = require("ui/widget/verticalspan")
 local SpanGrid        = require("infra/sui_span_grid")
 local _               = require("infra/sui_i18n").translate
@@ -121,13 +119,6 @@ end
 local function navPager(index, count, go)
     local row_h = PageNav.rowHeight(PageNav.indicatorFace(1))
     local prev_btn, next_btn = PageNav.buildButtons(index, count, row_h, go)
-    for _i, button in ipairs({ prev_btn, next_btn }) do
-        if button.onTapPageNav then
-            UI.makeFocusable(button, button.onTapPageNav)
-            local _, focused = SUIWindow.Input.focusStop(button, { on_select = button.onTapPageNav })
-            button._kb_focused = focused
-        end
-    end
     local gap = Screen:scaleBySize(PAGER_GAP)
     return HorizontalGroup:new{
         align = "center",

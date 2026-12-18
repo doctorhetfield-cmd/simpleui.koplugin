@@ -36,6 +36,8 @@
 --                       the tabs do not all fit
 --       first         = index of the leftmost visible tab, to resume a window
 --                       position received through on_scroll
+--       focus_prefix  = optional: each tab cell is a D-pad focus stop with the
+--                       id `focus_prefix:tab id`
 --       active        = initially active tab id (default: the first tab)
 --       -- pill style only:
 --       radius        = corner radius of the box in px (default: fully
@@ -61,11 +63,6 @@
 --   strip:getCellX(id)     -- offset where the content of a tab or spacer cell starts;
 --                          -- nil while a label is shown or the tab is outside the
 --                          -- window. Valid after setActive/setLabel
---   strip:getStops()       -- D-pad focus stops of the content on display, left
---                          -- to right: { id, widget, x } for each tab and each
---                          -- window chevron (id "prev" / "next"), x being the
---                          -- offset from the strip's left edge. Empty while a
---                          -- label is shown. Valid after setActive/setLabel
 --
 -- In the underline style the first tab has no leading padding, so its text
 -- starts exactly at the strip's left edge (right after the chevron while one
@@ -113,18 +110,23 @@ local TabStrip = WidgetContainer:extend{
     style         = "underline",
     visible_count = nil,
     on_scroll     = nil,
+    focus_prefix  = nil,
     radius        = nil,
     surface       = NO_SURFACE,
     _first        = 1,
     _view_key     = nil,
-    _stops        = nil,
 }
 
 -- Tap container shared with the other SimpleUI tab/cell renderers.
-local function _tapContainer(content, w, h, id, on_tap, on_hold)
+local function _tapContainer(content, w, h, id, on_tap, on_hold, focus_id)
     local QARenderer = require("engines/sui_quickactions_render")
     return QARenderer.buildTapContainer(content, w, h, id,
-        { on_tap_fn = on_tap, on_hold_fn = on_hold, tap_event_name = "TapSUITab", focusable = true }, "TapSUITab")
+        { on_tap_fn = on_tap, on_hold_fn = on_hold, tap_event_name = "TapSUITab", focus_id = focus_id }, "TapSUITab")
+end
+
+-- Focus stop id of the cell of tab `id`; nil without a prefix.
+function TabStrip:_focusId(id)
+    return self.focus_prefix and (self.focus_prefix .. ":" .. id)
 end
 
 -- Builds the label widget for one tab. The widest of the regular and bold
@@ -134,20 +136,6 @@ local function _measureLabel(self, label, max_w)
     local regular = TextWidget:new{ text = label, face = self.face, fgcolor = fg, max_width = max_w, padding = 0 }
     local bold    = TextWidget:new{ text = label, face = self.face, fgcolor = fg, max_width = max_w, padding = 0, bold = true }
     return regular, bold, math.max(regular:getWidth(), bold:getWidth())
-end
-
--- Records a D-pad focus stop of the content being built.
-function TabStrip:_addStop(id, widget, x)
-    local stops = self._stops
-    stops[#stops + 1] = { id = id, widget = widget, x = x }
-end
-
--- Records the window chevrons around the tab stops already recorded; `lead`
--- and `trail` are the chevron cells of `_openWindow`, each holding its button.
-function TabStrip:_addChevronStops(lead, trail)
-    local stops = self._stops
-    if lead  then table.insert(stops, 1, { id = "prev", widget = lead[1], x = 0 }) end
-    if trail then stops[#stops + 1] = { id = "next", widget = trail[1], x = self.width } end
 end
 
 -- Builds the cell of one text tab: the label plus, for the active tab, an underline.
@@ -172,7 +160,7 @@ function TabStrip:_buildTextCell(e, lead_pad, cell_w)
         underline.overlap_offset = { lead_pad, self.height - underline_h }
         cell[#cell + 1] = underline
     end
-    return _tapContainer(cell, cell_w, self.height, e.tab.id, self.on_select, self.on_hold)
+    return _tapContainer(cell, cell_w, self.height, e.tab.id, self.on_select, self.on_hold, self:_focusId(e.tab.id))
 end
 
 function TabStrip:_buildUnderlineTabs()
@@ -216,7 +204,6 @@ function TabStrip:_buildUnderlineTabs()
             row[#row + 1] = HorizontalSpan:new{ width = cell_w }
         else
             local cell = self:_buildTextCell(e, lead_pad, cell_w)
-            self:_addStop(e.tab.id, cell, x)
             row[#row + 1] = cell
         end
         x = x + cell_w
@@ -226,7 +213,6 @@ function TabStrip:_buildUnderlineTabs()
         row[#row + 1] = HorizontalSpan:new{ width = math.max(0, lead_w + tabs_w - x) }
         row[#row + 1] = trail
     end
-    self:_addChevronStops(lead, trail)
     return row
 end
 
@@ -267,7 +253,6 @@ function TabStrip:_openWindow(cell_h, avail_w, flush)
             function(delta) self:_scroll(delta) end, {
                 h_pad         = arrow_pad,
                 hide_disabled = true,
-                focusable     = true,
             })
         local function arrowCell(button, Container)
             return button and Container:new{ dimen = Geom:new{ w = arrow_w, h = cell_h }, button }
@@ -327,7 +312,7 @@ function TabStrip:_buildPillCell(tab, cell_w, cell_h, gap, pill_radius)
     end
     local cell_dim = Geom:new{ w = cell_w, h = cell_h }
     return _tapContainer(CenterContainer:new{ dimen = cell_dim, content },
-        cell_w, cell_h, tab.id, self.on_select, self.on_hold)
+        cell_w, cell_h, tab.id, self.on_select, self.on_hold, self:_focusId(tab.id))
 end
 
 -- Builds the pill style: a rounded box holding the visible window of tabs.
@@ -349,12 +334,10 @@ function TabStrip:_buildPillTabs()
     for i, tab in ipairs(tabs) do
         self._cell_x[tab.id] = x
         local cell = self:_buildPillCell(tab, widths[i], inner_h, gap, pill_radius)
-        self:_addStop(tab.id, cell, x)
         row[#row + 1] = cell
         x = x + widths[i]
     end
     if trail then row[#row + 1] = trail end
-    self:_addChevronStops(lead, trail)
 
     local dimen = Geom:new{ w = self.width, h = self.height }
     local box = OverlapGroup:new{ allow_mirroring = false, dimen = dimen }
@@ -414,7 +397,6 @@ end
 function TabStrip:_render(view_key, build)
     if self._view_key == view_key then return false end
     self._view_key = view_key
-    self._stops    = {}
     if self[1] then self[1]:free() end
     self[1] = build()
     return true
@@ -449,10 +431,6 @@ function TabStrip:setActive(id, keep_window)
         self._first = TabWindow.reveal(self._first, index, #self.tabs, self:_visibleCount())
     end
     return self:_renderTabs()
-end
-
-function TabStrip:getStops()
-    return self._stops or {}
 end
 
 function TabStrip:getCellX(id)
@@ -500,6 +478,7 @@ function M.new(opts)
         style         = opts.style,
         visible_count = opts.visible_count,
         on_scroll     = opts.on_scroll,
+        focus_prefix  = opts.focus_prefix,
         radius        = opts.radius,
         surface       = opts.surface,
         dimen         = Geom:new{ w = opts.width, h = opts.height },

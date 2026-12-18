@@ -513,12 +513,11 @@ end
 local function buildPager(w, ctx, inst_id, pager, ink)
     local page, npages = PageState.get(ctx, inst_id)
     local row_h = pagerRowHeight(ctx, pager)
-    local stops = {}
     local indicator
     if npages > 1 and pager.style == PAGER_BAR then
         indicator = PageNav.buildProgressBar(page, npages, Screen:scaleBySize(PROGRESS_BAR_W), row_h, ink)
     elseif npages > 1 then
-        indicator, stops = PageNav.buildPager(page, npages, row_h,
+        indicator = PageNav.buildPager(page, npages, row_h,
             UI.makeColoredText{
                 text = string.format("%d/%d", page, npages),
                 face = pagerFace(ctx),
@@ -527,9 +526,8 @@ local function buildPager(w, ctx, inst_id, pager, ink)
             },
             PAD2,
             function(delta) GridRenderer.requestPageTurn(ctx, inst_id, delta) end,
-            ctx.kbStops ~= nil, ink)
+            ink)
     end
-    if ctx.kbStops then ctx.kbStops(inst_id .. ":pager", stops) end
     if not indicator then return VerticalSpan:new{ width = row_h } end
     local overhang = pager.align == "right" and Size.padding.button or 0
     return ALIGN_CONTAINER[pager.align]:new{
@@ -774,7 +772,6 @@ local function makeInstance(inst_id)
                 repaint(ctx)
             end,
         }
-        if ctx.kbStops then ctx.kbStops(inst_id .. ":tabs", strip:getStops()) end
         return FrameContainer:new{
             bordersize     = 0,
             padding        = 0,
@@ -1039,11 +1036,7 @@ local function makeInstance(inst_id)
         local active  = selectActiveTab(ctx, pfx, tabs)
         local pager   = layout.pager
         local grid_w  = ModuleChrome.contentWidth(col_w, layout.chrome)
-        -- The rows of D-pad stops follow the visual order: tab bar, top
-        -- pager (built after the grid, which sets the page count), grid
-        -- rows, bottom pager.
         local tab_bar = buildTabBar(col_w, ctx, tabs, active, layout)
-        if ctx.kbStops and pager.position == POSITION_TOP then ctx.kbStops(inst_id .. ":pager", {}) end
         -- The grid cells and the pager inside the box take the box's ink.
         local ink     = ModuleChrome.ink(layout.chrome)
         ctx.ink       = ink

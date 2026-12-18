@@ -10,13 +10,12 @@
 -- Public API
 --   NativeArrange.interceptShow(widget) -> boolean   show step (consumes the call)
 
-local ButtonDialog = require("ui/widget/buttondialog")
 local logger       = require("logger")
 local SortWidget   = require("ui/widget/sortwidget")
-local UIManager    = require("ui/uimanager")
 local _            = require("gettext")
 
-local SUIWindow = require("engines/sui_window")
+local ActionSheet = require("engines/sui_action_sheet")
+local SUIWindow   = require("engines/sui_window")
 
 local NativeArrange = {}
 
@@ -63,22 +62,24 @@ local function present(sort_widget)
         footer    = {
             text   = _("Sort"),
             on_tap = function(ctx)
-                local dialog
-                local buttons = {}
+                local rows = {}
                 for _i, choice in ipairs(SORT_CHOICES) do
-                    buttons[#buttons + 1] = {{
+                    rows[#rows + 1] = {
                         text     = choice[1],
-                        align    = "left",
                         callback = function()
-                            UIManager:close(dialog)
                             sortItems(items, choice[2], choice[3])
                             applyChange(items)
                             ctx.repaint()
                         end,
-                    }}
+                    }
                 end
-                dialog = ButtonDialog:new{ shrink_unneeded_width = true, buttons = buttons }
-                UIManager:show(dialog)
+                ActionSheet.show{
+                    name       = "sui_win_arrange_sort",
+                    title      = _("Sort"),
+                    auto_close = true,
+                    fit_width  = true,
+                    sections   = { ActionSheet.list(rows) },
+                }
             end,
         },
         on_change = applyChange,

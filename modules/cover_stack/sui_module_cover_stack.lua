@@ -18,6 +18,7 @@ local VerticalGroup    = require("ui/widget/verticalgroup")
 local VerticalSpan     = require("ui/widget/verticalspan")
 local CoverPlaceholder = require("engines/sui_cover_placeholder")
 local CoverStack       = require("engines/sui_cover_stack")
+local Focus            = require("engines/sui_focus")
 local StackSources     = require("modules/cover_stack/sui_cover_stack_sources")
 local Config           = require("infra/sui_config")
 local UI               = require("infra/sui_core")
@@ -183,7 +184,7 @@ local function build(id, w, ctx)
 
     local descs = resolveRow(id, ctx, c)
     local row = HorizontalGroup:new{ align = "top" }
-    local stacks, paths, counts, subtitles, configured, srcs, stops = {}, {}, {}, {}, {}, {}, {}
+    local stacks, paths, counts, subtitles, configured, srcs = {}, {}, {}, {}, {}, {}
     for i, desc in ipairs(descs) do
         if i > 1 then row[#row + 1] = HorizontalSpan:new{ width = R.gap } end
 
@@ -215,17 +216,15 @@ local function build(id, w, ctx)
                 TapStack = { GestureRange:new{ ges = "tap", range = function() return cell.dimen end } },
             }
             function cell:onTapStack() open(); return true end
-            if ctx.kbStops then
-                UI.makeFocusable(cell, function() open() end)
-                stops[#stops + 1] = { id = "slot" .. i, widget = cell }
-            end
+            -- The column (text included) is taller than the cell: ring and refresh cover all of it.
+            local function full(d) return Geom:new{ x = d.x, y = d.y, w = d.w, h = math.max(d.h, col:getSize().h) } end
+            function cell:focusRegion() return full(self.dimen) end
+            Focus.stop(cell, { id = id .. ":slot" .. i, on_select = function() open() end, ring_box = full })
         end
         row[#row + 1] = cell
         paths[i], counts[i], configured[i], srcs[i] = desc.paths, desc.count, desc.configured, c.sources[i].src
         subtitles[i] = desc.subtitle
     end
-    if ctx.kbStops then ctx.kbStops(id, stops) end
-
     row._cs_stacks     = stacks
     row._cs_paths      = paths
     row._cs_counts     = counts

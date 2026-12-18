@@ -29,6 +29,7 @@ local T  = require("ffi/util").template
 local Arrange         = require("features/sui_arrange")
 local Config          = require("infra/sui_config")
 local Text            = require("infra/sui_text")
+local Focus           = require("engines/sui_focus")
 local GridRenderer    = require("engines/sui_book_grid")
 local PageNav         = require("engines/sui_page_nav")
 local PageState       = require("engines/sui_section_label").PageState
@@ -1636,23 +1637,21 @@ local _held_cards = {}
 
 -- Wraps a card in a D-pad focus stop whose Press runs `on_select`. The focus
 -- frame follows the wrapper's painted box, so no rebuild is needed to move it.
-local function _makeFocusStop(card, w, h, on_select)
-    return UI.makeFocusable(InputContainer:new{ dimen = Geom:new{ w = w, h = h }, card }, on_select)
+local function _makeFocusStop(card, w, h, id, on_select)
+    return Focus.stop(InputContainer:new{ dimen = Geom:new{ w = w, h = h }, card }, { id = id, on_select = on_select })
 end
 
 -- Page indicator row under a paged grid: "page/pages" between the chevrons,
 -- right-aligned in `w` (the chevron icon, not its padding, meets the right
--- edge). Returns the row and its D-pad stops, the chevrons that can turn the
--- page.
+-- edge).
 local function buildPager(ctx, id, w, page, npages, lf)
     local face  = pagerFace(lf)
     local row_h = PageNav.rowHeight(face)
-    local indicator, stops = PageNav.buildPager(page, npages, row_h,
+    local indicator = PageNav.buildPager(page, npages, row_h,
         UI.makeColoredText{ text = string.format("%d/%d", page, npages), face = face, bold = false },
         PAD,
-        function(delta) GridRenderer.requestPageTurn(ctx, id, delta) end,
-        ctx.kbStops ~= nil)
-    return RightContainer:new{ dimen = Geom:new{ w = w + Size.padding.button, h = row_h }, indicator }, stops
+        function(delta) GridRenderer.requestPageTurn(ctx, id, delta) end)
+    return RightContainer:new{ dimen = Geom:new{ w = w + Size.padding.button, h = row_h }, indicator }
 end
 
 -- ---------------------------------------------------------------------------
@@ -1780,8 +1779,6 @@ local function build(id, w, ctx)
 
     -- Show a placeholder when enabled but no stats have been selected yet.
     if n == 0 then
-        UI.setFocusRows(ctx, id, RS_MAX_ROWS, {})
-        if ctx.kbStops then ctx.kbStops(id .. ":pager", {}) end
         local hold_on = SUISettings:nilOrTrue("simpleui_hs_settings_on_hold")
         local ph_text = hold_on and _("No stats selected  —  long press to configure")
                                  or _("No stats selected")
@@ -1823,7 +1820,6 @@ local function build(id, w, ctx)
     end
 
     local update_funcs = {}
-    local row_stops    = {}
     local grid         = VerticalGroup:new{ align = "left" }
 
     -- Width of a card spanning `span` columns.
@@ -1837,16 +1833,12 @@ local function build(id, w, ctx)
         return row_align == "right" and free or math.floor(free / 2)
     end
 
-    -- Registers the card `cell`, in grid row `r`, as a D-pad stop (Press opens
-    -- what a tap on that card opens) and returns the widget to place.
+    -- Makes the card `cell`, in grid row `r`, a D-pad stop (Press opens what a
+    -- tap on that card opens) and returns the widget to place.
     local function addFocusStop(cell, r, card)
-        if not ctx.kbStops then return card end
-        local stop = _makeFocusStop(card, cardWidth(cell.span), row_h[r], function()
+        return _makeFocusStop(card, cardWidth(cell.span), row_h[r], id .. ":" .. cell.id, function()
             openCard(cell.id, ctx)
         end)
-        local stops = row_stops[r]
-        stops[#stops + 1] = { id = cell.id, widget = stop }
-        return stop
     end
 
     for r, row in ipairs(page_rows) do
@@ -1859,7 +1851,6 @@ local function build(id, w, ctx)
         grid[#grid + 1] = hrow
         local inset = rowInset(row)
         if inset > 0 then hrow[1] = HorizontalSpan:new{ width = inset } end
-        row_stops[r] = {}
         for c, cell in ipairs(row.cells) do
             local cd = dimsFor(cell.span)
             local card, update_fn
@@ -1876,8 +1867,6 @@ local function build(id, w, ctx)
         local trail = list and 0 or (cols - row.used) * (cell_w + col_gap) - inset
         if trail > 0 then hrow[#hrow + 1] = HorizontalSpan:new{ width = trail } end
     end
-    UI.setFocusRows(ctx, id, g.rows, row_stops)
-
     -- Stat id at a point of the grid (relative to its top-left corner), or
     -- nil on the space between cards.
     local function cardAt(dx, dy)
@@ -1950,7 +1939,6 @@ local function build(id, w, ctx)
     end
 
     local result = tappable
-    local pager_stops
     if paged then
         -- A swipe turns the page; the screen engine hands it to this handler.
         tappable.ges_events.Swipe = { GestureRange:new{ ges = "swipe", range = function() return tappable.dimen end } }
@@ -1961,15 +1949,11 @@ local function build(id, w, ctx)
             return true
         end
         local pager
-        pager, pager_stops = buildPager(ctx, id, w, page, g.npages, lf)
+        pager = buildPager(ctx, id, w, page, g.npages, lf)
         result = VerticalGroup:new{ align = "left", tappable, VerticalSpan:new{ width = g.gap }, pager }
         local size = result:getSize()
         result.dimen = Geom:new{ w = size.w, h = size.h }
     end
-    -- The chevrons follow the rows of the grid in the D-pad order; the row is
-    -- emptied when the grid has a single page.
-    if ctx.kbStops then ctx.kbStops(id .. ":pager", pager_stops or {}) end
-
     result._rs_update_funcs = update_funcs
     result._rs_records = ctx.session_records
     result._rs_status  = ctx.status_counts

@@ -8,13 +8,6 @@ local Perf      = require("infra/sui_perf")
 
 local M = {}
 
--- Lazy: only needed on D-pad devices, inside gesture event handlers.
-local _FocusManager
-local function FocusManager()
-    _FocusManager = _FocusManager or require("ui/widget/focusmanager")
-    return _FocusManager
-end
-
 -- Lazy: only needed inside patchFileManagerClass callbacks, not at load time.
 local _Titlebar
 local function Titlebar()
@@ -290,7 +283,6 @@ local function _receivesNavbar(widget)
     return receives and true or false, desc
 end
 
-M.FocusManager = FocusManager
 M.Titlebar = Titlebar
 M.makeQaTap = _makeQaTap
 M.closeClosingNotice = closeClosingNotice

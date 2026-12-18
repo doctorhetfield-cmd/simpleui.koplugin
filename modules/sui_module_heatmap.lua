@@ -26,6 +26,7 @@ local UI          = require("infra/sui_core")
 local SUISettings = require("infra/sui_store")
 local SUIStyle    = require("features/sui_style")
 local HD          = require("infra/stats/sui_stats_heatmap")
+local Focus       = require("engines/sui_focus")
 local HW          = require("engines/sui_heatmap_widgets")
 local Charts      = require("engines/sui_stats_charts")
 local Chrome      = require("features/sui_module_chrome")
@@ -302,10 +303,7 @@ function M.build(w, ctx)
         openPopup()
         return true
     end
-    if ctx.kbStops then
-        UI.makeFocusable(tappable, tappable.onTapHeatmap)
-        ctx.kbStops(M.id, { { id = "heatmap", widget = tappable } })
-    end
+    Focus.stop(tappable, { id = M.id, on_select = tappable.onTapHeatmap })
 
     return tappable
 end

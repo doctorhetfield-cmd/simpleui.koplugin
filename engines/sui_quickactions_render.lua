@@ -90,8 +90,8 @@ local QARenderer = {}
 -- when given, else `default_event`. Shared by buildCell and buildListRow,
 -- whose tap-dispatch wiring was otherwise identical. With spec.on_hold_fn a
 -- long press calls spec.on_hold_fn(action_id); the hold keys of a D-pad
--- device reach it too, as FocusManager sends them as a hold gesture. With
--- spec.focusable the container is also a D-pad focus stop (see UI.makeFocusable).
+-- device reach it too, as FocusManager sends them as a hold gesture. The
+-- container is a D-pad focus stop, with spec.focus_id as its id.
 local function _buildTapContainer(content, w, h, action_id, spec, default_event)
     local event_name = spec.tap_event_name or default_event
     local tappable = InputContainer():new{
@@ -126,8 +126,7 @@ local function _buildTapContainer(content, w, h, action_id, spec, default_event)
             return true
         end
     end
-    -- spec.focusable: the container also takes part in D-pad navigation.
-    if spec.focusable then UI().makeFocusable(tappable, tappable["on" .. event_name]) end
+    require("engines/sui_focus").stop(tappable, { id = spec.focus_id, on_select = tappable["on" .. event_name] })
     return tappable
 end
 
@@ -506,8 +505,7 @@ end
 --     wrapped in an InputContainer with its own tap GestureRange dispatching
 --     to on_tap_fn(action_id). When omitted, the cell is returned untapped
 --     (the Quick Settings bar dispatches taps itself against frame_widget).
---   focusable — with on_tap_fn, the tap container is also a D-pad focus
---     stop (see UI.makeFocusable).
+--     With on_tap_fn the tap container is also a D-pad focus stop.
 function QARenderer.buildCell(action_id, spec)
     spec = spec or {}
     local style = SUIStyle()

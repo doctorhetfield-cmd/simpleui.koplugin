@@ -112,11 +112,11 @@ end
 
 -- Title row with the right-aligned text and, when `turn_page` is given,
 -- chevrons on both sides of it. All three share one row height so they
--- centre on a single line. Returns the row and the D-pad focus stops of the
--- chevrons (see PageNav.buildPager), empty when `focusable` is not set.
+-- centre on a single line. Returns the row; its enabled chevrons are D-pad
+-- focus stops (see PageNav.buildPager).
 -- `inside` carries the ink of a tinted surface (see ModuleChrome.ink) and the
 -- palette colours that read on it.
-local function buildTitleRow(desc, avail_w, scale, turn_page, focusable, inside)
+local function buildTitleRow(desc, avail_w, scale, turn_page, inside)
     local ink = inside and inside.ink or nil
     local fg = ink and ink.blk or nil
     local title_fg = LabelStyle.color(inside) or fg
@@ -130,9 +130,8 @@ local function buildTitleRow(desc, avail_w, scale, turn_page, focusable, inside)
     local gap   = PAD
 
     local right
-    local stops = {}
     if turn_page then
-        right, stops = PageNav.buildPager(desc.page, desc.npages, row_h, right_widget, gap, turn_page, focusable, ink)
+        right = PageNav.buildPager(desc.page, desc.npages, row_h, right_widget, gap, turn_page, ink)
     else
         right = CenterContainer:new{
             dimen = Geom:new{ w = right_widget:getSize().w, h = row_h },
@@ -149,17 +148,16 @@ local function buildTitleRow(desc, avail_w, scale, turn_page, focusable, inside)
     }
     row[#row + 1] = HorizontalSpan:new{ width = gap }
     row[#row + 1] = right
-    return row, stops
+    return row
 end
 
-local function buildWidget(desc, w, scale, turn_page, focusable, inside)
+local function buildWidget(desc, w, scale, turn_page, inside)
     local side    = inside and 0 or PAD
     local ink     = inside and inside.ink or nil
     local avail_w = w - side * 2
     local content
-    local stops = {}
     if desc.right_text then
-        content, stops = buildTitleRow(desc, avail_w, scale, desc.npages > 1 and turn_page or nil, focusable, inside)
+        content = buildTitleRow(desc, avail_w, scale, desc.npages > 1 and turn_page or nil, inside)
     else
         content = LabelStyle.makeText{
             text = desc.text, scale = scale, max_width = avail_w,
@@ -172,7 +170,7 @@ local function buildWidget(desc, w, scale, turn_page, focusable, inside)
         -- The caps style leaves a little more room before the content.
         padding_bottom = UI.LABEL_PAD_BOT + LabelStyle.extraGap(scale),
         content,
-    }, stops
+    }
 end
 
 -- Returns the label widget for module `id`, reusing the one in `cache` while
@@ -182,12 +180,11 @@ end
 --   w                column width the label spans
 --   landscape_factor label scale multiplier (default 1)
 --   turn_page        function(id, delta) invoked by the chevrons
---   focusable        the chevrons are D-pad focus stops
 --   inside           nil for a label above the module's box; a table for one
 --                    inside it: { ink = colours of a tinted fill | nil,
 --                    palette = ModuleChrome.palette of the box | nil }
--- Returns the widget and its focus stops, { id, widget } from left to right.
-function M.get(cache, id, desc, w, landscape_factor, turn_page, focusable, inside)
+-- Returns the widget.
+function M.get(cache, id, desc, w, landscape_factor, turn_page, inside)
     local scale  = Config.getLabelScale() * (landscape_factor or 1)
     local paged  = desc.right_text ~= nil and desc.npages > 1
     local ink    = inside and inside.ink
@@ -200,18 +197,18 @@ function M.get(cache, id, desc, w, landscape_factor, turn_page, focusable, insid
     }, "|")
 
     local entry = cache[id]
-    if entry and entry.key == key then return entry.widget, entry.stops end
+    if entry and entry.key == key then return entry.widget end
 
     local nav = paged and turn_page and function(delta) turn_page(id, delta) end or nil
-    local widget, stops = buildWidget(desc, w, scale, nav, focusable, inside)
+    local widget = buildWidget(desc, w, scale, nav, inside)
 
     -- A cached label is mounted in one tree after another, and a replaced tree
     -- is freed: a freed label would draw nothing. The tree's free is ignored;
     -- M.release frees the label together with the cache.
     local free = widget.free
     widget.free = function() end
-    cache[id] = { key = key, widget = widget, stops = stops, release = function() free(widget) end }
-    return widget, stops
+    cache[id] = { key = key, widget = widget, release = function() free(widget) end }
+    return widget
 end
 
 -- Frees every widget of `cache` and empties it; to be called once the screen

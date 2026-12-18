@@ -91,14 +91,12 @@
 --                                     InputText input type
 --             The inputs are created once per sheet and survive a repaint, so
 --             `update` can rebuild the sections while the user types. A tap on
---             a field focuses it and opens the keyboard; without a touch
---             screen the first field starts focused, keyboard up. Enter moves
---             to the next field. In the last one it calls `on_enter` and hides
---             the keyboard, unless that closed the sheet or showed a page. With a D-pad, the fields take
---             their turn in the focus ring with the rows and buttons: Up/Down
---             moves between them, focusing a field raises the keyboard and
---             leaving it hides the keyboard, and Press activates the focused
---             stop (on a field it is Enter). While the keyboard is up, a tap
+--             a field focuses it and opens the keyboard. Enter moves to the
+--             next field. In the last one it calls `on_enter` and hides the
+--             keyboard, unless that closed the sheet or showed a page. With a
+--             D-pad, the fields take their turn in the focus ring with the rows
+--             and buttons: Press on a field opens its keyboard, which takes the
+--             D-pad until it is closed. While the keyboard is up, a tap
 --             off the keyboard and the inputs only hides it, whatever is under
 --             the finger; a tap outside the sheet dismisses it once it is hidden.
 --   note      A line of bold supporting text, e.g. an inline error; over a
@@ -190,6 +188,7 @@ local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local RoundedFrame    = require("infra/sui_backdrop").RoundedFrame
 local Geom            = require("ui/geometry")
+local InputContainer  = require("ui/widget/container/inputcontainer")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputText       = require("ui/widget/inputtext")
@@ -209,6 +208,7 @@ local Screen          = Device.screen
 
 local SUIStyle  = require("features/sui_style")
 local SUISlider = require("engines/sui_slider")
+local Focus     = require("engines/sui_focus")
 local SUIWindow = require("engines/sui_window")
 local TextFit  = require("infra/sui_text_fit")
 
@@ -894,10 +894,10 @@ local function buildStepper(ctx, section)
     }
 
     for _i, control in ipairs({ controls.minus, controls.plus }) do
-        local _, focused = SUIWindow.Input.focusStop(control, {
+        Focus.stop(control, {
             on_select = function() control:activate() end,
+            own_focus = true,
         })
-        control.focused = focused
     end
 
     local group = VerticalGroup:new{ align = "left" }
@@ -931,12 +931,14 @@ local function buildField(ctx, section, inputs)
         }
         group[#group + 1] = VerticalSpan:new{ width = px(ctx, METRICS.caption_gap) }
     end
+    -- The D-pad focus rings the field; Press opens its keyboard.
     local input = inputs.byId[section.id]
-    group[#group + 1] = SUIWindow.Input.focusStop(input, {
-        input     = input,
+    local size  = input:getSize()
+    group[#group + 1] = Focus.stop(InputContainer:new{
+        dimen = Geom:new{ w = size.w, h = size.h },
+        input,
+    }, {
         on_select = function() inputs:focus(input) end,
-        on_focus  = function() inputs:focus(input) end,
-        on_blur   = function(next_stop) inputs:blur(input, next_stop) end,
     })
     return { group }
 end
@@ -1038,11 +1040,7 @@ end
 --   inputs.current    the InputText that has the focus
 local function createInputs(window, opts)
     local list, byId = {}, {}
-    -- Without a touch screen no tap can focus a field: the first one starts
-    -- focused, keyboard up.
-    local focus_first = not Device:isTouchDevice()
-    local inputs = { list = list, byId = byId, heights = {}, inset = 0,
-                     focus_first = focus_first }
+    local inputs = { list = list, byId = byId, heights = {}, inset = 0 }
     local face   = Font:getFace(SUIStyle.FACE_REGULAR,
                        math.floor(SUIStyle.FS_BODY * window:getScale()))
     -- InputText needs a parent before the window has a widget; see adopt().
@@ -1110,14 +1108,6 @@ local function createInputs(window, opts)
         self:setInset(0)
     end
 
-    -- The D-pad focus leaves `input`: it stops taking the keys, so Press
-    -- reaches the stop that has the focus, and the keyboard goes away unless
-    -- the focus moves to another input.
-    function inputs:blur(input, next_stop)
-        input:unfocus()
-        if not (next_stop and next_stop.input) then self:closeKeyboard() end
-    end
-
     -- Hides the keyboard and releases every input with its keyboard.
     function inputs:free()
         self.shown = false
@@ -1142,10 +1132,7 @@ local function createInputs(window, opts)
         function wrapper.getFocusableWidgetXY() return nil, nil end
         function wrapper.moveFocusTo() end
         for _i, input in ipairs(list) do input.parent = wrapper end
-        -- Before `shown`, so that reserving the keyboard's area repaints nothing.
-        if self.focus_first then self:setInset(keyboardHeight(self.current)) end
         self.shown = true
-        if self.focus_first then self.current:onShowKeyboard() end
     end
 
     -- InputText's width is the text area: the box adds its padding and border
@@ -1162,13 +1149,14 @@ local function createInputs(window, opts)
             width          = width,
             margin         = 0,
             scroll         = false,
-            focused        = focus_first and i == 1,
+            focused        = false,
             parent         = placeholder,
             enter_callback = function() inputs:enter(input) end,
             edit_callback  = function() inputs:edited(input) end,
         }
         -- The keyboard can be closed with its own Back key: its area goes back
-        -- to the sheet.
+        -- to the sheet. With a D-pad the field stops taking the keys, so the
+        -- D-pad and Press reach the sheet again.
         local keyboard = input.keyboard
         if keyboard and keyboard.onCloseWidget then
             -- While its keyboard is up the sheet is always active, so taps the
@@ -1186,6 +1174,7 @@ local function createInputs(window, opts)
             function keyboard:onCloseWidget()
                 close(self)
                 setActive(false)
+                if Device:hasDPad() then input:unfocus() end
                 if inputs.shown and inputs.current == input then inputs:setInset(0) end
             end
         end
@@ -1194,9 +1183,6 @@ local function createInputs(window, opts)
         inputs.heights[input] = input:getSize().h
     end
     inputs.current = list[1]
-
-    -- A sheet whose keyboard opens with it is placed above it from the start.
-    if focus_first then inputs:setInset(keyboardHeight(list[1])) end
     return inputs
 end
 

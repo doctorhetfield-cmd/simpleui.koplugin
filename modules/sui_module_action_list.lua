@@ -74,9 +74,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Core widget builder
 -- ---------------------------------------------------------------------------
--- `on_stops(stops)`, when given, receives the rows as { id, widget } D-pad
--- focus stops, top to bottom (each one is a focus row of its own).
-local function buildListWidget(w, action_ids, show_icons, align, on_tap_fn, d, ink, on_stops)
+-- Each row is a D-pad focus stop, `focus_prefix:i` for row i.
+local function buildListWidget(w, action_ids, show_icons, align, on_tap_fn, d, ink, focus_prefix)
     -- Placeholder: no actions configured at all
     if not action_ids or #action_ids == 0 then
         local ph_fs   = math.max(8, math.floor(_BASE_PH_FS * (d.row_h / _BASE_ROW_H)))
@@ -130,7 +129,6 @@ local function buildListWidget(w, action_ids, show_icons, align, on_tap_fn, d, i
         tint                    = ink ~= Chrome.PLAIN_INK or nil,
     }
 
-    local stops = {}
     for i = 1, n do
         local aid = valid_ids[i]
         local row_content = QARenderer.buildListRow(aid, {
@@ -145,16 +143,14 @@ local function buildListWidget(w, action_ids, show_icons, align, on_tap_fn, d, i
             icon_opts      = icon_opts,
             on_tap_fn      = on_tap_fn,
             tap_event_name = "TapAL",
-            focusable      = on_stops ~= nil,
+            focus_id       = focus_prefix .. ":" .. i,
         })
-        stops[i] = { id = i, widget = row_content }
 
         if i > 1 and d.row_gap > 0 then
             vg[#vg + 1] = VerticalSpan:new{ width = d.row_gap }
         end
         vg[#vg + 1] = row_content
     end
-    if on_stops then on_stops(stops) end
 
     -- `fit_align` makes the module chrome hug the list and position it within
     -- the column (see ModuleChrome.wrap). Horizontal insets come from the chrome.
@@ -262,12 +258,7 @@ local function validIds(ctx)
     return QA.filterValidIds(SUISettings:readSetting(ctx.pfx .. ITEMS_KEY) or {})
 end
 
--- Registers each row as a D-pad focus row of its own.
-local function registerStops(ctx, stops)
-    for i, stop in ipairs(stops) do ctx.kbStops(MOD_ID .. ":" .. i, { stop }) end
-end
-
-local function render(w, ctx, qa_ids, on_stops)
+local function render(w, ctx, qa_ids)
     local show_icons = not isIconHidden(ctx.pfx, MOD_SUFFIX)
     local align     = getAlignment(ctx.pfx, MOD_SUFFIX)
     local lf        = ctx.landscape_factor or 1
@@ -276,13 +267,13 @@ local function render(w, ctx, qa_ids, on_stops)
     local styles = Config.resolveTextStyles(ctx, MOD_ID, M.text_elems)
     d.fs = math.max(8, math.floor(d.fs * lf * (styles.label.scale or 1)))
     d.lbl_face, d.lbl_bold = SUIStyle.getTextFace(styles.label, d.fs)
-    return buildListWidget(w, qa_ids, show_icons, align, ctx.on_qa_tap, d, ctx.ink or Chrome.PLAIN_INK, on_stops)
+    return buildListWidget(w, qa_ids, show_icons, align, ctx.on_qa_tap, d, ctx.ink or Chrome.PLAIN_INK, MOD_ID)
 end
 
 function M.build(w, ctx)
     if not M.isEnabled(ctx.pfx) then return nil end
     local qa_ids = validIds(ctx)
-    local widget = render(w, ctx, qa_ids, ctx.kbStops and function(stops) registerStops(ctx, stops) end)
+    local widget = render(w, ctx, qa_ids)
     return QA.markResumable(widget, w, qa_ids)
 end
 
@@ -290,9 +281,8 @@ end
 -- "rebuild" when the configured actions or the list width changed.
 function M.onResume(content, ctx)
     local qa_ids = validIds(ctx)
-    local stops
-    local res = QA.resumeInPlace(content, qa_ids, function(w)
-        local fresh = render(w, ctx, qa_ids, ctx.kbStops and function(st) stops = st end)
+    return QA.resumeInPlace(content, qa_ids, function(w)
+        local fresh = render(w, ctx, qa_ids)
         -- The module chrome hugs the rows, so a wider or narrower list moves it.
         if fresh[1]:getSize().w ~= content[1]:getSize().w then
             fresh:free()
@@ -300,8 +290,6 @@ function M.onResume(content, ctx)
         end
         return fresh
     end)
-    if res == true and stops then registerStops(ctx, stops) end
-    return res
 end
 M.onActionStates = M.onResume
 

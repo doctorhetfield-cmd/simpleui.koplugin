@@ -185,19 +185,13 @@ end
 function CoverSearch:buildPager(ctx, npages)
     local face  = PageNav.indicatorFace(1)
     local row_h = PageNav.rowHeight(face)
-    local pager, stops = PageNav.buildPager(self.page, npages, row_h,
+    local pager = PageNav.buildPager(self.page, npages, row_h,
         TextWidget:new{ text = string.format("%d/%d", self.page, npages), face = face },
         Size.padding.large,
         function(delta)
             self.page = self.page + delta
             self.sheet:repaint()
-        end,
-        true)
-    for _i, stop in ipairs(stops) do
-        local _w, focused = SUIWindow.Input.focusStop(stop.widget,
-            { on_select = stop.widget.onTapPageNav })
-        stop.widget._kb_focused = focused
-    end
+        end)
     return CenterContainer:new{
         dimen = Geom:new{ w = ctx.inner_w, h = row_h },
         pager,

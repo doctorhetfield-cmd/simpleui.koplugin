@@ -67,6 +67,7 @@ local Text            = require("infra/sui_text")
 local _               = require("infra/sui_i18n").translate
 
 local Config         = require("infra/sui_config")
+local Focus          = require("engines/sui_focus")
 local SUISettings    = require("infra/sui_store")
 local UI             = require("infra/sui_core")
 local Chrome         = require("features/sui_module_chrome")
@@ -616,8 +617,7 @@ end
 
 -- Wraps `content` in a widget reacting to tap and, when the owner module
 -- opens a dialog on long press, to hold. The tap event id is one of the
--- gestures the navigation bar overrides. With ctx.kbStops it is also a D-pad
--- focus stop.
+-- gestures the navigation bar overrides. It is also a D-pad focus stop.
 local function makeTappable(content, group, style, owner_id, ctx, cell_w, cell_h)
     local tappable = InputContainer:new{
         dimen = Geom:new{ w = cell_w, h = cell_h },
@@ -630,7 +630,7 @@ local function makeTappable(content, group, style, owner_id, ctx, cell_w, cell_h
         group.open()
         return true
     end
-    if ctx.kbStops then UI.makeFocusable(tappable, tappable.onTapColl) end
+    Focus.stop(tappable, { on_select = tappable.onTapColl })
 
     if Config.getCoverHoldMode(owner_id, ctx.pfx) == "book_dialog" then
         tappable.ges_events.HoldColl = { GestureRange:new{ ges = "hold", range = range } }

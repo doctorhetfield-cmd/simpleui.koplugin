@@ -23,6 +23,7 @@ local Size            = require("ui/size")
 local Widget          = require("ui/widget/widget")
 
 local AAPaint  = require("infra/sui_aa_paint")
+local Focus    = require("engines/sui_focus")
 local SUIStyle = require("features/sui_style")
 local UI       = require("infra/sui_core")
 
@@ -56,9 +57,10 @@ function M.swipeDelta(ges)
 end
 
 -- Chevron `glyph` in a `w` x `h` tap area, dimmed and inert unless `enabled`;
--- a tap is acknowledged with the standard inversion flash. `ink`, when given,
+-- a tap is acknowledged with the standard inversion flash; an enabled chevron
+-- is a D-pad focus stop. `ink`, when given,
 -- colours it for a tinted surface (see ModuleChrome.ink).
-local function buildChevron(glyph, enabled, glyph_px, w, h, on_tap, focusable, ink)
+local function buildChevron(glyph, enabled, glyph_px, w, h, on_tap, ink)
     local tappable = InputContainer:new{
         dimen = Geom:new{ w = w, h = h },
         CenterContainer:new{
@@ -81,7 +83,7 @@ local function buildChevron(glyph, enabled, glyph_px, w, h, on_tap, focusable, i
             UI.runWithTapFeedback(self, on_tap)
             return true
         end
-        if focusable then UI.makeFocusable(tappable, tappable.onTapPageNav) end
+        Focus.stop(tappable, { on_select = tappable.onTapPageNav })
     end
     return tappable
 end
@@ -97,8 +99,6 @@ end
 --                    the tap zone (default: standard button padding)
 --     hide_disabled  a button that cannot turn the page is returned as nil
 --                    instead of dimmed
---     focusable      an enabled button is also a D-pad focus stop (see
---                    UI.makeFocusable)
 --     ink            colours of a tinted surface (see ModuleChrome.ink)
 -- Returns prev_button, next_button.
 function M.buildButtons(page, npages, row_h, turn_page, opts)
@@ -108,7 +108,7 @@ function M.buildButtons(page, npages, row_h, turn_page, opts)
     local h = glyph_px + 2 * math.max(Size.padding.button, math.floor((row_h - glyph_px) / 2))
     local function make(glyph, enabled, delta)
         if not enabled and opts.hide_disabled then return nil end
-        return buildChevron(glyph, enabled, glyph_px, w, h, function() turn_page(delta) end, opts.focusable, opts.ink)
+        return buildChevron(glyph, enabled, glyph_px, w, h, function() turn_page(delta) end, opts.ink)
     end
     return make(SUIStyle.icon("chevron_left"), page > 1, -1),
            make(SUIStyle.icon("chevron"), page < npages, 1)
@@ -118,17 +118,10 @@ end
 -- chevron. Takes the buildButtons arguments, plus
 --   text_widget    widget shown between the chevrons
 --   gap            space between the chevrons and the text
---   focusable      the chevrons that can turn the page are D-pad focus stops
 --   ink            colours of a tinted surface (see ModuleChrome.ink)
--- Returns a HorizontalGroup `row_h` tall and the list of its focus stops,
--- { id, widget } from left to right (empty unless `focusable`).
-function M.buildPager(page, npages, row_h, text_widget, gap, turn_page, focusable, ink)
-    local prev_btn, next_btn = M.buildButtons(page, npages, row_h, turn_page, { focusable = focusable, ink = ink })
-    local stops = {}
-    if focusable then
-        if page > 1 then stops[#stops + 1] = { id = "prev", widget = prev_btn } end
-        if page < npages then stops[#stops + 1] = { id = "next", widget = next_btn } end
-    end
+-- Returns a HorizontalGroup `row_h` tall.
+function M.buildPager(page, npages, row_h, text_widget, gap, turn_page, ink)
+    local prev_btn, next_btn = M.buildButtons(page, npages, row_h, turn_page, { ink = ink })
     return HorizontalGroup:new{
         align = "center",
         prev_btn,
@@ -139,7 +132,7 @@ function M.buildPager(page, npages, row_h, text_widget, gap, turn_page, focusabl
         },
         HorizontalSpan:new{ width = gap },
         next_btn,
-    }, stops
+    }
 end
 
 -- ---------------------------------------------------------------------------

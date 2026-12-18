@@ -20,7 +20,6 @@ local Menus = require("infra/patches/sui_menus_patches")
 local ReaderReturn = require("infra/patches/sui_reader_return_patches")
 local FileManagerPatches = require("infra/patches/sui_filemanager_patches")
 
-local FocusManager = NavState.FocusManager
 local Titlebar = NavState.Titlebar
 local isAppExiting = NavState.isAppExiting
 local _isTransientToast = NavState.isTransientToast
@@ -366,26 +365,6 @@ local function _registerMenuZones(widget, plugin)
     })
 end
 
--- On D-pad devices, pressing Down on the last item moves focus to the navbar.
-local function _wrapDpadFocusExit(widget)
-    if not Device:hasDPad() then return end
-    if rawget(widget, "_wrapAroundY") ~= nil or type(widget._wrapAroundY) ~= "function" then
-        return
-    end
-    local orig_wrap = widget._wrapAroundY
-    widget._wrapAroundY = function(self_w, dy)
-        if dy > 0 and self_w.page == (self_w.total_pages or 1) then
-            FileManagerPatches.enterNavbarKbFocus(function()
-                if self_w.layout and self_w.moveFocusTo then
-                    self_w:moveFocusTo(1, #self_w.layout, FocusManager().FORCED_FOCUS)
-                end
-            end)
-            return true
-        end
-        return orig_wrap(self_w, dy)
-    end
-end
-
 -- Wraps the widget with the navbar and everything that goes with it.
 local function _injectNavbar(ctx)
     local widget, plugin, desc = ctx.widget, ctx.plugin, ctx.bar_desc
@@ -418,7 +397,6 @@ local function _injectNavbar(ctx)
     -- Native page_return_arrow is suppressed by Titlebar.applyToSub; do not
     -- re-expand its leading span here.
 
-    _wrapDpadFocusExit(widget)
     Bottombar.resizePaginationButtons(widget, Bottombar.getPaginationIconSize())
 end
 

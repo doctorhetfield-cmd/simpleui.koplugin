@@ -18,13 +18,16 @@ local Menus = require("infra/patches/sui_menus_patches")
 local ReaderReturn = require("infra/patches/sui_reader_return_patches")
 local FileManagerPatches = require("infra/patches/sui_filemanager_patches")
 local WindowSteps = require("infra/patches/sui_window_steps_patches")
+local NavbarFocusPatches = require("infra/patches/sui_navbar_focus_patches")
+local MenuTitlePatches = require("infra/patches/sui_menu_title_patches")
+local MenuItemFocusPatches = require("infra/patches/sui_menu_item_focus_patches")
 local LibraryPatches = require("features/library/sui_library_patches")
 
 local M = {}
 
 -- Install order of the navigation core.
 local PATCHES = {
-    FileManagerPatches, Menus, HistoryPatches, WindowSteps, ReaderReturn,
+    FileManagerPatches, Menus, HistoryPatches, WindowSteps, NavbarFocusPatches, MenuTitlePatches, MenuItemFocusPatches, ReaderReturn,
     BookStatusPatches, NativeDialogPatches, StylePatches, BoundsDebug,
 }
 

@@ -316,39 +316,41 @@ function M.patchCollections()
                 if rescan then RC:updateCollectionFromFolder(coll_name) end
                 manager:updateCollFolderListItemTable()
             end
-            local dialog
-            dialog = require("ui/widget/buttondialog"):new{
-                title       = item.text,
-                title_align = "center",
-                buttons     = {
-                    {{
-                        text     = _("Disconnect folder"),
-                        callback = function()
-                            UIManager:close(dialog)
-                            settings[RULE_KEY] = nil
-                            changed()
-                        end,
-                    }},
-                    {}, -- separator
-                    {{
-                        text         = _("Scan folder on showing collection"),
-                        checked_func = function() return rule.scan_on_show end,
-                        callback     = function()
-                            rule.scan_on_show = not rule.scan_on_show
-                            changed()
-                        end,
-                    }},
-                    {{
-                        text         = _("Include subfolders"),
-                        checked_func = function() return rule.subfolders end,
-                        callback     = function()
-                            rule.subfolders = not rule.subfolders
-                            changed(true)
-                        end,
-                    }},
-                },
-            }
-            UIManager:show(dialog)
+            local ActionSheet = require("engines/sui_action_sheet")
+            local sheet
+            local function sections()
+                return {
+                    ActionSheet.list{
+                        {
+                            text     = _("Disconnect folder"),
+                            callback = function()
+                                sheet:close()
+                                settings[RULE_KEY] = nil
+                                changed()
+                            end,
+                        },
+                        {
+                            text     = _("Scan folder on showing collection"),
+                            toggle   = rule.scan_on_show == true,
+                            callback = function()
+                                rule.scan_on_show = not rule.scan_on_show
+                                changed()
+                                sheet:update{ sections = sections() }
+                            end,
+                        },
+                        {
+                            text     = _("Include subfolders"),
+                            toggle   = rule.subfolders == true,
+                            callback = function()
+                                rule.subfolders = not rule.subfolders
+                                changed(true)
+                                sheet:update{ sections = sections() }
+                            end,
+                        },
+                    },
+                }
+            end
+            sheet = ActionSheet.show{ name = "sui_win_rule_folder", title = item.text, sections = sections() }
             return true
         end)
     end

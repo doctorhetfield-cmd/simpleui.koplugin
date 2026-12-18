@@ -52,7 +52,7 @@
 -- A control takes part in a focus manager's layout: it shows a frame around
 -- its symbol while it has the focus (the Focus and Unfocus events), and a
 -- Press on it is a tap at the centre of its tap area. A host with its own
--- focus ring sets `control.focused` when it builds the control.
+-- focus ring calls control:onFocus() while the control holds its focus.
 --
 -- A slider row is a minus control, the slider and a plus control side by side:
 --
@@ -400,6 +400,11 @@ end
 function Control:onUnfocus()
     self.focused = false
     return true
+end
+
+-- Screen area of the control and of its focus frame, which can reach past it.
+function Control:focusRegion()
+    return self.dimen:combine(self.flash.dimen)
 end
 
 -- Inverts the area around the symbol for one refresh, then runs the callback.

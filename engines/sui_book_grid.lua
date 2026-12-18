@@ -50,6 +50,7 @@ local VerticalSpan    = require("ui/widget/verticalspan")
 local _ = require("infra/sui_i18n").translate
 
 local Config      = require("infra/sui_config")
+local Focus       = require("engines/sui_focus")
 local PageNav     = require("engines/sui_page_nav")
 local SectionLabel = require("engines/sui_section_label")
 local PageState    = SectionLabel.PageState
@@ -698,7 +699,6 @@ function GridRenderer.build(w, ctx, opts)
     end
     if #fps == 0 then
         PageState.setCount(ctx, id, 1)
-        UI.setFocusRows(ctx, id, grid_rows, {})
         return nil
     end
 
@@ -791,13 +791,9 @@ function GridRenderer.build(w, ctx, opts)
     local badge_cfg = not use_overlay
         and GridRenderer.resolveBadgeConfig(opts.badges, pfx, id, use_progress_badge)
         or nil
-    -- D-pad focus stops of the cells, per grid row (see UI.setFocusRows).
-    local row_stops = {}
     local i = 0
     for r = 1, grid_rows do
         if i >= #page_fps then break end
-        local stops = {}
-        row_stops[r] = stops
         local hrow = HorizontalGroup:new{ align = "top" }
         if r > 1 then row[#row + 1] = VerticalSpan:new{ width = row_gap } end
         row[#row + 1] = hrow
@@ -815,8 +811,8 @@ function GridRenderer.build(w, ctx, opts)
         -- (with its own tap handling, if needed) of size cw × cell_h, and
         -- optionally a list of cover slots to merge into `cover_slots`
         -- (same { container, idx, fp, w, h } format used below, so
-        -- GridRenderer.updateCovers keeps working unchanged). When ctx has
-        -- kbStops the cell should be a D-pad focus stop (UI.makeFocusable).
+        -- GridRenderer.updateCovers keeps working unchanged). The cell
+        -- should be a D-pad focus stop (Focus.stop).
         if opts.renderCell then
             local extra_slots
             cell_widget, extra_slots = opts.renderCell(fp, cw, cell_h, ctx)
@@ -975,7 +971,7 @@ function GridRenderer.build(w, ctx, opts)
             if self._open_fn then self._open_fn(self._fp) end
             return true
         end
-        if ctx.kbStops then UI.makeFocusable(tappable, tappable.onTapBook) end
+        Focus.stop(tappable, { id = id .. ":" .. i, on_select = tappable.onTapBook })
         -- Only registered when this module's "Long press on cover" is set
         -- to "book_dialog" (see Config.getCoverHoldMode / makeModule.build
         -- above). When it isn't, no Hold/HoldRelease events are registered
@@ -1012,14 +1008,10 @@ function GridRenderer.build(w, ctx, opts)
         cell_widget = tappable
         end -- opts.renderCell
 
-        if cell_widget.onTapSelect then stops[#stops + 1] = { id = i, widget = cell_widget } end
-
         if c > 1 then hrow[#hrow + 1] = HorizontalSpan:new{ width = gap } end
         hrow[#hrow + 1] = cell_widget
         end
     end
-
-    UI.setFocusRows(ctx, id, grid_rows, row_stops)
 
     -- ── Swipe between pages (wraparound), no visual indicator ───────────
     -- No chevron or bar: the row always shows up to `max_items` covers,

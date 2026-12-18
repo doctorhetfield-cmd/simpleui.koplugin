@@ -608,24 +608,45 @@ end
 -- The buttons and the tab strip are placed by offset, so the rows the host
 -- menu builds from the native buttons do not match what is on screen. The
 -- title bar rows of the host's focus layout are rebuilt from the controls
--- that are shown instead.
+-- that are shown instead: its buttons, and the stops found by walking its
+-- other children.
 -- ---------------------------------------------------------------------------
 
--- Controls of `tb` that are on screen, left to right: its buttons and the
--- stops of its tab strip.
+-- Ring box of an icon button: the icon with a small margin, so the touch
+-- padding around it does not make the ring taller than the glyph.
+local function _iconRing(button)
+    return function(d)
+        local size = button.image and button.image:getSize()
+        if not (size and size.w > 0) then return d end
+        local m = Screen:scaleBySize(6)
+        local x, y = d.x + (button.padding_left or 0), d.y + (button.padding_top or 0)
+        return { x = x - m, y = y - m, w = size.w + 2 * m, h = size.h + 2 * m }
+    end
+end
+
+-- Controls of `tb` that are on screen, left to right: its buttons, drawn with
+-- the focus ring, and the focus stops found inside its other children (the cells of a tab strip),
+-- placed by the strip's cell offsets. A stop with no tab id keeps the place of
+-- the stop before it.
 local function _titleStops(tb)
+    local Focus = require("engines/sui_focus")
     local sw    = Screen:getWidth()
     local found = {}
     for _i, child in ipairs(tb) do
         local off = child.overlap_offset
         if not (off and off[1] >= sw) then
             local x = off and off[1] or (child.overlap_align == "right" and sw or 0)
-            if child.getStops then
-                for _j, stop in ipairs(child:getStops()) do
-                    found[#found + 1] = { widget = stop.widget, x = x + stop.x, order = #found }
-                end
-            elseif child.callback then
+            if child.callback then
+                Focus.stop(child, { ring_box = _iconRing(child) })
                 found[#found + 1] = { widget = child, x = x, order = #found }
+            else
+                local stop_x = x
+                for _j, stop in ipairs(Focus.collect(child)) do
+                    local tab_id = stop.opts.id and stop.opts.id:match("^titlebar:(.+)$")
+                    local cell_x = tab_id and child.getCellX and child:getCellX(tab_id)
+                    if cell_x then stop_x = x + cell_x end
+                    found[#found + 1] = { widget = stop.widget, x = stop_x, order = #found }
+                end
             end
         end
     end
@@ -653,11 +674,14 @@ local function _dropTitleRows(host)
 end
 
 -- Puts the rows of the controls that are shown at the top of the host's
--- layout. Devices without a horizontal move get one control per row.
+-- layout. Devices without a horizontal move get one control per row. Sym and
+-- ScreenKB keyboards reach the title bar through key mappings, as in native
+-- menus, so they get no rows.
 local function _syncTitleFocus(host)
     local state = host._sui_tb_focus
     if not (state and host.layout) then return end
     _dropTitleRows(host)
+    if Device:hasSymKey() or Device:hasScreenKB() then return end
     local widgets = _titleStops(state.tb)
     local rows = {}
     if Device:hasFewKeys() then
@@ -672,10 +696,10 @@ local function _syncTitleFocus(host)
     if host.selected then host.selected.y = host.selected.y + #rows end
 end
 
--- Takes over the title bar rows of `host`, a menu whose title bar is `tb`,
--- when the device has a D-pad.
+-- Takes over the title bar rows of `host`, a menu whose title bar is `tb`.
+-- The native layout uses them only while the device has keys.
 local function _installTitleFocus(host, tb)
-    if not (host and Device:hasDPad()) then return end
+    if not host then return end
     host._sui_tb_focus = { tb = tb, rows = {} }
     host.mergeTitleBarIntoLayout = _syncTitleFocus
     local layout = host.layout
@@ -689,6 +713,8 @@ local function _installTitleFocus(host, tb)
     end
     _syncTitleFocus(host)
 end
+
+M._installTitleFocus = _installTitleFocus
 
 -- Gives the title bar rows back to the menu's own merge.
 local function _removeTitleFocus(host)
@@ -1495,6 +1521,7 @@ local function _applyTabs(fm_self, tb)
     local strip = require("engines/sui_tab_strip").new{
         width     = menu_x - strip_x_flush,
         height    = bar_h,
+        focus_prefix = "titlebar",
         face      = m.face,
         tabs      = items,
         ink_fn    = _barInk,
@@ -1957,6 +1984,7 @@ function M.applyToSub(widget)
         strip = require("engines/sui_tab_strip").new{
             width     = menu_x - strip_x_flush,
             height    = tb:getHeight(),
+            focus_prefix = "titlebar",
             face      = tabs_m.face,
             tabs      = items,
             on_select = on_select,

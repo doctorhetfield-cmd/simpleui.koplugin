@@ -5,6 +5,7 @@
 -- its position and scale are the panel's own, under the bar's prefix.
 -- The statistics are the ones already in memory for today: none is read here.
 
+local Focus       = require("engines/sui_focus")
 local UIManager   = require("ui/uimanager")
 local SUISettings = require("infra/sui_store")
 local VirtualPaths = require("infra/sui_virtual_paths")
@@ -77,7 +78,6 @@ function M.build(touch_menu, refs, width, landscape_factor)
     local Critter = require("modules/critter/sui_module_critter")
     local stats = (package.loaded["infra/stats/sui_stats_provider"]
         or require("infra/stats/sui_stats_provider")).getToday()
-    local cell
     local row = Critter.build(width, {
         pfx         = PFX,
         landscape_factor = landscape_factor,
@@ -85,10 +85,9 @@ function M.build(touch_menu, refs, width, landscape_factor)
         stats_stale = stats == nil,
         open_fn     = function(filepath) openBook(touch_menu, filepath) end,
         on_hold     = function() openSettings(touch_menu) end,
-        kbStops     = function(_id, stops)
-            cell = stops[1] and stops[1].widget
-        end,
     })
+    local stop = Focus.collect(row)[1]
+    local cell = stop and stop.widget
     if cell then
         table.insert(refs.buttons, {
             widget   = cell,

@@ -53,9 +53,11 @@ local Perf             = require("infra/sui_perf")
 local Registry         = require("modules/sui_moduleregistry")
 local SUISettings = require("infra/sui_store")
 local Event            = require("ui/event")
+local Focus            = require("engines/sui_focus")
 local Screen           = Device.screen
 local UI               = require("infra/sui_core")
 local Bottombar        = require("screens/sui_bottombar")
+local NavbarFocus      = require("screens/sui_navbar_focus")
 local SUIStyle         = require("features/sui_style")
 local SectionLabel     = require("engines/sui_section_label")
 local lfs              = require("libs/libkoreader-lfs")
@@ -756,10 +758,13 @@ end
 -- ScreenWidget
 -- ---------------------------------------------------------------------------
 
-local ScreenWidget = InputContainer:extend{
+-- The D-pad focus is driven by Focus.Scope; a paintTo added here must call
+-- Focus.Scope.paintTo.
+local ScreenWidget = Focus.Scope:extend{
     name                = "homescreen",
     covers_fullscreen   = true,
     disable_double_tap  = true,
+    focus_ring          = { outset = true },
     _on_qa_tap          = nil,
     _on_goal_tap        = nil,
 }
@@ -884,22 +889,14 @@ local function _menuZoneHeightRatio(menu_zone)
     return menu_zone.h
 end
 
--- Physical-key bindings for this device.
-local function _buildKeyEvents()
-    local keys = {}
-    if Device:hasDPad() then
-        keys.ScreenFocusUp    = { { "Up"    } }
-        keys.ScreenFocusDown  = { { "Down"  } }
-        keys.ScreenFocusLeft  = { { "Left"  } }
-        keys.ScreenFocusRight = { { "Right" } }
-        keys.ScreenKbPress    = { { "Press" } }
-    end
-    if Device:hasKeys() then
-        keys.ScreenOpenMenu = { { "Menu" } }
-        keys.PrevPage       = { { Device.input.group.PgBack } }
-        keys.NextPage       = { { Device.input.group.PgFwd } }
-    end
-    return keys
+-- Physical-key bindings besides the focus keys, while the device has keys.
+function ScreenWidget:focusExtraKeys()
+    if not Device:hasKeys() then return {} end
+    return {
+        ScreenOpenMenu = { { "Menu" } },
+        PrevPage       = { { Device.input.group.PgBack } },
+        NextPage       = { { Device.input.group.PgFwd } },
+    }
 end
 
 function ScreenWidget:init()
@@ -936,7 +933,6 @@ function ScreenWidget:init()
     self.dimen = Geom:new{ w = sw, h = sh }
 
     self.ges_events     = self:_buildGestureEvents()
-    self.key_events     = _buildKeyEvents()
     self._gesture_zones = _readGestureZones()
 
     -- title/left_icon are optional instance_cfg fields (see the contract
@@ -958,9 +954,6 @@ function ScreenWidget:init()
     self._vspan_pool         = {}
     self._wrapper_pool       = {}
     self._book_mod_refresh_n = {}  -- mod_id -> count of "ui" (non-flashing) refreshes since the last "flashui"; see _refreshBookModSlot
-    self._kb_rows            = {}
-    self._kb_row_by_key      = {}
-    self._kb_stop            = nil
     self._db_conn            = nil
     self._db_pass            = nil  -- token of the data pass that opened _db_conn
     self._cover_poll_timer   = nil
@@ -1271,158 +1264,6 @@ function ScreenWidget:onScreenOpenMenu()
 end
 
 -- ---------------------------------------------------------------------------
--- Physical D-pad navigation (Kindle and similar devices)
--- ---------------------------------------------------------------------------
-
--- Focus rows, top to bottom: the rows of stops that modules register through
--- ctx.kbStops (a tab strip, a row of quick actions, the cells of a grid row,
--- a page indicator, ...). Inside a row, Left/Right move between its stops and
--- Press runs the stop's action; Up/Down move to the row above or below, at the
--- same column when it has one.
-
--- Sets the row `key` to `stops`, a list of { id, widget } from left to right
--- whose widgets come from UI.makeFocusable. The row is replaced when it
--- exists (a module rebuilt on its own), else added after the others. A row
--- with no stops keeps its place and is skipped by the navigation, so a module
--- can reserve its position ahead of the rows it fills in later. The stop that
--- holds the focus is framed; when its id is gone the focus moves to the stop
--- at the same position.
-function ScreenWidget:_kbSetRow(key, stops)
-    local row = self._kb_row_by_key[key]
-    if row then
-        row.stops = stops
-    else
-        row = { key = key, stops = stops }
-        self._kb_rows[#self._kb_rows + 1] = row
-        self._kb_row_by_key[key] = row
-    end
-    local focus = self._kb_stop
-    if not (focus and focus.key == key) then return end
-    local col
-    for i, stop in ipairs(stops) do
-        if stop.id == focus.id then col = i; break end
-    end
-    col = col or math.min(focus.col, #stops)
-    if col < 1 then
-        self._kb_stop = nil
-        return
-    end
-    focus.id, focus.col = stops[col].id, col
-    stops[col].widget._kb_focused = true
-end
-
--- Returns the row and the stop that hold the stop focus; nil when none does.
-function ScreenWidget:_kbFocusedStop()
-    local focus = self._kb_stop
-    local row   = focus and self._kb_row_by_key[focus.key]
-    local stop  = row and row.stops[focus.col]
-    if not stop then
-        self._kb_stop = nil
-        return nil
-    end
-    return row, stop
-end
-
--- Lists the rows that have stops, top to bottom.
-function ScreenWidget:_kbActiveRows()
-    local rows = {}
-    for _i, row in ipairs(self._kb_rows) do
-        if #row.stops > 0 then rows[#rows + 1] = row end
-    end
-    return rows
-end
-
--- Index in `rows` of the row that holds the focus; nil when none does.
-function ScreenWidget:_kbRowIndex(rows)
-    local row = self:_kbFocusedStop()
-    for i, candidate in ipairs(rows) do
-        if candidate == row then return i end
-    end
-end
-
--- Moves the stop focus to column `col` of `row`, repainting only the two
--- stops involved.
-function ScreenWidget:_kbSetStop(row, col)
-    local _, old = self:_kbFocusedStop()
-    local new = row.stops[col]
-    if old then old.widget:handleEvent(Event:new("Unfocus")) end
-    self._kb_stop = { key = row.key, id = new.id, col = col }
-    new.widget:handleEvent(Event:new("Focus"))
-    if old then UIManager:setDirty(self, "ui", old.widget.dimen) end
-    UIManager:setDirty(self, "ui", new.widget.dimen)
-end
-
--- Moves the focus into `row`, at column `col` (clamped).
-function ScreenWidget:_kbEnterRow(row, col)
-    self:_kbSetStop(row, math.min(col or 1, #row.stops))
-    return true
-end
-
--- Drops the stop focus, repainting the stop that held it.
-function ScreenWidget:_kbClearStop()
-    local _, stop = self:_kbFocusedStop()
-    self._kb_stop = nil
-    if not stop then return end
-    stop.widget:handleEvent(Event:new("Unfocus"))
-    UIManager:setDirty(self, "ui", stop.widget.dimen)
-end
-
--- Moves keyboard focus off the screen into the navbar. `restore_stop` is the
--- stop focus re-applied when focus returns from the navbar.
-function ScreenWidget:_focusNavbar(restore_stop)
-    self:_kbClearStop()
-    require("infra/patches/sui_filemanager_patches").enterNavbarKbFocus(function()
-        local row = restore_stop and self._kb_row_by_key[restore_stop.key]
-        if row and row.stops[restore_stop.col] then self:_kbSetStop(row, restore_stop.col) end
-    end)
-    return true
-end
-
-function ScreenWidget:onScreenFocusUp()
-    local rows = self:_kbActiveRows()
-    if #rows == 0 then return end
-    local cur = self:_kbRowIndex(rows)
-    if not cur then return self:_kbEnterRow(rows[#rows], 1) end
-    if cur > 1 then self:_kbEnterRow(rows[cur - 1], self._kb_stop.col) end
-    return true
-end
-
-function ScreenWidget:onScreenFocusDown()
-    local rows = self:_kbActiveRows()
-    local cur  = self:_kbRowIndex(rows)
-    if not cur then
-        if #rows == 0 then return self:_focusNavbar() end
-        return self:_kbEnterRow(rows[1], 1)
-    end
-    if rows[cur + 1] then return self:_kbEnterRow(rows[cur + 1], self._kb_stop.col) end
-    return self:_focusNavbar(self._kb_stop)
-end
-
--- Moves the focus `step` stops along its row; stays at either end.
-function ScreenWidget:_kbMoveStop(step)
-    local row = self:_kbFocusedStop()
-    if not row then return end
-    local col = self._kb_stop.col + step
-    if row.stops[col] then self:_kbSetStop(row, col) end
-    return true
-end
-
-function ScreenWidget:onScreenFocusLeft()
-    return self:_kbMoveStop(-1)
-end
-
-function ScreenWidget:onScreenFocusRight()
-    return self:_kbMoveStop(1)
-end
-
-function ScreenWidget:onScreenKbPress()
-    local _, stop = self:_kbFocusedStop()
-    if not stop then return end
-    stop.widget:onTapSelect()
-    return true
-end
-
--- ---------------------------------------------------------------------------
 -- Page navigation
 --
 -- The navbar pager looks for onPrevPage/onNextPage/onGotoPage and the
@@ -1449,6 +1290,26 @@ function ScreenWidget:_swipePage(swipe_dir)
     local cur, total = self._current_page or 1, self._total_pages or 1
     local new_page   = _resolveSwipeNav(cur, total, swipe_dir)
     if new_page ~= cur or total == 1 then self:_setPage(new_page) end
+end
+
+-- A sideways move that finds no stop turns the page and enters it; the navbar
+-- tabs turn it only on a page with no other stop.
+function ScreenWidget:onFocusEdge(dir)
+    if dir ~= "left" and dir ~= "right" then return false end
+    local _, opts = self:focusedStop()
+    if opts and NavbarFocus.tabOf(opts.id) then
+        -- The tabs turn the page only when the page has nothing else to focus.
+        for _i, stop in ipairs(self:focusStops()) do
+            if not NavbarFocus.tabOf(stop.opts.id) then return false end
+        end
+    end
+    local forward = (dir == "right") ~= BD.mirroredUILayout()
+    local cur = self._current_page
+    self:_stepPage(forward and "next" or "prev")
+    if self._current_page == cur then return false end
+    -- The new page is not painted yet: settle on its edge stop after the paint.
+    self:focusEnterAfterPaint(forward and "first" or "last")
+    return true
 end
 
 function ScreenWidget:onPrevPage() return self:_stepPage("prev") end
@@ -1858,7 +1719,7 @@ function ScreenWidget:_buildCtx()
         end,
         on_qa_tap              = function(aid) if self_ref._on_qa_tap then self_ref._on_qa_tap(aid) end end,
         on_goal_tap            = function() if self_ref._on_goal_tap then self_ref._on_goal_tap() end end,
-        kbStops                = Device:hasDPad() and function(key, stops) self_ref:_kbSetRow(key, stops) end or nil,
+        kbStops                = UI.noopKbStops,
         _wants_db              = wants_db,
         db_conn                = wants_db and self._db_conn or nil,
         db_conn_fatal          = false,
@@ -2315,9 +2176,6 @@ function ScreenWidget:_resetBuildState(body)
     self._cover_mod_slots   = {}
     self._book_mod_label_slots = {}
     self._clock_is_wrapped  = false
-    -- The modules register their rows of focus stops again as they build.
-    self._kb_rows       = {}
-    self._kb_row_by_key = {}
 end
 
 -- ---------------------------------------------------------------------------
@@ -2561,9 +2419,6 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
         -- _register_cell once the cell's real parent is known.
         local function _emit_mod(mod, col_w)
             if mod.has_covers then page_has_covers = true end
-            -- The page chevrons of the label come before the rows of the
-            -- module, but need the page count its build sets.
-            if mod.is_book_mod and ctx.kbStops then ctx.kbStops(mod.id .. ":label", {}) end
             local widget, content, label_inside = self:_buildModWidget(mod, col_w, ctx)
             if not widget then
                 if content then
@@ -3437,10 +3292,8 @@ function ScreenWidget:_labelFor(mod, col_w, ctx, inside)
     self._turn_page_fn = self._turn_page_fn or function(mod_id, delta)
         return self:_turnBookModPage(mod_id, delta)
     end
-    local label, stops = SectionLabel.get(self._label_cache, mod.id, desc, col_w,
-        ctx.landscape_factor, self._turn_page_fn, ctx.kbStops ~= nil, inside)
-    if mod.is_book_mod and ctx.kbStops then ctx.kbStops(mod.id .. ":label", stops) end
-    return label
+    return SectionLabel.get(self._label_cache, mod.id, desc, col_w,
+        ctx.landscape_factor, self._turn_page_fn, inside)
 end
 
 -- Surgical repaint of a paginated book module's section title: the "x/y"
@@ -4303,9 +4156,6 @@ function ScreenWidget:onCloseWidget()
     self._layout_sw          = nil
     self._layout_content_h   = nil
     self._layout_inner_w     = nil
-    self._kb_rows            = {}
-    self._kb_row_by_key      = {}
-    self._kb_stop            = nil
     self._parked              = nil -- defensive: real close always ends any park
 
     local ClockMod = Registry.get("clock")

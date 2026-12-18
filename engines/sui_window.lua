@@ -109,6 +109,7 @@ local Device          = require("device")
 local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local RoundedFrame    = require("infra/sui_backdrop").RoundedFrame
+local Focus           = require("engines/sui_focus")
 local Geom            = require("ui/geometry")
 local GestureRange    = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
@@ -142,7 +143,8 @@ local DateNames = require("infra/sui_datenames")
 -- chrome, rows, buttons, text — shrinks together, proportionally, instead of
 -- just the outer modal box.
 --
--- Set once per window, at the top of SUIWindow:show() and SUIWindow:_repaint()
+-- Set once per window, at the top of SUIWindow:show(), SUIWindow:_repaint()
+-- and of a page turn at the focus edge
 -- (self._scale is frozen at construction time in SUIWindow:new(), same as
 -- _modal_w/_modal_h). Safe as a shared upvalue because window content is
 -- always built synchronously, start to finish, before any other window's
@@ -185,50 +187,30 @@ local function _hitRange(widget, hit, bounds)
 end
 
 -- ---------------------------------------------------------------------------
--- Physical-key (D-pad) focus navigation — build-time registration
+-- Physical-key (D-pad) focus navigation
 -- ---------------------------------------------------------------------------
--- Every tappable item in every SUIWindow screen passes through
--- SUIWindow.Input.tapable (directly, or via ListRow/Button/iconButton, which
--- all call it). That single choke point is used to auto-register each
--- tappable's on_tap as a keyboard-focusable target, so no individual screen
--- file (sui_menu.lua, sui_quickactions.lua, etc.) needs to know about
--- keyboard navigation at all — it "just works" as a byproduct of already
--- using ListRow/Button/tapable.
---
--- A window's content is always built synchronously, start to finish, before
--- any other window's build can begin (see the _sui_scale comment above), so
--- a simple stack — pushed/popped around the build in SUIWindow:_repaint —
--- is enough to let Input.tapable find "the window currently being built"
--- without every call site threading ctx through by hand. A stack (not a
--- single upvalue) guards against a builder that itself constructs and shows
--- a nested SUIWindow synchronously mid-build.
-local _kb_build_stack = {}
-local function _kbPush(win) _kb_build_stack[#_kb_build_stack + 1] = win end
-local function _kbPop() _kb_build_stack[#_kb_build_stack] = nil end
-local function _kbCurrent() return _kb_build_stack[#_kb_build_stack] end
-
--- True when the focus stop `idx` of `win` holds the visible D-pad focus. The
--- highlight only shows once the D-pad has been used (see _kb_focus_active).
-local function _kbHasFocus(win, idx)
-    return win._kb_focus_idx == idx and win._kb_focus_active
-end
-
--- Reserves the next focus stop of the window being built and returns its
--- index, for a container whose own tap must be reached before the controls
--- built inside it; pass it to Input.tapable as `focus_slot`. nil without a
--- D-pad. Only reserve for a container that will be a tappable with `on_tap`.
-local function _kbReserve()
-    local win = Device:hasDPad() and _kbCurrent()
-    if not win then return nil end
-    win._kb_focus_count = (win._kb_focus_count or 0) + 1
-    return win._kb_focus_count
-end
+-- Every tappable item passes through SUIWindow.Input.tapable (directly, or via
+-- ListRow/Button/iconButton), which marks it with Focus.stop. The wrapper is a
+-- Focus.Scope: it moves between the stops painted in the window, and asks the
+-- window what to do at an edge (see _focusEdge).
 
 -- ===========================================================================
 -- SUIWindow — public API
 -- ===========================================================================
 
 local SUIWindow = {}
+
+--- What a D-pad move in `dir` does when the focus finds no stop that way.
+--- Up/Down turn the page, wrapping around: "page", the page, and the stop to
+--- enter there ("first" | "last"). Sideways the window is a tree of options:
+--- forward (Right; Left when `rtl`) "open"s the focused option, backward goes
+--- "back" a level.
+function SUIWindow._focusEdge(dir, page, total, rtl)
+    if dir == "down" then return "page", page % total + 1, "first" end
+    if dir == "up" then return "page", (page - 2) % total + 1, "last" end
+    if (dir == "right") ~= (rtl == true) then return "open" end
+    return "back"
+end
 SUIWindow.__index = SUIWindow
 
 -- Tracks all currently open SUIWindow instances so that getNavpagerState()
@@ -540,7 +522,7 @@ function SUIWindow:show()
     -- overlap_offset positions the child relative to the OverlapGroup origin.
     mf.overlap_offset = { modal_x, modal_y }
 
-    self._wrapper = InputContainer:new{
+    self._wrapper = Focus.Scope:new{
         dimen = Geom:new{ x = 0, y = 0, w = self._screen_w, h = self._screen_h },
         OverlapGroup:new{
             dimen = Geom:new{ x = 0, y = 0, w = self._screen_w, h = self._screen_h },
@@ -589,13 +571,8 @@ function SUIWindow:show()
         end
     end
 
-    if Device:hasKeys() then
+    do
         local win = self
-        self._wrapper.key_events = {
-            Close    = { { "Back" } },
-            NextPage = { { "Right" } },
-            PrevPage = { { "Left" } },
-        }
         -- Mirrors the title bar's left-chevron/close-X split (see
         -- _buildTitleBar's left_cb): the physical Back key goes to the
         -- previous dot-bar page, or pops one nav level, and only fully
@@ -613,57 +590,73 @@ function SUIWindow:show()
             end
             return true
         end
-        -- onPrevPage / onNextPage are defined once below (shared by hasKeys
-        -- and navpager_mode so there is no duplication).
+        -- Back and the page keys exist only while the device has keys.
+        function self._wrapper:focusExtraKeys()
+            if not Device:hasKeys() then return {} end
+            local group = Device.input.group
+            return {
+                Close    = { { "Back" } },
+                NextPage = { { group.PgFwd } },
+                PrevPage = { { group.PgBack } },
+            }
+        end
+        -- Entering a screen or a page, the focus goes to its options first.
+        function self._wrapper:focusEntryStops(stops)
+            local options = {}
+            for _i, stop in ipairs(stops) do
+                if not stop.opts.title_bar then options[#options + 1] = stop end
+            end
+            return #options > 0 and options or stops
+        end
+        -- A move that finds no stop turns the page and enters it, opens the
+        -- focused option (a chevron row) or goes back a level; at the root
+        -- going back does nothing, Back and the close button close.
+        function self._wrapper:onFocusEdge(dir)
+            local action, page, which = SUIWindow._focusEdge(dir, win._current_page, win._total_pages,
+                BD.mirroredUILayout())
+            if action == "page" then
+                if page ~= win._current_page then
+                    win._current_page = page
+                    win:_repaint()
+                end
+                self:focusEnter(which)
+            elseif action == "open" then
+                local _, opts = self:focusedStop()
+                if not (opts and opts.opens) then return false end
+                self:onPress()
+            elseif #win._nav_stack > 1 then
+                win:_navPop()
+            elseif win._on_back then
+                win:_goBack()
+            else
+                return false
+            end
+            return true
+        end
+        self._wrapper:refreshKeyEvents()
     end
 
-    -- D-pad focus navigation: Up/Down moves focus between whatever this
-    -- screen registered via Input.tapable (see _kbPush/_kbCurrent), Press
-    -- activates the focused item's on_tap. Left/Right stay reserved for
-    -- page turning above. No-op (but harmless) on screens with zero
-    -- focusable items — Up/Down/Press just return true without moving.
-    if Device:hasDPad() then
-        local win = self
-        -- hasDPad() devices are expected to also hasKeys() (the block above
-        -- already created key_events in that case), but guard defensively
-        -- so this never indexes a nil table if that assumption ever breaks.
-        self._wrapper.key_events = self._wrapper.key_events or {}
-        self._wrapper.key_events.KbFocusUp     = { { "Up" } }
-        self._wrapper.key_events.KbFocusDown   = { { "Down" } }
-        self._wrapper.key_events.KbFocusSelect = { { "Press" } }
-        function self._wrapper:onKbFocusUp()
-            win:_kbMoveFocus(-1)
-            return true
-        end
-        function self._wrapper:onKbFocusDown()
-            win:_kbMoveFocus(1)
-            return true
-        end
-        function self._wrapper:onKbFocusSelect()
-            local on_tap = win._kb_focusables[win._kb_focus_idx or 1]
-            if on_tap then on_tap() end
-            return true
-        end
-    end
-
-    -- Page-navigation handlers shared by physical keys (Right/Left) and the
-    -- navpager bottom bar.  Defined unconditionally so hasKeys devices always
-    -- get them; navpager_mode additionally registers the page_num sentinel and
-    -- onGotoPage so sui_bottombar._callPageFn can discover this window.
+    -- Page-navigation handlers shared by the page keys and the navpager
+    -- bottom bar.  Defined unconditionally so hasKeys devices always get them;
+    -- navpager_mode additionally registers the page_num sentinel and
+    -- onGotoPage so sui_bottombar._callPageFn can discover this window. A
+    -- shown D-pad focus enters the new page on its first option going
+    -- forward, on its last going back.
     do
         local win = self
+        local function turn(wrapper, delta)
+            local page = win._current_page + delta
+            if page < 1 or page > win._total_pages then return end
+            win._current_page = page
+            if wrapper:focusedStop() then wrapper:focusEnterAfterPaint(delta > 0 and "first" or "last") end
+            win:_repaint()
+        end
         function self._wrapper:onNextPage()
-            if win._current_page < win._total_pages then
-                win._current_page = win._current_page + 1
-                win:_repaint()
-            end
+            turn(self, 1)
             return true
         end
         function self._wrapper:onPrevPage()
-            if win._current_page > 1 then
-                win._current_page = win._current_page - 1
-                win:_repaint()
-            end
+            turn(self, -1)
             return true
         end
     end
@@ -829,24 +822,6 @@ function SUIWindow:_modalRegion()
     }
 end
 
---- Moves the D-pad focus `step` stops along the ring, wrapping around, and
---- repaints once. The stops it leaves and reaches run their `on_blur` (given
---- the stop reached) and `on_focus`.
-function SUIWindow:_kbMoveFocus(step)
-    local n = #self._kb_focusables
-    if n == 0 then return end
-    local old = self._kb_focus_idx or 1
-    local new = (old - 1 + step) % n + 1
-    local from, to = self._kb_focus_hooks[old], self._kb_focus_hooks[new]
-    if old ~= new then
-        if from and from.on_blur then from.on_blur(to) end
-        self._kb_focus_idx = new
-        if to and to.on_focus then to.on_focus() end
-    end
-    self._kb_focus_active = true
-    self:_repaint()
-end
-
 --- Closes the window and returns to whatever opened it (see opts.on_back).
 function SUIWindow:_goBack()
     self:close()
@@ -997,10 +972,17 @@ function SUIWindow:_navCurrent()
 end
 
 function SUIWindow:_navPush(screen_id, params)
-    -- Persist the current page so pop can restore it.
+    -- Persist the current page, and the place of the D-pad focus, so pop can
+    -- restore them.
     local top = self._nav_stack[#self._nav_stack]
-    if top then top._saved_page = self._current_page end
-    table.insert(self._nav_stack, { id = screen_id, params = params or {} })
+    if top then
+        top._saved_page = self._current_page
+    end
+    local focused = self._wrapper and self._wrapper:focusedStop()
+    local d = focused and focused.dimen
+    if top then top._saved_focus = d and { x = d.x, y = d.y, w = d.w, h = d.h } or nil end
+    -- Opened with the D-pad, the new screen shows the focus at once.
+    table.insert(self._nav_stack, { id = screen_id, params = params or {}, _enter_focus = d ~= nil })
     self._current_page = 1
     self:_repaint()
 end
@@ -1055,7 +1037,7 @@ end
 --- @return InputContainer
 function SUIWindow:titleButton(icon, edge, on_tap, closes, pad_top, pad_bottom)
     local win = self
-    return SUIWindow.Input.iconButton{
+    local button = SUIWindow.Input.iconButton{
         icon   = icon,
         color  = SUIStyle.COLOR.text_primary,
         edge   = edge,
@@ -1069,6 +1051,9 @@ function SUIWindow:titleButton(icon, edge, on_tap, closes, pad_top, pad_bottom)
         },
         bounds = function() return win:_modalRegion() end,
     }
+    -- The D-pad enters a screen on its options, not on the title buttons.
+    button._sui_focus_stop.title_bar = true
+    return button
 end
 
 --- Builds the title bar for the current ctx: back button on the left, close
@@ -1413,32 +1398,30 @@ function SUIWindow:_repaint()
     local win   = self
     local frame = self:_navCurrent()
 
-    -- D-pad focus registry: rebuilt fresh every repaint (screens rebuild
-    -- their whole widget tree every time, same as everything else here).
-    -- The focus index itself only resets when the screen actually changed
-    -- (nav push/pop), so it survives a same-screen repaint (e.g. toggling a
-    -- checkbox) instead of jumping back to the first row. Generic screen ids
-    -- like "row_page" can be pushed more than once in the same nav_stack
-    -- (different params at different depths), so id alone isn't a reliable
-    -- "did the screen change" signal — pair it with nav_stack depth, which
-    -- always changes on push/pop but never on an in-place repaint.
-    --
-    -- _kb_focus_active mirrors upstream KOReader's FocusManager convention
-    -- (FOCUS_ONLY_ON_NT): the focus highlight stays hidden until the user
-    -- actually drives the D-pad, so touch input on a hasDPad+touch device
-    -- doesn't show a highlight box no one asked for. It resets alongside the
-    -- focus index on a real screen change and flips true the first time
-    -- onKbFocusUp/onKbFocusDown fires.
+    -- The D-pad focus survives a same-screen repaint (e.g. toggling a
+    -- checkbox) and only resets when the screen changed (nav push/pop).
+    -- Generic screen ids like "row_page" can be pushed more than once in the
+    -- same nav_stack (different params at different depths), so id alone isn't
+    -- a reliable "did the screen change" signal: pair it with the nav_stack
+    -- depth, which changes on push/pop but never on an in-place repaint.
     local nav_depth = #self._nav_stack
-    if self._kb_last_screen_id ~= frame.id or self._kb_last_nav_depth ~= nav_depth then
-        self._kb_focus_idx = 1
-        self._kb_focus_active = false
-        self._kb_last_screen_id  = frame.id
-        self._kb_last_nav_depth  = nav_depth
+    if self._focus_last_screen_id ~= frame.id or self._focus_last_nav_depth ~= nav_depth then
+        self._wrapper:resetFocus()
+        -- Back on a screen, the D-pad focus returns to where it was.
+        if frame._saved_focus then
+            self._wrapper:focusNearAfterPaint(frame._saved_focus)
+            frame._saved_focus = nil
+        elseif frame._enter_focus then
+            self._wrapper:focusEnterAfterPaint("first")
+            frame._enter_focus = nil
+        end
+        self._focus_last_screen_id  = frame.id
+        self._focus_last_nav_depth  = nav_depth
     end
-    self._kb_focus_count = 0
-    self._kb_focusables   = {}
-    self._kb_focus_hooks  = {}
+    self._wrapper.focus_ring = {
+        radius    = SZ(Screen:scaleBySize(6)),
+        thickness = SUIStyle.BORDER_SZ * 2,
+    }
 
     local ctx = {
         inner_w       = self._inner_w,
@@ -1492,8 +1475,6 @@ function SUIWindow:_repaint()
 
     ctx.page_h = self:_maxPageHeight(ctx)
 
-    _kbPush(self)
-
     local build_fn = self._screens[frame.id]
     local items = {}
     if build_fn then
@@ -1513,11 +1494,6 @@ function SUIWindow:_repaint()
     -- button and title-bar buttons, which also go through Input.tapable and
     -- should be reachable by keyboard focus, not just the screen's own rows.
     self:_rebuildFrame(ctx, items)
-    _kbPop()
-
-    if self._kb_focus_idx and #self._kb_focusables > 0 then
-        self._kb_focus_idx = math.min(self._kb_focus_idx, #self._kb_focusables)
-    end
 
     self._first_paint_done = true
 
@@ -2017,6 +1993,14 @@ end
 
 SUIWindow.Input = {}
 
+--- Makes a row or card that holds controls of its own a D-pad stop, when its
+--- own tap has not made it one: the D-pad stops on it before its controls.
+--- @return widget
+function SUIWindow.Input.groupStop(widget)
+    if not widget._sui_focus_stop then Focus.stop(widget, { group = true }) end
+    return widget
+end
+
 --- Wraps a widget in an InputContainer with tap and/or hold gestures.
 --- @param widget   table     — KOReader widget with :getSize()
 --- @param handlers table     — { on_tap: function?, on_hold: function? }
@@ -2025,45 +2009,12 @@ SUIWindow.Input = {}
 ---   hit     { left, right, top, bottom }  px the tap range reaches past `dimen`
 ---   bounds  function() → Geom|nil         rect the tap range is clipped to
 ---   flash   FrameContainer                inverted for one refresh on tap or Press
----   focus_slot number                     focus stop reserved earlier for this
----                                         tappable (see _kbReserve)
+---   opens   bool                          the tap opens a screen (a chevron row):
+---                                         the D-pad opens it with Right too
 --- @return InputContainer
 function SUIWindow.Input.tapable(widget, handlers, dimen, opts)
     dimen = dimen or Geom:new{ w = widget:getSize().w, h = widget:getSize().h }
     opts  = opts or {}
-
-    -- D-pad focus auto-registration (see _kbPush/_kbCurrent above). Only
-    -- tap-driven items participate — matches the existing convention
-    -- elsewhere in this file that a disabled row simply has no tap_fn.
-    -- on_hold-only items aren't reachable this way yet (v1 scope).
-    --
-    -- The highlight frame itself only renders once _kb_focus_active is set
-    -- (see the _repaint/onKbFocusUp/onKbFocusDown comments), so it stays
-    -- hidden until the user actually presses Up/Down — same as upstream
-    -- KOReader's FocusManager on touch+D-pad devices.
-    if handlers.on_tap and Device:hasDPad() then
-        local win = _kbCurrent()
-        if win then
-            local my_idx = opts.focus_slot
-            if not my_idx then
-                win._kb_focus_count = (win._kb_focus_count or 0) + 1
-                my_idx = win._kb_focus_count
-            end
-            win._kb_focusables[my_idx] = function()
-                UI.runWithTapFeedback(opts.flash, handlers.on_tap)
-            end
-            if _kbHasFocus(win, my_idx) then
-                widget = RoundedFrame:new{
-                    dimen      = Geom:new{ w = dimen.w, h = dimen.h },
-                    bordersize = SUIStyle.BORDER_SZ * 2,
-                    radius     = SZ(Screen:scaleBySize(6)),
-                    color      = SUIStyle.COLOR.text_primary,
-                    padding    = 0,
-                    widget,
-                }
-            end
-        end
-    end
 
     local ic = InputContainer:new{ dimen = dimen, [1] = widget }
     ic.ges_events = {}
@@ -2099,28 +2050,15 @@ function SUIWindow.Input.tapable(widget, handlers, dimen, opts)
         end
     end
 
-    return ic
-end
+    -- A tap target is a D-pad focus stop; hold-only items are not stops.
+    if handlers.on_tap then
+        Focus.stop(ic, {
+            on_select = function() UI.runWithTapFeedback(opts.flash, handlers.on_tap) end,
+            opens     = opts.opens,
+        })
+    end
 
---- Registers `widget` as a D-pad focus stop that is not a tap target, such as
---- a text input: it takes its turn in the focus ring without a highlight of
---- its own, since the widget shows its focus itself.
---- @param opts table  on_select function() — Press while the stop is focused
----                    and the widget does not take the key itself,
----                    on_focus  function() — the stop is reached by Up/Down,
----                    on_blur   function(next_stop) — Up/Down leaves the stop;
----                      `next_stop` is the `opts` of the stop reached, or nil
----                      for a tap target
---- @return table, boolean  `widget`, and whether the stop holds the visible
----                         focus, for a widget that draws it itself
-function SUIWindow.Input.focusStop(widget, opts)
-    local win = Device:hasDPad() and _kbCurrent()
-    if not win then return widget, false end
-    local idx = (win._kb_focus_count or 0) + 1
-    win._kb_focus_count      = idx
-    win._kb_focusables[idx]  = opts.on_select
-    win._kb_focus_hooks[idx] = opts
-    return widget, _kbHasFocus(win, idx)
+    return ic
 end
 
 --- Creates a tappable icon button. The glyph is centred in the button box, or
@@ -2351,8 +2289,6 @@ function SUIWindow.ListRow(opts)
 
     local left_vg = VerticalGroup:new{ align = "left" }
     local is_disabled = (opts.enabled == false) or (opts.dim == true)
-    -- The row is the first focus stop, ahead of the buttons inside it.
-    local focus_slot = not is_disabled and opts.on_tap and _kbReserve() or nil
     -- dim_only: purely visual muting (e.g. "excluded from goals" rows in
     -- Year in Review) — unlike dim/enabled=false, it must NOT strip on_tap,
     -- since the row still needs to be tappable (e.g. to reach the toggle
@@ -2592,10 +2528,13 @@ function SUIWindow.ListRow(opts)
             row_padded,
             { on_tap = tap_fn, on_hold = hold_fn },
             Geom:new{ w = inner_w, h = row_padded:getSize().h },
-            { focus_slot = focus_slot }
+            { opens = opts.show_chevron }
         )
     else
         item_widget = row_padded
+    end
+    if has_update or has_edit or has_delete or has_more or has_right_widget then
+        SUIWindow.Input.groupStop(item_widget)
     end
 
     if opts.separator == false then
@@ -3115,12 +3054,10 @@ function SUIWindow.MonthPicker(opts)
         return true
     end
 
-    if Device:hasKeys() then
-        popup.key_events = { Close = { { "Back" } } }
-        function popup:onClose()
-            UIManager:close(self)
-            return true
-        end
+    popup.key_events = { Close = { { "Back" } } }
+    function popup:onClose()
+        UIManager:close(self)
+        return true
     end
 
     function popup:onShow()
@@ -3696,8 +3633,6 @@ end
 local function _CardBase(opts)
     assert(opts.inner_w, "SUIWindow card: inner_w is required")
 
-    -- The card is the first focus stop, ahead of the buttons inside it.
-    local focus_slot = opts.on_tap and _kbReserve() or nil
     local inner_w    = opts.inner_w
     local show_chev  = opts.show_chevron == true
     local has_delete = opts.on_delete ~= nil
@@ -3951,11 +3886,12 @@ local function _CardBase(opts)
             card_frame,
             { on_tap = opts.on_tap, on_hold = on_hold },
             Geom:new{ w = inner_w, h = card_frame.dimen.h },
-            { focus_slot = focus_slot }
+            { opens = show_chev }
         )
     else
         tappable = card_frame
     end
+    SUIWindow.Input.groupStop(tappable)
 
     return VerticalGroup:new{
         align = "left",

@@ -167,12 +167,11 @@ end
 -- ---------------------------------------------------------------------------
 -- Core widget builder (shared by all slots)
 -- ---------------------------------------------------------------------------
--- `on_stops(stops, row)`, when given, receives the buttons as { id, widget }
--- D-pad focus stops, left to right: all of them in the row layout, one grid
--- row at a time (with its number) in the grid layout.
+-- `focus_prefix`, when given, names the D-pad focus stop of button i
+-- `focus_prefix:i`.
 -- `grid` ({ cols =, rows = }) lays the buttons out on a grid instead of a row;
 -- `align` does not apply to it.
-local function buildQAWidget(w, action_ids, show_labels, on_tap_fn, d, shape, surface, colors, align, on_stops, grid)
+local function buildQAWidget(w, action_ids, show_labels, on_tap_fn, d, shape, surface, colors, align, focus_prefix, grid)
     local clr_blk = colors and colors.blk or SUIStyle.COLOR.text_primary
     local clr_sub = colors and colors.sub or CLR_TEXT_SUB
     local ph_fs = math.max(8, math.floor(_BASE_PH_FS * (d.frame_sz / _BASE_FRAME_SZ)))
@@ -201,7 +200,7 @@ local function buildQAWidget(w, action_ids, show_labels, on_tap_fn, d, shape, su
     local lbl_h    = show_labels and d.lbl_h or 0
     local lbl_sp   = show_labels and d.lbl_sp or 0
 
-    local function buildCell(aid)
+    local function buildCell(aid, index)
         return QARenderer.buildCell(aid, {
             icon_sz        = d.icon_sz,
             frame_sz       = d.frame_sz,
@@ -218,7 +217,7 @@ local function buildQAWidget(w, action_ids, show_labels, on_tap_fn, d, shape, su
             lbl_bold       = d.lbl_bold,
             on_tap_fn      = on_tap_fn,
             tap_event_name = "TapQA",
-            focusable      = on_stops ~= nil,
+            focus_id       = focus_prefix and (focus_prefix .. ":" .. index),
         })
     end
 
@@ -230,18 +229,16 @@ local function buildQAWidget(w, action_ids, show_labels, on_tap_fn, d, shape, su
         local row_n  = 0
         for first = 1, count, grid.cols do
             row_n = row_n + 1
-            local row, stops = HorizontalGroup:new{ align = "top" }, {}
+            local row = HorizontalGroup:new{ align = "top" }
             for i = first, math.min(first + grid.cols - 1, count) do
-                local tappable = buildCell(valid_ids[i])
+                local tappable = buildCell(valid_ids[i], i)
                 row[#row + 1] = CenterContainer:new{
                     dimen = Geom:new{ w = slot_w, h = _cellHeight(d, show_labels) },
                     tappable,
                 }
-                stops[#stops + 1] = { id = i, widget = tappable }
             end
             if row_n > 1 then rows[#rows + 1] = VerticalSpan:new{ width = d.row_gap } end
             rows[#rows + 1] = row
-            if on_stops then on_stops(stops, row_n) end
         end
         return FrameContainer:new{
             bordersize   = 0, padding = 0,
@@ -267,19 +264,16 @@ local function buildQAWidget(w, action_ids, show_labels, on_tap_fn, d, shape, su
         left_off = n == 1 and math.floor((inner_w - d.frame_sz) / 2) or 0
     end
 
-    local row   = HorizontalGroup:new{ align = "top" }
-    local stops = {}
+    local row = HorizontalGroup:new{ align = "top" }
 
     for i = 1, n do
-        local tappable = buildCell(valid_ids[i])
+        local tappable = buildCell(valid_ids[i], i)
 
         if i > 1 then
             row[#row + 1] = HorizontalSpan:new{ width = gap }
         end
         row[#row + 1] = tappable
-        stops[i] = { id = i, widget = tappable }
     end
-    if on_stops then on_stops(stops) end
 
     return FrameContainer:new{
         bordersize   = 0, padding = 0,
@@ -462,7 +456,7 @@ local function makeInstance(inst_id)
         d.lbl_fs = math.max(6, math.floor(d.lbl_fs * lf * (styles.label.scale or 1)))
         d.lbl_face, d.lbl_bold = SUIStyle.getTextFace(styles.label, d.lbl_fs)
         return buildQAWidget(w, qa_ids, show_labels, ctx.on_qa_tap, d, getShape(ctx.pfx), SUIWallpaper.resolveSurface(buttonSurface(ctx.pfx)), nil, getAlign(ctx.pfx),
-            ctx.kbStops and function(stops, row) ctx.kbStops(row and (S.id .. ":r" .. row) or S.id, stops) end,
+            S.id,
             grid)
     end
 

@@ -26,6 +26,7 @@ local Size            = require("ui/size")
 
 -- Internal dependencies
 local Config       = require("infra/sui_config")
+local Focus        = require("engines/sui_focus")
 local SectionLabel = require("engines/sui_section_label")
 local UI           = require("infra/sui_core")
 local SUISettings  = require("infra/sui_store")
@@ -480,8 +481,6 @@ end
 -- Builds the module widget: cover on the left, text column on the right.
 -- Elements in the text column are rendered in user-configured order.
 function M.build(w, ctx)
-    -- Drops the stop of a previous build; the book's own is registered below.
-    if ctx.kbStops then ctx.kbStops(M.id, {}) end
     if not ctx.current_fp then
         return _emptyPlaceholder(w, M.getHeight(ctx), ctx.text_alpha, ctx.ink)
     end
@@ -1084,10 +1083,7 @@ function M.build(w, ctx)
 
     tappable._cr_update_funcs = _cr_update_funcs
 
-    if ctx.kbStops then
-        UI.makeFocusable(tappable, tappable.onTapBook)
-        ctx.kbStops(M.id, { { id = "book", widget = tappable } })
-    end
+    Focus.stop(tappable, { id = M.id, on_select = tappable.onTapBook })
 
     return tappable
 end

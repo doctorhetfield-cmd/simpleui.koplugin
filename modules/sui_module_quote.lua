@@ -44,6 +44,7 @@ local logger         = require("logger")
 local Config       = require("infra/sui_config")
 
 
+local Focus        = require("engines/sui_focus")
 local UI           = require("infra/sui_core")
 local SUISettings  = require("infra/sui_store")
 local SUIStyle     = require("features/sui_style")
@@ -1325,15 +1326,9 @@ local function onTapQuote(self)
     return true
 end
 
--- One D-pad stop on an openable quote; the row is left empty otherwise.
-local function registerStop(root, ctx)
-    if not ctx.kbStops then return end
-    if root._open then
-        ctx.kbStops(M.id, { { id = "quote", widget = root } })
-    else
-        root._kb_focused = nil
-        ctx.kbStops(M.id, {})
-    end
+-- The quote is a D-pad stop only while it can be opened.
+local function markStop(root)
+    Focus.stop(root, { id = M.id, on_select = onTapQuote, enabled = function(w) return not not w._open end })
 end
 
 -- The root is always the same tappable container, so onResume can swap the
@@ -1351,8 +1346,7 @@ function M.build(w, ctx)
             },
         },
     }
-    if ctx.kbStops then UI.makeFocusable(tappable, onTapQuote) end
-    registerStop(tappable, ctx)
+    markStop(tappable)
     return tappable
 end
 
@@ -1366,7 +1360,6 @@ function M.onResume(content, ctx)
     local old = content[1]
     mountBody(content, ctx, h)
     old:free()
-    registerStop(content, ctx)
     return true
 end
 
