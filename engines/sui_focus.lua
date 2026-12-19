@@ -119,7 +119,7 @@ function Focus.collect(root, token)
 end
 
 -- Screen area of the ring of stop `w`, the area to refresh when it moves.
-local function regionOf(w)
+function Focus.regionOf(w)
     local o = w._sui_focus_stop
     local r = w.focusRegion and w:focusRegion() or (o and o.ring_box and o.ring_box(w.dimen)) or w.dimen
     r = Geom:new{ x = r.x, y = r.y, w = r.w, h = r.h }
@@ -209,7 +209,7 @@ end
 -- While painting, the ring is already in the buffer: only the screen is refreshed.
 function Scope:_dirty(w, painting)
     if not w._sui_focus_painted then return end
-    UIManager:setDirty(not painting and (self.focus_dirty_target or self) or nil, "fast", regionOf(w))
+    UIManager:setDirty(not painting and (self.focus_dirty_target or self) or nil, "fast", Focus.regionOf(w))
 end
 
 -- Makes `w` the focused stop. `bb` is set while painting: the ring is drawn

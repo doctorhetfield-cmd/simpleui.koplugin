@@ -57,8 +57,12 @@ function Bridge:leave(give_back)
     UIManager:close(self)
     if region then UIManager:setDirty(self.host, "fast", region) end
     if not give_back then return end
-    if self.menu and self.menu.layout and self.menu.moveFocusTo then
-        self.menu:moveFocusTo(1, #self.menu.layout, require("ui/widget/focusmanager").FORCED_FOCUS)
+    local menu = self.menu
+    if menu and menu.layout and menu.moveFocusTo then
+        -- The column the focus left from; the last row may have changed since.
+        local y = #menu.layout
+        local x = math.max(1, math.min(menu.selected.x, #(menu.layout[y] or {})))
+        menu:moveFocusTo(x, y, require("ui/widget/focusmanager").FORCED_FOCUS)
     end
 end
 

@@ -5,12 +5,21 @@
 
 local FocusManager = require("ui/widget/focusmanager")
 local Event        = require("ui/event")
+local UIManager    = require("ui/uimanager")
+local Focus        = require("engines/sui_focus")
 local HookState    = require("infra/sui_hook_state")
 local NavbarFocus  = require("screens/sui_navbar_focus")
 
 local STATE = "_simpleui_navbar_focus"
 
 local M = {}
+
+-- Takes the focus look off the selected item of `menu`. Returns the item.
+local function unfocusSelected(menu)
+    local item = menu:getFocusItem()
+    if item then item:handleEvent(Event:new("Unfocus")) end
+    return item
+end
 
 -- Turns to another page of a paginated menu and selects its first item (or
 -- the last, going back).
@@ -26,6 +35,8 @@ local function turnPage(menu, page, last)
         end
     end
     if not y then return false end
+    -- Without a touch screen the new page shows with its first item focused.
+    unfocusSelected(menu)
     menu.selected.y = y
     menu.selected.x = last and #rows[y] or 1
     return true
@@ -42,9 +53,9 @@ function M.install()
             if bridge then
                 bridge.menu = self
                 -- Returning false ends the move without re-focusing the item.
-                local row = self.layout and self.selected and self.layout[self.selected.y]
-                local item = row and row[self.selected.x]
-                if item then item:handleEvent(Event:new("Unfocus")) end
+                -- The bridge refreshes the bar only: the item refreshes its own area.
+                local item = unfocusSelected(self)
+                if item and item.dimen then UIManager:setDirty(host, "fast", Focus.regionOf(item)) end
                 return false
             end
         end
