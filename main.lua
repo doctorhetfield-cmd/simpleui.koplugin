@@ -50,6 +50,7 @@ local UI           = require("infra/sui_core")
 local Bottombar    = require("screens/sui_bottombar")
 local Router       = require("infra/sui_router")
 local Topbar       = require("screens/sui_topbar")
+local TopbarRegistry = require("screens/sui_topbar_registry")
 local QSBar        = require("screens/sui_quicksettings_bar")
 local Patches      = require("infra/sui_patches")
 local ReaderReturn = require("infra/patches/sui_reader_return_patches")
@@ -1481,6 +1482,16 @@ function SimpleUIPlugin:onNotCharging()
     if self._simpleui_suspended then return end
     if not SUISettings:nilOrTrue("simpleui_topbar_enabled") then return end
     Topbar.scheduleRefresh(self, 0)
+end
+
+-- Refreshes the top bar on the refresh events of items registered by other
+-- plugins, then handles the event as usual: it is never consumed here.
+function SimpleUIPlugin:handleEvent(event)
+    if TopbarRegistry.isRefreshEvent(event.handler) and not self._simpleui_suspended
+            and SUISettings:nilOrTrue("simpleui_topbar_enabled") then
+        Topbar.scheduleRefresh(self, 0)
+    end
+    return WidgetContainer.handleEvent(self, event)
 end
 
 -- ---------------------------------------------------------------------------

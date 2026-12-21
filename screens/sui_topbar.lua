@@ -27,6 +27,7 @@ local Accent      = require("infra/sui_accent")
 local Bluetooth   = require("screens/sui_bluetooth")
 local Wifi        = require("infra/sui_wifi")
 local BatteryIcon = require("screens/sui_topbar_battery")
+local Registry    = require("screens/sui_topbar_registry")
 
 local M = {}
 
@@ -318,6 +319,28 @@ end
 -- Widget construction
 -- ---------------------------------------------------------------------------
 
+-- Collects what a registered item's fn returned: `text` or `icon, text`.
+local function _collectExternal(key, ok, ...)
+    if not ok then
+        logger.warn("simpleui: topbar item failed:", key, tostring((...)))
+        return nil, nil
+    end
+    if select("#", ...) >= 2 then return (...), (select(2, ...)) end
+    return nil, (...)
+end
+
+-- Builds an item registered by another plugin, like custom_text: its width
+-- is capped to half the bar.
+local function externalItem(key)
+    local icon, text = _collectExternal(key, pcall(Registry.get(key).fn))
+    if type(icon) ~= "string" or icon == "" then icon = nil end
+    if type(text) ~= "string" or text == "" then text = nil end
+    if not icon and not text then return nil, nil end
+    local nerd_char = icon and Config.nerdIconChar(icon)
+    local max_w = math.floor(_getCore().getUsableW(Screen:getWidth()) / 2)
+    return nerd_char or icon, text and icon and (" " .. text) or text, nerd_char ~= nil, max_w
+end
+
 -- Resolves what the bar shows right now into plain data:
 --   zones  — visible items per zone, each { icon, label, nerd, max_w }, or
 --            { parts } for drawn batteries: a list of { battery = { level,
@@ -414,9 +437,9 @@ local function resolveBar()
     local function resolveZone(order)
         local items = {}
         for _, key in ipairs(order) do
-            local builder = item_builders[key]
+            local builder = item_builders[key] or (Registry.get(key) and externalItem)
             if builder and (tb_cfg.side[key] or "hidden") ~= "hidden" then
-                local icon, label, nerd, max_w, parts = builder()
+                local icon, label, nerd, max_w, parts = builder(key)
                 if label == "" then label = nil end
                 if parts then
                     items[#items + 1] = { parts = parts }

@@ -169,7 +169,8 @@ function M.nextCustomQAId()          return _QA_lazy().nextCustomQAId()         
 
 M.TOPBAR_ITEMS = { "clock", "wifi", "bluetooth", "brightness", "warmth", "battery", "disk", "ram", "custom_text" }
 
--- TOPBAR_ITEMS filtered to what this device can actually display.
+-- TOPBAR_ITEMS filtered to what this device can actually display, followed
+-- by the items registered by other plugins.
 function M.getAvailableTopbarItems()
     local list = {}
     local bt_ok = nil
@@ -193,7 +194,19 @@ function M.getAvailableTopbarItems()
             list[#list + 1] = k
         end
     end
+    for _, k in ipairs(require("screens/sui_topbar_registry").keys()) do
+        list[#list + 1] = k
+    end
     return list
+end
+
+-- True for a built-in item or one registered by another plugin. A key whose
+-- plugin is gone stays in the top bar config but is left out of the menus.
+function M.isTopbarItemKnown(k)
+    for _, b in ipairs(M.TOPBAR_ITEMS) do
+        if b == k then return true end
+    end
+    return require("screens/sui_topbar_registry").get(k) ~= nil
 end
 
 local _topbar_item_labels = nil
@@ -211,7 +224,9 @@ function M.TOPBAR_ITEM_LABEL(k)
             custom_text = _("Custom Text"),
         }
     end
-    return _topbar_item_labels[k] or k
+    if _topbar_item_labels[k] then return _topbar_item_labels[k] end
+    local ext = require("screens/sui_topbar_registry").get(k)
+    return ext and ext.label or k
 end
 
 -- Custom text item for the topbar.

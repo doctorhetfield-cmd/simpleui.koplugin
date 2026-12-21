@@ -690,19 +690,19 @@ SimpleUIPlugin._buildMenus = function(self)
                 local sort_items = {}
                 sort_items[#sort_items + 1] = { text = Text.upper(_("Left")), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
                 for _i, key in ipairs(cfg.order_left) do
-                    if cfg.side[key] ~= "hidden" then
+                    if cfg.side[key] ~= "hidden" and Config.isTopbarItemKnown(key) then
                         sort_items[#sort_items + 1] = { text = TOPBAR_ITEM_LABEL(key), orig_item = key }
                     end
                 end
                 sort_items[#sort_items + 1] = { text = Text.upper(_("Center")), orig_item = SEP_CENTER, is_divider = true }
                 for _i, key in ipairs(cfg.order_center) do
-                    if cfg.side[key] == "center" then
+                    if cfg.side[key] == "center" and Config.isTopbarItemKnown(key) then
                         sort_items[#sort_items + 1] = { text = TOPBAR_ITEM_LABEL(key), orig_item = key }
                     end
                 end
                 sort_items[#sort_items + 1] = { text = Text.upper(_("Right")), orig_item = SEP_RIGHT, is_divider = true }
                 for _i, key in ipairs(cfg.order_right) do
-                    if cfg.side[key] ~= "hidden" then
+                    if cfg.side[key] ~= "hidden" and Config.isTopbarItemKnown(key) then
                         sort_items[#sort_items + 1] = { text = TOPBAR_ITEM_LABEL(key), orig_item = key }
                     end
                 end
@@ -731,10 +731,12 @@ SimpleUIPlugin._buildMenus = function(self)
                         elseif current_side == "right"  then new_right[#new_right + 1]   = item.orig_item; cfg.side[item.orig_item] = "right"
                         end
                     end
-                    -- Keep hidden items at the tail of each list so they can be restored later.
-                    for _i, key in ipairs(cfg.order_left)   do if cfg.side[key] == "hidden" then new_left[#new_left + 1]     = key end end
-                    for _i, key in ipairs(cfg.order_center) do if cfg.side[key] == "hidden" then new_center[#new_center + 1] = key end end
-                    for _i, key in ipairs(cfg.order_right)  do if cfg.side[key] == "hidden" then new_right[#new_right + 1]   = key end end
+                    -- Keep hidden items, and those of plugins not registered now, at the
+                    -- tail of each list so they can be restored later.
+                    local function kept(key) return cfg.side[key] == "hidden" or not Config.isTopbarItemKnown(key) end
+                    for _i, key in ipairs(cfg.order_left)   do if kept(key) then new_left[#new_left + 1]     = key end end
+                    for _i, key in ipairs(cfg.order_center) do if kept(key) then new_center[#new_center + 1] = key end end
+                    for _i, key in ipairs(cfg.order_right)  do if kept(key) then new_right[#new_right + 1]   = key end end
                     cfg.order_left   = new_left
                     cfg.order_center = new_center
                     cfg.order_right  = new_right
@@ -845,13 +847,13 @@ SimpleUIPlugin._buildMenus = function(self)
                             local cfg = Config.getTopbarConfig()
                             local names = {}
                             for _, key in ipairs(cfg.order_left) do
-                                if (cfg.side[key] or "hidden") ~= "hidden" then names[#names + 1] = Config.TOPBAR_ITEM_LABEL(key) end
+                                if (cfg.side[key] or "hidden") ~= "hidden" and Config.isTopbarItemKnown(key) then names[#names + 1] = Config.TOPBAR_ITEM_LABEL(key) end
                             end
                             for _, key in ipairs(cfg.order_center) do
-                                if (cfg.side[key] or "hidden") == "center" then names[#names + 1] = Config.TOPBAR_ITEM_LABEL(key) end
+                                if (cfg.side[key] or "hidden") == "center" and Config.isTopbarItemKnown(key) then names[#names + 1] = Config.TOPBAR_ITEM_LABEL(key) end
                             end
                             for _, key in ipairs(cfg.order_right) do
-                                if (cfg.side[key] or "hidden") == "right" then names[#names + 1] = Config.TOPBAR_ITEM_LABEL(key) end
+                                if (cfg.side[key] or "hidden") == "right" and Config.isTopbarItemKnown(key) then names[#names + 1] = Config.TOPBAR_ITEM_LABEL(key) end
                             end
                             return #names > 0 and table.concat(names, "  ·  ") or _("No items selected.")
                         end,
@@ -899,15 +901,15 @@ SimpleUIPlugin._buildMenus = function(self)
                             
                             sort_items[#sort_items + 1] = { text = Text.upper(_("Left")), orig_item = SEP_LEFT, is_divider = true, pin_top = true }
                             for _, key in ipairs(cfg.order_left) do
-                                if (cfg.side[key] or "hidden") ~= "hidden" then add_item(key) end
+                                if (cfg.side[key] or "hidden") ~= "hidden" and Config.isTopbarItemKnown(key) then add_item(key) end
                             end
                             sort_items[#sort_items + 1] = { text = Text.upper(_("Center")), orig_item = SEP_CENTER, is_divider = true }
                             for _, key in ipairs(cfg.order_center) do
-                                if (cfg.side[key] or "hidden") == "center" then add_item(key) end
+                                if (cfg.side[key] or "hidden") == "center" and Config.isTopbarItemKnown(key) then add_item(key) end
                             end
                             sort_items[#sort_items + 1] = { text = Text.upper(_("Right")), orig_item = SEP_RIGHT, is_divider = true }
                             for _, key in ipairs(cfg.order_right) do
-                                if (cfg.side[key] or "hidden") == "right" then add_item(key) end
+                                if (cfg.side[key] or "hidden") == "right" and Config.isTopbarItemKnown(key) then add_item(key) end
                             end
                             
                             ctx.push("arrange", {
@@ -929,9 +931,11 @@ SimpleUIPlugin._buildMenus = function(self)
                                         elseif current_side == "right"  then new_right[#new_right + 1]   = item.orig_item; cfg.side[item.orig_item] = "right"
                                         end
                                     end
-                                    for _, key in ipairs(cfg.order_left)   do if (cfg.side[key] or "hidden") == "hidden" then new_left[#new_left + 1]     = key end end
-                                    for _, key in ipairs(cfg.order_center) do if (cfg.side[key] or "hidden") == "hidden" then new_center[#new_center + 1] = key end end
-                                    for _, key in ipairs(cfg.order_right)  do if (cfg.side[key] or "hidden") == "hidden" then new_right[#new_right + 1]   = key end end
+                                    -- Hidden items, and those of plugins not registered now, stay at the tail.
+                                    local function kept(key) return (cfg.side[key] or "hidden") == "hidden" or not Config.isTopbarItemKnown(key) end
+                                    for _, key in ipairs(cfg.order_left)   do if kept(key) then new_left[#new_left + 1]     = key end end
+                                    for _, key in ipairs(cfg.order_center) do if kept(key) then new_center[#new_center + 1] = key end end
+                                    for _, key in ipairs(cfg.order_right)  do if kept(key) then new_right[#new_right + 1]   = key end end
                                     cfg.order_left   = new_left
                                     cfg.order_center = new_center
                                     cfg.order_right  = new_right

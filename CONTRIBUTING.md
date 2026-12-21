@@ -260,6 +260,7 @@ simpleui.koplugin/
 │   ├── critter/              — Tiny Critter module
 │   └── reading_stats/        — Reading Stats module
 ├── screens/                  — screens and windows (home screen, bars, quick settings, settings menu, stats)
+│   ├── sui_topbar_registry.lua — top bar items of third-party plugins (public path, contract at the top)
 │   ├── insights/             — Reading Insights and Streak windows, their data and frames
 │   └── stats/                — finished books and book statistics windows
 ├── icons/                    — built-in SVG icons
