@@ -1,7 +1,7 @@
 -- Compatibility checks at plugin startup.
 -- Detects conflicting plugins and patches and verifies CoverBrowser.
 
-local _ = require("gettext")
+local _ = require("infra/sui_i18n").translate
 
 -- ---------------------------------------------------------------------------
 -- Helpers
