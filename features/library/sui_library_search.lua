@@ -25,7 +25,7 @@
 -- ----------
 --   LibrarySearch.show()
 
-local _              = require("gettext")
+local _              = require("infra/sui_i18n").translate
 local T              = require("ffi/util").template
 local util           = require("util")
 
