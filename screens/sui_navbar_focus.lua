@@ -45,17 +45,21 @@ function Bridge:focusExtraKeys()
     return back and { Close = { { back } } } or {}
 end
 
--- Takes the focus off the tab and closes the bridge. `give_back` hands the
--- focus to whoever opened it.
-function Bridge:leave(give_back)
+-- Takes the focus off the tab, whoever closes the bridge.
+function Bridge:onCloseWidget()
     if active ~= self then return end
     active = nil
     local w = self._focused
     local region = w and w._sui_focus_painted and w.dimen
     if region and region.copy then region = region:copy() end
     self:resetFocus()
-    UIManager:close(self)
     if region then UIManager:setDirty(self.host, "fast", region) end
+end
+
+-- Closes the bridge. `give_back` hands the focus to whoever opened it.
+function Bridge:leave(give_back)
+    if active ~= self then return end
+    UIManager:close(self)
     if not give_back then return end
     local menu = self.menu
     if menu and menu.layout and menu.moveFocusTo then
