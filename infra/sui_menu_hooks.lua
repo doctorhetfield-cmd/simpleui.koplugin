@@ -21,6 +21,7 @@
 --                                                without being shown
 -- `target` is M.TARGET.READER or M.TARGET.FM.
 -- M.refresh(menu, target) runs the `prepare` steps again on a built menu.
+-- M.closeMenus(touch_menu) closes an open top menu and its bottom menu.
 
 local logger = require("logger")
 
@@ -116,6 +117,13 @@ end
 --- Runs the `prepare` steps again on a menu whose tab table is already built.
 function M.refresh(menu, target)
     runSteps("prepare", menu, target)
+end
+
+--- Closes `touch_menu` and, in the reader, the bottom menu opened with it:
+--- left open, that one would be the top window and swallow the events sent next.
+function M.closeMenus(touch_menu)
+    if touch_menu.touch_menu_callback then touch_menu.touch_menu_callback() end
+    touch_menu:onClose()
 end
 
 return M
