@@ -592,26 +592,14 @@ function SH.pageCountFromFilename(filepath)
     return n and tonumber(n) or nil
 end
 
--- Live percent/summary for a filepath. Prefers BookList's in-memory
--- DocSettings (the object genStatusButtonsRow mutates on the hold dialog)
--- so a keep_cache homescreen rebuild sees the new status without waiting
--- for a disk re-open. Falls back to DocSettings.open on the sidecar file.
+-- Percent and summary of a filepath, read from its sidecar. BookList is not
+-- used: its getDocSettings marks a book without a sidecar as opened.
 local function _readLiveProgress(filepath)
-    local ok_bl, BookList = pcall(require, "ui/widget/booklist")
-    if ok_bl and BookList and BookList.getDocSettings then
-        local ok_ds, ds = pcall(BookList.getDocSettings, filepath)
-        if ok_ds and ds and ds.readSetting then
-            return ds:readSetting("percent_finished") or 0, ds:readSetting("summary")
-        end
-    end
     local DS = getDocSettings()
-    if DS and lfs.attributes(filepath, "mode") == "file" then
-        local ok2, ds = pcall(DS.open, DS, filepath)
-        if ok2 and ds then
-            return ds:readSetting("percent_finished") or 0, ds:readSetting("summary")
-        end
-    end
-    return nil, nil
+    if not DS then return nil, nil end
+    local ok, ds = pcall(DS.open, DS, filepath)
+    if not (ok and ds) then return nil, nil end
+    return ds:readSetting("percent_finished") or 0, ds:readSetting("summary")
 end
 
 -- Fills the percent and summary that were cleared from prefetched `data`

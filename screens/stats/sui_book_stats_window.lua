@@ -432,7 +432,7 @@ function M.show(opts)
     local ok_ds, DocSettings = pcall(require, "docsettings")
     if ok_ds and DocSettings and DocSettings.hasSidecarFile
        and DocSettings:hasSidecarFile(filepath) then
-        local ds, live = Common.openBookSettings(filepath)
+        local ds = Common.openBookSettings(filepath)
         if ds then
             local doc_props = ds:readSetting("doc_props")
             if doc_props then
@@ -454,7 +454,6 @@ function M.show(opts)
                 end
                 book.exclude_from_goals = summary.exclude_from_goals
             end
-            if not live then pcall(function() ds:close() end) end
         end
     end
     if not book.title or book.title == "" then

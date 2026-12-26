@@ -382,7 +382,8 @@ end
 local fetchBookStats = BookStats.fetch
 
 -- Resolves a book's partial_md5_checksum: prefers the prefetched entry,
--- falling back to opening its docsettings sidecar.
+-- falling back to opening its docsettings sidecar. The handle is never closed:
+-- close() writes the sidecar, creating one for an unopened book.
 local function _resolveMd5(fp, prefetched_entry)
     local md5 = prefetched_entry and prefetched_entry.partial_md5_checksum
     if md5 then return md5 end
@@ -390,7 +391,6 @@ local function _resolveMd5(fp, prefetched_entry)
     local ok_ds, ds = pcall(DS.open, DS, fp)
     if ok_ds and ds then
         md5 = ds:readSetting("partial_md5_checksum")
-        pcall(function() ds:close() end)
     end
     return md5
 end

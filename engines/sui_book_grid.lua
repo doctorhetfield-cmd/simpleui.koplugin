@@ -1342,7 +1342,6 @@ function GridRenderer.getBookTitle(fp)
         if ok2 and ds then
             local rp = ds:readSetting("doc_props") or {}
             if rp.title and rp.title ~= "" then title = rp.title end
-            pcall(function() ds:close() end)
         end
     end)
     return Text.truncate(title, 48)

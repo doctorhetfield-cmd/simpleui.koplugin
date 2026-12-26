@@ -189,7 +189,6 @@ function BookStats.fetchDetail(book, range_start, range_end)
             md5 = ds:readSetting("partial_md5_checksum")
             -- Sidecars written before KOReader's annotations keep them in bookmarks.
             bm  = ds:readSetting("annotations") or ds:readSetting("bookmarks")
-            pcall(function() ds:close() end)
         end
     end
     if not md5 then

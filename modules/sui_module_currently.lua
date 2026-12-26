@@ -1568,7 +1568,6 @@ function M.updateStats(widget, ctx)
             local ok_ds, ds = pcall(DS.open, DS, fp)
             if ok_ds and ds then
                 md5 = ds:readSetting("partial_md5_checksum")
-                pcall(function() ds:close() end)
             end
         end
         if md5 then
