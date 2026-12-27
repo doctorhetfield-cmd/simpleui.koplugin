@@ -562,6 +562,17 @@ local function _collectFromSidecar(fp, DocSettings, pool, remaining, skip)
 
     end
 
+    -- What the user corrected in "Book information" wins over what the file says.
+    local ok_c, custom_path = pcall(DocSettings.findCustomMetadataFile, DocSettings, fp)
+    if ok_c and custom_path then
+        local ok_s, custom = pcall(DocSettings.openSettingsFile, custom_path)
+        local cprops = ok_s and custom and custom:readSetting("custom_props")
+        if type(cprops) == "table" then
+            title   = cprops.title or title
+            authors = cprops.authors and Text.firstLine(cprops.authors) or authors
+        end
+    end
+
     title = title or fp:match("([^/]+)%.[^%.]+$") or "?"
 
 
