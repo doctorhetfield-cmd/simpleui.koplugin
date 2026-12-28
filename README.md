@@ -144,6 +144,10 @@ Shortcut buttons configurable on the Home Screen, the Navigation Bar, the Title 
 - **Bookmark Browser** — browse your highlights and bookmarks across all books
 - Every **Custom Screen** gets its own Quick Action automatically
 - Icons can be a built-in image, a Nerd Font symbol, or your own custom icon file
+- **Launcher** — a window with a grid you fill yourself, opening plugins and system actions from one place, in the library and while reading:
+  - Open it with the **Launcher** Quick Action or the **Simple UI: Launcher** gesture
+  - Tap **Add**, choose **Plugins** or **System Actions** and tick the entries you want; **Edit** reorders and removes them, and long-pressing a tile renames it, changes its icon or removes it
+  - Plugins that only work with a book open are listed only while reading
 
 ### Style
 

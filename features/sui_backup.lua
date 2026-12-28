@@ -200,7 +200,8 @@ local CLASSIFY_RULES = {
       },
     },
     { "quick_actions",
-      prefixes = { "simpleui_cqa_", "simpleui_qa_custom_qa_", "simpleui_custom_qa_", "navbar_cqa_" },
+      prefixes = { "simpleui_cqa_", "simpleui_qa_custom_qa_", "simpleui_custom_qa_", "navbar_cqa_",
+                   "simpleui_launcher_" },
       exact    = {
           simpleui_qa_list        = true,
           simpleui_cqa_list       = true,

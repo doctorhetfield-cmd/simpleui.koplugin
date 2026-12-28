@@ -4,7 +4,7 @@
 -- Organised in four logical layers:
 --
 --   SUIWindow        — public API: new, show, close
---   SUIWindow (priv) — internal engine: navigation, repaint, pagination, dot bar
+--   SUIWindow (priv) — internal engine: navigation, repaint, pagination, page bar
 --   SUIWindow.Input  — input helpers: tapable, iconButton
 --   SUIWindow.*      — UI components (flat namespace, no C. sub-table):
 --                        TitleRow, ListRow, Button, Section, MenuTable, ActionMenu
@@ -24,7 +24,7 @@
 -- Build context (ctx):
 --   ctx.inner_w          — available content width
 --   ctx.page_h           — tallest content one page can hold when the screen
---                          paginates (title bar and dot bar already deducted)
+--                          paginates (title bar and page bar already deducted)
 --   ctx.pad              — modal padding
 --   ctx.current()        — current navigation stack frame { id, params }
 --   ctx.push(id, params) — navigate to a screen registered in opts.screens
@@ -132,6 +132,7 @@ local VerticalSpan    = require("ui/widget/verticalspan")
 local Screen          = Device.screen
 local logger          = require("logger")
 
+local AAPaint   = require("infra/sui_aa_paint")
 local SUIStyle  = require("features/sui_style")
 local UI        = require("infra/sui_core")
 local DateNames = require("infra/sui_datenames")
@@ -255,6 +256,8 @@ end
 ---   icon           string | nil  — SUIStyle icon key drawn before the title on
 ---                                  every screen; defaults to the settings icon
 ---                                  for windows with `has_settings_btn`
+---   keeps_screen   bool | nil — the screen beneath stays alive when a full
+---                  screen opens over this window; for windows showing menus
 ---   on_close       function() | nil — whenever the window closes
 ---   on_dismiss     function() | nil — only when the user dismisses it (tap
 ---                                  outside, Back key, close button), before it
@@ -294,7 +297,7 @@ end
 ---                                  comment above o._auto_height below).
 ---   auto_height_per_page
 ---                  bool | nil    — when true, extends auto_height so EVERY
----                                  dot-bar page within the same screen gets
+---                                  paginated page within the same screen gets
 ---                                  its own fit height, live, as the user
 ---                                  swipes/taps between them (e.g. a page
 ---                                  with a tall calendar can be taller than a
@@ -412,11 +415,11 @@ function SUIWindow:new(opts)
     -- force_new_page (see _buildPages) to force page 1 to hold only part of
     -- the content — the window still shrinks to page 1's own content height
     -- (clamped to the max height), and later pages paginate within that
-    -- same fixed height via the normal swipe/dot navigation.
+    -- same fixed height via the normal swipe/page-bar navigation.
     o._auto_height   = opts.auto_height == true
     -- Extends auto_height so re-fit isn't a one-shot, first-paint-only thing:
     -- with this on, every repaint that stays within the SAME screen (i.e. a
-    -- dot-bar page swipe/tap, not a _navPush/_navPop to a different screen)
+    -- paginated page swipe/tap, not a _navPush/_navPop to a different screen)
     -- re-measures and re-fits the modal to whatever the now-current page
     -- actually needs — see _last_fit_screen_id / same_screen_as_last_fit in
     -- _rebuildFrame. Screen changes are deliberately excluded from this and
@@ -438,6 +441,7 @@ function SUIWindow:new(opts)
     o._left_aux_btn  = opts.left_aux_btn
     o._corner_btn_rects = nil
     o._name          = opts.name or "sui_win_unnamed"
+    o._keeps_screen  = opts.keeps_screen == true
     -- When true, _buildTitleBar/_rebuildFrame skip the TitleBar entirely (no
     -- title text, no bottom line, no close-X) and the modal's full height is
     -- given to content. Closing still works via tap-outside (onTapOutside,
@@ -530,6 +534,8 @@ function SUIWindow:show()
         },
     }
 
+    self._wrapper._sui_keeps_screen = self._keeps_screen
+
     if Device:isTouchDevice() then
         self._wrapper.ges_events = {
             TapOutside = {
@@ -575,7 +581,7 @@ function SUIWindow:show()
         local win = self
         -- Mirrors the title bar's left-chevron/close-X split (see
         -- _buildTitleBar's left_cb): the physical Back key goes to the
-        -- previous dot-bar page, or pops one nav level, and only fully
+        -- previous paginated page, or pops one nav level, and only fully
         -- closes at the root, same priority order as the chevron.
         function self._wrapper:onClose()
             if win._current_page > 1 then
@@ -1024,8 +1030,8 @@ end
 -- SUIWindow — Repaint engine
 -- ===========================================================================
 
--- Height reserved at the bottom of a paginated screen for the dot bar.
-local function _dotBarH()
+-- Height reserved at the bottom of a paginated screen for the page bar.
+local function _pageBarH()
     return SZ(Screen:scaleBySize(28)) + SZ(Screen:scaleBySize(18))
 end
 
@@ -1139,7 +1145,7 @@ function SUIWindow:_buildTitleBar(ctx)
 end
 
 --- Tallest content one page of a paginated screen can hold: the modal's
---- maximum inner height minus the title bar and the dot bar. The title bar
+--- maximum inner height minus the title bar and the page bar. The title bar
 --- height does not depend on the screen, so it is measured once per window.
 --- Headers and footers a screen declares come off this value on top.
 --- @return number
@@ -1150,12 +1156,12 @@ function SUIWindow:_maxPageHeight(ctx)
         if title_bar then title_bar:free() end
     end
     return self._modal_max_h - 2 * Size.border.window - self._pad_v
-        - self._title_h - _dotBarH()
+        - self._title_h - _pageBarH()
 end
 
 function SUIWindow:_rebuildFrame(ctx, items)
     local border  = Size.border.window
-    local dot_h   = _dotBarH()
+    local bar_h   = _pageBarH()
     local inner_h = self._modal_h - 2 * border - self._pad_v
 
     local tb, title_h = self:_buildTitleBar(ctx)
@@ -1163,7 +1169,7 @@ function SUIWindow:_rebuildFrame(ctx, items)
 
     local frame_id = self:_navCurrent().id
 
-    -- same_screen_as_last_fit: true when this repaint is a dot-bar page
+    -- same_screen_as_last_fit: true when this repaint is a paginated page
     -- swipe/tap — or just a content change, e.g. switching the Streak
     -- calendar to a taller month — within the SAME screen we last fit (not
     -- a fresh screen via _navPush/_navPop). This is the condition
@@ -1240,7 +1246,7 @@ function SUIWindow:_rebuildFrame(ctx, items)
     -- already be smaller than the max from a PREVIOUS fit (e.g. last
     -- month's shorter 5-row calendar), and measuring new, taller content
     -- against that stale, too-small ceiling makes it false-overflow into an
-    -- extra dot-bar page instead of the window growing to fit it. On the
+    -- extra paginated page instead of the window growing to fit it. On the
     -- very first fit ever, self._modal_h already equals self._modal_max_h
     -- (set together in :show()), so this changes nothing there.
     local avail_h
@@ -1250,7 +1256,7 @@ function SUIWindow:_rebuildFrame(ctx, items)
     else
         avail_h = inner_h - title_h - header_h - footer_h
     end
-    local req_dot_space = false
+    local req_bar_space = false
     -- fit_page_idx: which page (by index within THIS screen's pagination)
     -- gets sized to its natural content height instead of the full avail_h.
     -- Plain auto_height always means page 1 (self._current_page is 1 right
@@ -1261,9 +1267,9 @@ function SUIWindow:_rebuildFrame(ctx, items)
     local pages = self:_buildPages(items, avail_h, shrink_to_fit, fit_page_idx)
     local np    = #pages
     if np > 1 or self:_hasCornerBtn() then
-        pages = self:_buildPages(items, avail_h - dot_h, shrink_to_fit, fit_page_idx)
+        pages = self:_buildPages(items, avail_h - bar_h, shrink_to_fit, fit_page_idx)
         np    = #pages
-        req_dot_space = true
+        req_bar_space = true
     end
 
     self._total_pages  = np
@@ -1281,12 +1287,12 @@ function SUIWindow:_rebuildFrame(ctx, items)
     content_block[#content_block + 1] = page_widget
 
     local final_widget
-    if req_dot_space then
-        local dot_bar = self:_buildDotBar(np)
+    if req_bar_space then
+        local page_bar = self:_buildPageBar(np)
         if footer_widget then
-            final_widget = VerticalGroup:new{ align = "left", content_block, footer_widget, dot_bar }
+            final_widget = VerticalGroup:new{ align = "left", content_block, footer_widget, page_bar }
         else
-            final_widget = VerticalGroup:new{ align = "left", content_block, dot_bar }
+            final_widget = VerticalGroup:new{ align = "left", content_block, page_bar }
         end
     else
         if footer_widget then
@@ -1337,15 +1343,15 @@ function SUIWindow:_rebuildFrame(ctx, items)
         -- Left first, so the focus ring follows the visual order.
         local left_x = 0
         if left_btn then
-            local btn = self:_buildCornerButton(left_btn, inner_h, dot_h, "left")
+            local btn = self:_buildCornerButton(left_btn, inner_h, bar_h, "left")
             final_widget[#final_widget + 1] = btn
             left_x = btn.dimen.w + SZ(Screen:scaleBySize(8))
         end
         if aux_btn then
-            final_widget[#final_widget + 1] = self:_buildCornerButton(aux_btn, inner_h, dot_h, "left", left_x)
+            final_widget[#final_widget + 1] = self:_buildCornerButton(aux_btn, inner_h, bar_h, "left", left_x)
         end
         if corner_btn then
-            final_widget[#final_widget + 1] = self:_buildCornerButton(corner_btn, inner_h, dot_h, "right")
+            final_widget[#final_widget + 1] = self:_buildCornerButton(corner_btn, inner_h, bar_h, "right")
         end
     end
 
@@ -1360,7 +1366,7 @@ function SUIWindow:_rebuildFrame(ctx, items)
         -- can be deliberately smaller than the rest, e.g. the Streak
         -- window's calendar-only first page), or — with auto_height_per_page
         -- — whichever page the user has since swiped/tapped to.
-        local extra = req_dot_space and dot_h or 0
+        local extra = req_bar_space and bar_h or 0
         local content_h = page_widget:getSize().h
         local wanted_h = 2 * border + self._pad_v + title_h + header_h + footer_h + content_h + extra
         local min_h = title_h + SZ(Screen:scaleBySize(96))
@@ -1590,7 +1596,7 @@ end
 function SUIWindow:_buildPages(widgets, avail_h, shrink_to_fit, fit_page_idx)
     fit_page_idx = fit_page_idx or 1
     -- Restores the separators in case the function is called more than once
-    -- (e.g. recalculating pagination to accommodate the dots).
+    -- (e.g. recalculating pagination to accommodate the page bar).
     for _, w in ipairs(widgets) do
         if w.is_list_row_with_sep and w._orig_sep then
             w[2] = w._orig_sep
@@ -1731,35 +1737,62 @@ function SUIWindow:_buildPages(widgets, avail_h, shrink_to_fit, fit_page_idx)
 end
 
 -- ===========================================================================
--- SUIWindow — Dot bar
+-- SUIWindow — Page bar
 -- ===========================================================================
 
-local _PageDotClass
+-- Share of the inner width the page track takes when no corner button limits it.
+local PAGE_TRACK_RATIO = 0.6
 
-local function _getPageDotClass()
-    if _PageDotClass then return _PageDotClass end
+local _PageTrackClass
+
+function SUIWindow._pageTrackClass()
+    if _PageTrackClass then return _PageTrackClass end
     local BaseWidget = require("ui/widget/widget")
-    _PageDotClass = BaseWidget:extend{
+    -- Horizontal track with a thumb on the current page. `corner_rects` holds
+    -- the horizontal spans of the corner buttons sharing the row.
+    _PageTrackClass = BaseWidget:extend{
         current_page = 1,
         total_pages  = 1,
-        dot_size     = SZ(Screen:scaleBySize(7)),
-        dot_bar_h    = SZ(Screen:scaleBySize(28)),
-        dot_touch_w  = SZ(Screen:scaleBySize(32)),
+        width        = 0,
+        height       = 0,
+        corner_rects = nil,
     }
-    function _PageDotClass:getSize()
-        return Geom:new{ w = self.total_pages * self.dot_touch_w, h = self.dot_bar_h }
+    function _PageTrackClass:getSize()
+        return Geom:new{ w = self.width, h = self.height }
     end
-    function _PageDotClass:paintTo(bb, x, y)
-        local r       = math.floor(self.dot_size / 2)
-        local cy      = y + math.floor(self.dot_bar_h / 2)
-        local clr_on  = SUIStyle.COLOR.text_primary
-        local clr_off = SUIStyle.COLOR.text_dim
-        for i = 1, self.total_pages do
-            local cx = x + (i - 1) * self.dot_touch_w + math.floor(self.dot_touch_w / 2)
-            bb:paintCircle(cx, cy, r, i == self.current_page and clr_on or clr_off)
+    -- Offset and width of the track: centred, clear of the corner buttons.
+    function _PageTrackClass:span()
+        local center = self.width / 2
+        local half   = center * PAGE_TRACK_RATIO
+        local gap    = SZ(Screen:scaleBySize(20))
+        for _i, rect in ipairs(self.corner_rects() or {}) do
+            local clear = rect.x < center and center - (rect.x + rect.w) or rect.x - center
+            half = math.min(half, clear - gap)
         end
+        half = math.max(0, math.floor(half))
+        return math.floor(center) - half, half * 2
     end
-    return _PageDotClass
+    -- Page at offset `x` from the left edge of the widget.
+    function _PageTrackClass:pageAt(x)
+        local left, w = self:span()
+        if w == 0 then return self.current_page end
+        local page = math.floor((x - left) * self.total_pages / w) + 1
+        page = math.max(1, math.min(page, self.total_pages))
+        return BD.mirroredUILayout() and self.total_pages - page + 1 or page
+    end
+    function _PageTrackClass:paintTo(bb, x, y)
+        local left, w = self:span()
+        if w == 0 then return end
+        local h       = SZ(Screen:scaleBySize(4))
+        local thumb_w = math.min(w, math.max(math.floor(w / self.total_pages), h * 3))
+        local pos     = (self.current_page - 1) / math.max(1, self.total_pages - 1)
+        if BD.mirroredUILayout() then pos = 1 - pos end
+        local ty = y + math.floor((self.height - h) / 2)
+        AAPaint.fillPill(bb, x + left, ty, w, h, SUIStyle.COLOR.track, 255)
+        AAPaint.fillPill(bb, x + left + math.floor((w - thumb_w) * pos + 0.5), ty,
+            thumb_w, h, SUIStyle.COLOR.text_primary, 255)
+    end
+    return _PageTrackClass
 end
 
 -- True when the current screen shows the action button (root screen only).
@@ -1777,7 +1810,7 @@ function SUIWindow:_hasLeftAuxBtn()
     return self._left_aux_btn ~= nil and #self._nav_stack == 1
 end
 
--- True when a corner button occupies the page-dot row on the current screen.
+-- True when a corner button occupies the page-bar row on the current screen.
 function SUIWindow:_hasCornerBtn()
     return self._has_settings_btn or self:_hasActionBtn() or self:_hasLeftBtn() or self:_hasLeftAuxBtn()
 end
@@ -1857,25 +1890,25 @@ function SUIWindow.SquareButton(opts)
 end
 
 -- Anchors a square button to the bottom-right ("right") or bottom-left
--- ("left") corner of the inner area, vertically centred in the page-dot row.
+-- ("left") corner of the inner area, vertically centred in the page-bar row.
 -- `spec` is a SquareButton spec; `left_x` shifts a left button right of the
--- corner. The button's horizontal span is recorded so the dot bar lets taps on
+-- corner. The button's horizontal span is recorded so the page bar lets taps on
 -- it through.
-function SUIWindow:_buildCornerButton(spec, inner_h, dot_h, side, left_x)
+function SUIWindow:_buildCornerButton(spec, inner_h, bar_h, side, left_x)
     local btn      = SUIWindow.SquareButton(spec)
     local btn_w    = btn.dimen.w
     local offset_x = (side == "left") and (left_x or 0) or (self._inner_w - btn_w)
-    local offset_y = inner_h - dot_h + math.floor((dot_h - btn.dimen.h) / 2)
+    local offset_y = inner_h - bar_h + math.floor((bar_h - btn.dimen.h) / 2)
     btn.overlap_offset = { offset_x, offset_y }
     local rects = self._corner_btn_rects
     rects[#rects + 1] = { x = offset_x, w = btn_w }
     return btn
 end
 
-function SUIWindow:_buildDotBar(total_pages)
-    local DOT_H   = SZ(Screen:scaleBySize(28))
+function SUIWindow:_buildPageBar(total_pages)
+    local TRACK_H = SZ(Screen:scaleBySize(28))
     local LABEL_H = SZ(Screen:scaleBySize(18))
-    local total_h = LABEL_H + DOT_H
+    local total_h = LABEL_H + TRACK_H
 
     if total_pages <= 1 then
         if self:_hasCornerBtn() then
@@ -1883,8 +1916,6 @@ function SUIWindow:_buildDotBar(total_pages)
         end
         return VerticalSpan:new{ width = 0 }
     end
-
-    local TOUCH_W = SZ(Screen:scaleBySize(32))
 
     local label_face = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_CAPTION))
     local label_text = TextWidget:new{
@@ -1897,29 +1928,19 @@ function SUIWindow:_buildDotBar(total_pages)
         [1]   = label_text,
     }
 
-    local dot = _getPageDotClass():new{
+    local win   = self
+    local track = SUIWindow._pageTrackClass():new{
         current_page = self._current_page,
         total_pages  = total_pages,
-        dot_size     = SZ(Screen:scaleBySize(7)),
-        dot_bar_h    = DOT_H,
-        dot_touch_w  = TOUCH_W,
-    }
-    local dot_sz  = dot:getSize()
-    dot.dimen     = Geom:new{ w = dot_sz.w, h = dot_sz.h }
-
-    local dot_centered = CenterContainer:new{
-        dimen = Geom:new{ w = self._inner_w, h = DOT_H },
-        [1]   = FrameContainer:new{
-            bordersize = 0, padding = 0,
-            dimen      = Geom:new{ w = dot_sz.w, h = dot_sz.h },
-            [1]        = dot,
-        },
+        width        = self._inner_w,
+        height       = TRACK_H,
+        -- The corner buttons are built after this bar.
+        corner_rects = function() return win._corner_btn_rects end,
     }
 
-    local total_h = LABEL_H + DOT_H
     local stacked = VerticalGroup:new{
         align = "center",
-        dot_centered,
+        track,
         label_centered,
     }
     stacked.dimen = Geom:new{ w = self._inner_w, h = total_h }
@@ -1929,23 +1950,17 @@ function SUIWindow:_buildDotBar(total_pages)
     end
 
     local bar = InputContainer:new{
-        dimen         = Geom:new{ w = self._inner_w, h = total_h },
-        _dot          = dot,
-        _dot_sz       = dot_sz,
-        _inner_w      = self._inner_w,
-        _dot_touch_w  = TOUCH_W,
-        _total_pages  = total_pages,
-        [1]           = stacked,
+        dimen = Geom:new{ w = self._inner_w, h = total_h },
+        [1]   = stacked,
     }
     bar.ges_events = {
-        TapDot   = { GestureRange:new{ ges = "tap",   range = function() return bar.dimen end } },
-        SwipeDot = { GestureRange:new{ ges = "swipe", range = function() return bar.dimen end } },
+        TapTrack   = { GestureRange:new{ ges = "tap",   range = function() return bar.dimen end } },
+        SwipeTrack = { GestureRange:new{ ges = "swipe", range = function() return bar.dimen end } },
     }
-    local win = self
-    function bar:onTapDot(_, ges)
+    function bar:onTapTrack(_, ges)
         if not self.dimen then return false end
-        if ges.pos.y >= self.dimen.y + DOT_H then return false end
-        -- Taps on a corner button belong to the button, not to the dots.
+        if ges.pos.y >= self.dimen.y + TRACK_H then return false end
+        -- Taps on a corner button belong to the button, not to the track.
         local pad = SZ(Screen:scaleBySize(20))
         for _i, rect in ipairs(win._corner_btn_rects or {}) do
             local abs_x = self.dimen.x + rect.x
@@ -1953,20 +1968,14 @@ function SUIWindow:_buildDotBar(total_pages)
                 return false
             end
         end
-        local bar_x = self.dimen.x + math.floor((self._inner_w - self._dot_sz.w) / 2)
-        local idx   = math.floor((ges.pos.x - bar_x) / self._dot_touch_w) + 1
-        idx = math.max(1, math.min(idx, self._total_pages))
-        -- In RTL the dots are rendered right-to-left, so mirror the index.
-        if BD.mirroredUILayout() then
-            idx = self._total_pages - idx + 1
-        end
+        local idx = track:pageAt(ges.pos.x - self.dimen.x)
         if idx ~= win._current_page then
             win._current_page = idx
             win:_repaint()
         end
         return true
     end
-    function bar:onSwipeDot(_, ges)
+    function bar:onSwipeTrack(_, ges)
         local dir = ges.direction
         -- Mirror swipe direction for RTL layouts.
         if BD.mirroredUILayout() then

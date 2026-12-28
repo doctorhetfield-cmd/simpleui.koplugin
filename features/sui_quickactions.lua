@@ -908,6 +908,18 @@ local function _registerBuiltins()
             end,
         },
         {
+            id    = "launcher",
+            label = _("Launcher"),
+            icon  = Config.ICON.group,
+            kind = "dialog",
+            execute = function(ctx)
+                local plugin = ctx.plugin or _simpleui_plugin()
+                QA.trackIndicatorViaCallback(plugin, "launcher", function(restore)
+                    require("screens/sui_launcher_window").show(restore)
+                end)
+            end,
+        },
+        {
             id    = "backup_export",
             label = _("Backup"),
             icon  = Config.ICON.backup,
@@ -2328,7 +2340,8 @@ local function _dispatcherActionTables(Dispatcher)
     return settingsList, dispatcher_menu_order
 end
 
-local function _scanDispatcherActions()
+-- Dispatcher actions that need no argument, as { id, title } sorted by title.
+function QA.scanSystemActions()
     local ok_d, Dispatcher = pcall(require, "dispatcher")
     if not ok_d or not Dispatcher then return {} end
     pcall(function() Dispatcher:init() end)
@@ -2351,6 +2364,28 @@ local function _scanDispatcherActions()
     end
     table.sort(results, function(a, b) return a.title < b.title end)
     return results
+end
+
+-- Runs a Dispatcher action; `name` is what the unavailable message calls it.
+function QA.runSystemAction(action_id, name, show_unavailable)
+    local su = show_unavailable or _unavailToast
+    local ok_disp, Dispatcher = pcall(require, "dispatcher")
+    -- Dispatcher:execute silently skips actions disabled in this context.
+    local settingsList = ok_disp and Dispatcher and _dispatcherActionTables(Dispatcher)
+    if settingsList and Dispatcher.isActionEnabled
+            and not Dispatcher:isActionEnabled(settingsList[action_id]) then
+        su(string.format(_("Action not available: %s"), (name and name ~= "") and name or action_id))
+    elseif ok_disp and Dispatcher then
+        local ok, err = pcall(function()
+            Dispatcher:execute({ [action_id] = true })
+        end)
+        if not ok then
+            logger.warn("simpleui: dispatcher_action failed:", action_id, tostring(err))
+            su(string.format(_("System action error: %s"), tostring(err)))
+        end
+    else
+        su(_("Dispatcher not available."))
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -2544,7 +2579,7 @@ function QA.showQuickActionDialog(plugin, qa_id, on_done)
     end
 
     local function openDispatcherPicker()
-        local actions = _scanDispatcherActions()
+        local actions = QA.scanSystemActions()
         if #actions == 0 then
             UI.Notify.toast(_("No system actions found."))
             return
@@ -3016,24 +3051,7 @@ function QA.executeCustomQA(action_id, fm, show_unavailable_fn)
         QA.showQAFolderDialog(action_id, cfg.label, fm, show_unavailable_fn)
 
     elseif cfg.dispatcher_action and cfg.dispatcher_action ~= "" then
-        local ok_disp, Dispatcher = pcall(require, "dispatcher")
-        -- Dispatcher:execute silently skips actions disabled in this context.
-        local settingsList = ok_disp and Dispatcher and _dispatcherActionTables(Dispatcher)
-        if settingsList and Dispatcher.isActionEnabled
-                and not Dispatcher:isActionEnabled(settingsList[cfg.dispatcher_action]) then
-            local name = (cfg.label and cfg.label ~= "") and cfg.label or cfg.dispatcher_action
-            _unavail(string.format(_("Action not available: %s"), name))
-        elseif ok_disp and Dispatcher then
-            local ok, err = pcall(function()
-                Dispatcher:execute({ [cfg.dispatcher_action] = true })
-            end)
-            if not ok then
-                logger.warn("simpleui: dispatcher_action failed:", cfg.dispatcher_action, tostring(err))
-                _unavail(string.format(_("System action error: %s"), tostring(err)))
-            end
-        else
-            _unavail(_("Dispatcher not available."))
-        end
+        QA.runSystemAction(cfg.dispatcher_action, cfg.label, _unavail)
 
     elseif cfg.plugin_key and cfg.plugin_method and cfg.plugin_key ~= "" then
         local live_fm = package.loaded["apps/filemanager/filemanager"]

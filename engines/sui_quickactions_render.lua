@@ -490,6 +490,8 @@ end
 -- instead of using a per-cell gesture range).
 --
 -- spec fields:
+--   entry                    — optional { icon, label, dim } drawn instead of
+--     QA.getEntry(action_id).
 --   icon_sz, frame_sz        — required. frame_sz is the full button size.
 --   fixed_size, corner_r, frame_pad, shape, surface  — forwarded to
 --     buildFrame (see its doc comment).
@@ -509,7 +511,7 @@ end
 function QARenderer.buildCell(action_id, spec)
     spec = spec or {}
     local style = SUIStyle()
-    local entry = QA().getEntry(action_id)
+    local entry = spec.entry or QA().getEntry(action_id)
 
     local frame_sz = spec.frame_sz or spec.icon_sz
     local fgcolor  = spec.fgcolor or style.COLOR.text_primary

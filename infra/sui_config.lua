@@ -144,6 +144,7 @@ M.ALL_ACTIONS = {
       browsemeta_mode = "series" },
     { id = "browse_tags",      label = _("Tags"),             icon = M.ICON.tags,
       browsemeta_mode = "tags" },
+    { id = "launcher",         label = _("Launcher"),         icon = M.ICON.group       },
 }
 
 M.ACTION_BY_ID = {}

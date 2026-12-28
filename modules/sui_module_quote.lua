@@ -506,7 +506,9 @@ end
 -- One pool is kept per set of skipped styles, so screens sharing a filter
 -- share a pool. Pools are rebuilt once per session (on invalidateCache from onResume).
 
--- Within a session, pickHighlight() is O(1) with no I/O.
+-- Once the pool is built, pickHighlight() is O(1) with no I/O. Title and
+
+-- authors are not pooled: they are read when a highlight is drawn.
 
 -- ---------------------------------------------------------------------------
 
@@ -539,41 +541,6 @@ local function _collectFromSidecar(fp, DocSettings, pool, remaining, skip)
     if not (ok_ds and ds) then return false, 0 end
 
     if remaining <= 0 then return true, 0 end
-
-
-
-    local title, authors
-
-    local ok_p, props = pcall(ds.readSetting, ds, "doc_props")
-
-    if ok_p and type(props) == "table" then
-
-        if type(props.title) == "string" and props.title ~= "" then
-
-            title = props.title
-
-        end
-
-        if type(props.authors) == "string" and props.authors ~= "" then
-
-            authors = Text.firstLine(props.authors)
-
-        end
-
-    end
-
-    -- What the user corrected in "Book information" wins over what the file says.
-    local ok_c, custom_path = pcall(DocSettings.findCustomMetadataFile, DocSettings, fp)
-    if ok_c and custom_path then
-        local ok_s, custom = pcall(DocSettings.openSettingsFile, custom_path)
-        local cprops = ok_s and custom and custom:readSetting("custom_props")
-        if type(cprops) == "table" then
-            title   = cprops.title or title
-            authors = cprops.authors and Text.firstLine(cprops.authors) or authors
-        end
-    end
-
-    title = title or fp:match("([^/]+)%.[^%.]+$") or "?"
 
 
 
@@ -678,9 +645,7 @@ local function _collectFromSidecar(fp, DocSettings, pool, remaining, skip)
 
         local a = annots[i]
 
-        pool[#pool + 1] = { text = a.text, pos0 = a.pos0, page = a.page,
-
-                             title = title, authors = authors, filepath = fp }
+        pool[#pool + 1] = { text = a.text, pos0 = a.pos0, page = a.page, filepath = fp }
 
     end
 
@@ -1054,11 +1019,19 @@ local function buildFromHighlight(inner_w, fonts, vspan_gap, pfx, text_alpha, cl
 
     end
 
-    logger.dbg("simpleui: quote: showing highlight from", h.title)
+    -- Read when drawn, so metadata corrected in "Book information" shows.
+    local book = require("modules/sui_module_books_shared").sidecarData(h.filepath) or {}
+    local title = book.title
+    if not title or title == "" then
+        title = h.filepath:match("([^/]+)%.[^%.]+$") or "?"
+    end
 
-    local attr = "— " .. h.title
+    logger.dbg("simpleui: quote: showing highlight from", title)
 
-    if h.authors and h.authors ~= "" then attr = attr .. ",  " .. h.authors end
+    local attr = "— " .. title
+
+    local authors = book.authors and Text.firstLine(book.authors)
+    if authors then attr = attr .. ",  " .. authors end
 
     -- Strip leading/trailing quote marks before wrapping to avoid double quotes.
     -- The class covers: ASCII " and ', curly double (U+201C/201D), curly single /

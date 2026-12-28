@@ -86,14 +86,14 @@ local function tabsToSet(tabs)
     return s
 end
 
--- True when the file manager main menu is open above the stack entry at index
--- `from`. The menu belongs to the screen beneath it, so that screen has to
--- stay alive for as long as the menu is open.
-local function _mainMenuOpenAbove(stack, from, fm)
+-- True when a menu is open above the stack entry at index `from`: the file
+-- manager main menu, or a window that shows plugin menus. The menu belongs to
+-- the screen beneath it, so that screen has to stay alive while it is open.
+local function _menuOpenAbove(stack, from, fm)
     local container = fm and fm.menu and fm.menu.menu_container
-    if not container then return false end
     for i = from + 1, #stack do
-        if stack[i].widget == container then return true end
+        local w = stack[i].widget
+        if w and (w == container or w._sui_keeps_screen) then return true end
     end
     return false
 end
@@ -470,7 +470,8 @@ end
 -- Closes the screen beneath a fullscreen widget and remembers which screen it
 -- was, so closing the widget brings it back. A screen parked for a tab switch,
 -- or under the system screensaver when parking survives suspend, stays alive,
--- and so does a screen with the main menu open above it: the menu belongs to it.
+-- and so does a screen with a menu open above it (see _menuOpenAbove), unless
+-- the widget is the reader.
 local function _displaceScreen(ctx)
     local widget, plugin = ctx.widget, ctx.plugin
     local engine = package.loaded["engines/sui_screen_engine"]
@@ -480,7 +481,7 @@ local function _displaceScreen(ctx)
         local screen = entry.widget
         if screen and screen.name == "homescreen"
                 and not (screen._parked and (keep_parked or screen._parked == "tab")) then
-            if _mainMenuOpenAbove(stack, i, plugin.ui) then return end
+            if not _isReader(widget) and _menuOpenAbove(stack, i, plugin.ui) then return end
             widget._sui_displaced_screen          = screen._id
             screen._navbar_closing_intentionally = true
             screen._navbar_closing_from_module   = true

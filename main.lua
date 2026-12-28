@@ -270,6 +270,12 @@ function SimpleUIPlugin:init()
         title    = _("Simple UI: Recent"),
         general  = true,
     })
+    Dispatcher:registerAction("simpleui_launcher_window", {
+        category = "none",
+        event    = "SimpleUILauncherWindow",
+        title    = _("Simple UI: Launcher"),
+        general  = true,
+    })
     Dispatcher:registerAction("simpleui_navbar_window", {
         category = "none",
         event    = "SimpleUINavbarWindow",
@@ -605,6 +611,11 @@ function SimpleUIPlugin:onSimpleUIRecentWindow()
     return true
 end
 
+function SimpleUIPlugin:onSimpleUILauncherWindow()
+    require("screens/sui_launcher_window").show()
+    return true
+end
+
 -- Called when the user triggers the "Simple UI: Navigation Bar" gesture:
 -- opens a floating window reproducing the configured tab row, usable from
 -- anywhere (Reader, FileManager, an injected screen with no bar of its own, …).
@@ -806,6 +817,9 @@ end
 
 function SimpleUIPlugin:onResume()
     self._simpleui_suspended = false
+    -- The highlight quotes are sampled once per wakeup.
+    local Quote = package.loaded["modules/sui_module_quote"]
+    if Quote then Quote.invalidateCache() end
     -- Time asleep is not reading time.
     local session = self._critter_session
     if session and self._suspended_at then
