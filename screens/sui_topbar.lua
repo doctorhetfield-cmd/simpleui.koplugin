@@ -134,6 +134,9 @@ local _topbar_ram_time  = 0
 -- touch-zone registration. Caching it avoids repeated settings lookups on
 -- the hot path. Invalidated by invalidateDimCache() on any settings change.
 local _topbar_enabled_cache = nil
+-- Set when the topbar hold zone takes a hold; its hold_release zone acts
+-- only then. Module-level so every registered copy of the zones shares it.
+local _topbar_hold_armed = false
 
 -- Bumped whenever dimensions or configuration may have changed. It is part of
 -- the bar shape (see resolveBar), so a bar built before the change is rebuilt
@@ -700,13 +703,20 @@ function M.registerTouchZones(plugin, fm_self)
             id          = "navbar_topbar_hold_start",
             ges         = "hold",
             screen_zone = topbar_zone,
-            handler     = function(_ges) return true end,
+            handler     = function(_ges)
+                _topbar_hold_armed = true
+                return true
+            end,
         },
         {
             id          = "navbar_topbar_hold_settings",
             ges         = "hold_release",
             screen_zone = topbar_zone,
             handler = function(_ges)
+                -- Act only on the release of a hold the topbar took; when a
+                -- hold corner gesture consumed the hold, let it through.
+                if not _topbar_hold_armed then return false end
+                _topbar_hold_armed = false
                 if not SUISettings:nilOrTrue("simpleui_topbar_settings_on_hold") then
                     return true
                 end
