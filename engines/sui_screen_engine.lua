@@ -2149,13 +2149,17 @@ function ScreenWidget:_makeModWrapper(mod, widget, inner_w)
                 },
             },
         }
-        function w:onHoldMod()
+        function w:onHoldMod(_, ges)
+            UI.startHold(self, ges)
             if not SUISettings:nilOrTrue(self._sui_screen._pfx .. "settings_on_hold") then
                 return
             end
             return true
         end
-        function w:onHoldModRelease() return self._sui_screen:_onHoldModRelease(self) end
+        function w:onHoldModRelease()
+            if not UI.takeHold(self) then return false end
+            return self._sui_screen:_onHoldModRelease(self)
+        end
         pool[mod.id] = w
     end
     return w

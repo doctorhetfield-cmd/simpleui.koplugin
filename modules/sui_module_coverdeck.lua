@@ -1021,8 +1021,9 @@ local getHeight
 local FOCUS_IDS = { [-1] = "left", [0] = "book", [1] = "right" }
 
 -- Marks the deck's D-pad stops: a side cover next to the centre moves the
--- deck as a tap on it does, the centre cover opens its book. Called again
--- when covers are patched in, under the same ids.
+-- deck as a tap on it does, the centre cover opens its book, or the book's
+-- dialog on a hold when the deck has one (nav._hold_fn). Called again when
+-- covers are patched in, under the same ids.
 local function markFocusStops(id, slots, nav)
     for _i, slot in ipairs(slots) do
         local rel = slot.rel
@@ -1031,6 +1032,7 @@ local function markFocusStops(id, slots, nav)
                 id        = id .. ":" .. FOCUS_IDS[rel],
                 on_select = rel == 0 and function() nav:_openCurrent() end
                     or function() nav:_navigateSide(rel) end,
+                on_hold   = rel == 0 and nav._hold_fn or nil,
             })
         end
     end
@@ -1218,7 +1220,6 @@ local function build(id, w, ctx)
         end
         return true
     end
-    markFocusStops(id, slots, tappable)
 
     function tappable:onSwipe(_, ges)
         local dir = ges.direction
@@ -1251,20 +1252,27 @@ local function build(id, w, ctx)
         tappable.ges_events.HoldDeckRelease = {
             GestureRange:new{ ges = "hold_release", range = function() return tappable.dimen end },
         }
+        local function onCentre(ges)
+            local x = ges.pos.x - tappable.dimen.x
+            return x >= tappable._mid - half_cw and x <= tappable._mid + half_cw
+        end
+        function tappable._hold_fn()
+            if ctx.hold_fn then ctx.hold_fn(tappable._fps[tappable._cur], id) end
+        end
         function tappable:onHoldDeck(_, ges)
-            local x = ges.pos.x - self.dimen.x
-            self._hold_on_center = (x >= self._mid - self._half_cw and x <= self._mid + self._half_cw)
             -- Only swallow the gesture (and thus block the settings-menu
             -- fallback) when it actually lands on the centre cover.
-            return self._hold_on_center or nil
+            if not onCentre(ges) then return false end
+            UI.startHold(self, ges)
+            return true
         end
-        function tappable:onHoldDeckRelease()
-            if self._hold_on_center and ctx.hold_fn then
-                ctx.hold_fn(self._fps[self._cur], id)
-            end
-            return self._hold_on_center or nil
+        function tappable:onHoldDeckRelease(_, ges)
+            if not UI.takeHold(self) then return false end
+            if onCentre(ges) then self._hold_fn() end
+            return true
         end
     end
+    markFocusStops(id, slots, tappable)
 
     -- Book data for centre cover
     local bd        = bookData(fps[curIdx])

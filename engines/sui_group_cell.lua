@@ -635,8 +635,12 @@ local function makeTappable(content, group, style, owner_id, ctx, cell_w, cell_h
     if Config.getCoverHoldMode(owner_id, ctx.pfx) == "book_dialog" then
         tappable.ges_events.HoldColl = { GestureRange:new{ ges = "hold", range = range } }
         tappable.ges_events.HoldCollRelease = { GestureRange:new{ ges = "hold_release", range = range } }
-        function tappable:onHoldColl() return true end
+        function tappable:onHoldColl(_, ges)
+            UI.startHold(self, ges)
+            return true
+        end
         function tappable:onHoldCollRelease()
+            if not UI.takeHold(self) then return false end
             showGroupDialog(group, style, owner_id, ctx)
             return true
         end

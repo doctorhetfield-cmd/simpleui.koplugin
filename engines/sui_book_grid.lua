@@ -992,14 +992,16 @@ function GridRenderer.build(w, ctx, opts)
                     range = function() return tappable.dimen end,
                 },
             }
-            function tappable:onHoldBook()
+            function tappable:onHoldBook(_, ges)
                 -- Swallow the initial "hold" gesture so an ancestor's Hold
                 -- handler doesn't also see it; the action fires on
                 -- hold_release, mirroring ScreenWidget:_makeModWrapper's
                 -- HoldMod/HoldModRelease pair.
+                UI.startHold(self, ges)
                 return true
             end
             function tappable:onHoldBookRelease()
+                if not UI.takeHold(self) then return false end
                 if self._hold_fn then self._hold_fn(self._fp, self._mod_id) end
                 return true
             end

@@ -85,10 +85,6 @@ end
 
 local M = {}
 
--- Set when the bar's hold zone takes a hold; its hold_release zone acts only
--- then. Module-level so every registered copy of the zones shares it.
-local _bar_hold_armed = false
-
 -- Surface of the bar (tone, opacity and frame; see infra/sui_backdrop.lua),
 -- resolved on every use so a change shows on the next build.
 local function _navbarSurface()
@@ -450,7 +446,7 @@ end
 
 -- Builds a navpager arrow cell (Prev or Next).
 -- `enabled`  — false → dimmed (no prev/next page exists).
--- `is_prev`  — true → left arrow, false → right arrow.
+-- `is_prev`  — true → Prev, false → Next; the icon follows the layout direction.
 -- Active navpager arrow color: uses the standard bar foreground color.
 local function _navpagerColorActive()
     return _getBarFg()
@@ -462,15 +458,9 @@ local function _navpagerColor()
 end
 
 function M.buildNavpagerArrowCell(is_prev, enabled, tab_w, mode)
-    local icon_file = is_prev and Config.ICON.nav_prev or Config.ICON.nav_next
+    local icon_file = _SUIStyle().resolveIcon(is_prev and "sui_navpager_prev" or "sui_navpager_next")
     local label     = is_prev and _("Prev") or _("Next")
     local color     = enabled and _navpagerColorActive() or _navpagerColor()
-    local SUIStyle  = _SUIStyle()
-
-    if SUIStyle then
-        local override = SUIStyle.getIcon(is_prev and "sui_navpager_prev" or "sui_navpager_next")
-        if override then icon_file = override end
-    end
 
     local vg = VerticalGroup():new{ align = "center" }
 
@@ -1020,15 +1010,27 @@ function M.registerTouchZones(plugin, fm_self)
         end
     end
 
+    -- Turns one page from the left or right arrow slot. In RTL the
+    -- HorizontalGroup draws Next on the left and Prev on the right.
+    local function _tapArrow(on_left)
+        local has_prev, has_next = Config.getNavpagerState()
+        if on_left ~= BD.mirroredUILayout() then
+            if has_prev then _callPageFn("onPrevPage") end
+        elseif has_next then
+            _callPageFn("onNextPage")
+        end
+        return true
+    end
+
     -- Arrow boundary x-coordinates in screen pixels — used both by the tap
     -- zones and by the hold_release handler to determine which area was held.
     -- Defined here (in scope for the whole function) so the hold_settings
     -- handler can read them without capturing a stale local from a nested block.
-    local prev_end_x = arrows_active and (side_m + widths[1])                      or 0
-    local next_x     = arrows_active and (side_m + usable_w - widths[total_slots]) or screen_w
+    local left_end_x = arrows_active and (side_m + widths[1])                      or 0
+    local right_x    = arrows_active and (side_m + usable_w - widths[total_slots]) or screen_w
 
     if arrows_active then
-        -- ── Prev arrow (slot 1) ──────────────────────────────────────────────
+        -- ── Left arrow (slot 1) ──────────────────────────────────────────────
         zones[#zones + 1] = {
             id          = "navbar_pos_prev",
             ges         = "tap",
@@ -1039,12 +1041,7 @@ function M.registerTouchZones(plugin, fm_self)
                 ratio_w = widths[1] / screen_w,
                 ratio_h = nav_h     / screen_h,
             },
-            handler = function(_ges)
-                local has_prev, _ = Config.getNavpagerState()
-                logger.dbg("simpleui tz: navbar_pos_prev fired has_prev=", tostring(has_prev))
-                if has_prev then _callPageFn("onPrevPage") end
-                return true
-            end,
+            handler = function(_ges) return _tapArrow(true) end,
         }
 
         -- ── Centre tab slots (slots 2 … center_n+1) ─────────────────────────
@@ -1088,22 +1085,18 @@ function M.registerTouchZones(plugin, fm_self)
             }
         end
 
-        -- ── Next arrow (last slot) ───────────────────────────────────────────
+        -- ── Right arrow (last slot) ──────────────────────────────────────────
         zones[#zones + 1] = {
             id          = "navbar_pos_next",
             ges         = "tap",
             overrides   = tab_overrides,
             screen_zone = {
-                ratio_x = next_x              / screen_w,
+                ratio_x = right_x             / screen_w,
                 ratio_y = bar_y               / screen_h,
                 ratio_w = widths[total_slots] / screen_w,
                 ratio_h = nav_h               / screen_h,
             },
-            handler = function(_ges)
-                local _, has_next = Config.getNavpagerState()
-                if has_next then _callPageFn("onNextPage") end
-                return true
-            end,
+            handler = function(_ges) return _tapArrow(false) end,
         }
 
     else
@@ -1164,18 +1157,13 @@ function M.registerTouchZones(plugin, fm_self)
         ratio_w = 1,
         ratio_h = nav_h / screen_h,
     }
-    -- No overrides: overriding the tap corner zones from a hold zone made
-    -- KOReader order this zone ahead of the gesture plugin's hold corner
-    -- zones (registered after its tap corners), so it swallowed long-presses
-    -- on the bottom corners. Container zones already run before the
-    -- children's ges_events (applyGesturePriorityHandleEvent), so this zone
-    -- still wins over cover/QA holds without overrides.
+    -- No overrides: the hold corner gestures run before this zone.
     zones[#zones + 1] = {
         id          = "navbar_hold_start",
         ges         = "hold",
         screen_zone = bar_screen_zone,
-        handler     = function(_ges)
-            _bar_hold_armed = true
+        handler     = function(ges)
+            UI_mod.startHold("bottombar", ges)
             return true
         end,
     }
@@ -1183,26 +1171,20 @@ function M.registerTouchZones(plugin, fm_self)
         id          = "navbar_hold_settings",
         ges         = "hold_release",
         screen_zone = bar_screen_zone,
-        handler = function(ges)
-            -- Act only on the release of a hold this bar took. When another
-            -- zone (e.g. a hold corner gesture) consumed the hold, let the
-            -- release through instead of opening the settings window.
-            if not _bar_hold_armed then return false end
-            _bar_hold_armed = false
+        handler = function(_ges)
+            local pos = UI_mod.takeHold("bottombar")
+            if not pos then return false end
             -- When navpager is active, a hold on the Prev or Next arrow jumps
             -- to the first or last page instead of opening the settings menu.
             if arrows_active then
-                local x = ges and ges.pos and ges.pos.x or -1
-                if x >= 0 and x < prev_end_x then
-                    -- Held on Prev arrow → jump to first page.
-                    local has_prev, _ = Config.getNavpagerState()
-                    if has_prev then _callGotoPage(1) end
-                    return true
-                end
-                if x >= next_x then
-                    -- Held on Next arrow → jump to last page.
-                    local _, has_next = Config.getNavpagerState()
-                    if has_next then _callGotoPage(nil) end
+                local on_left = pos.x < left_end_x
+                if on_left or pos.x >= right_x then
+                    local has_prev, has_next = Config.getNavpagerState()
+                    if on_left ~= BD.mirroredUILayout() then
+                        if has_prev then _callGotoPage(1) end
+                    elseif has_next then
+                        _callGotoPage(nil)
+                    end
                     return true
                 end
             end

@@ -550,6 +550,26 @@ end
 -- propagating to children. See doc: WidgetContainer:handleEvent / Events.md.
 -- ---------------------------------------------------------------------------
 
+-- Hold taken and not yet released: { owner, pos }. What acts on hold_release
+-- checks it, so a hold taken by something else, or started elsewhere, does not
+-- trigger it.
+local _hold
+
+--- Records that `owner` (a widget, or any other unique value) took the hold
+--- `ges`.
+function M.startHold(owner, ges)
+    _hold = { owner = owner, pos = ges.pos }
+end
+
+--- Ends the pending hold of `owner` and returns the position where it started.
+--- nil when `owner` did not take the hold being released.
+function M.takeHold(owner)
+    if not (_hold and _hold.owner == owner) then return nil end
+    local pos = _hold.pos
+    _hold = nil
+    return pos
+end
+
 local function _resolveInheritedHandleEvent(target)
     local own = rawget(target, "handleEvent")
     if type(own) == "function" then return own end
@@ -573,6 +593,11 @@ function M.applyGesturePriorityHandleEvent(target)
     target.handleEvent = function(self, event)
         if event.handler == "onGesture" then
             local ges = event.args and event.args[1]
+            -- Any other gesture means a new contact: a hold released outside
+            -- its owner is over.
+            if ges and ges.ges ~= "hold_pan" and ges.ges ~= "hold_release" then
+                _hold = nil
+            end
             if ges and InputContainer.onGesture(self, ges) then
                 return true
             end

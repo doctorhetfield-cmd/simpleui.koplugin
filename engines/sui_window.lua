@@ -1398,6 +1398,17 @@ function SUIWindow:repaint()
     self:_repaint()
 end
 
+--- Turns one page for the horizontal swipe `ges`. Returns true when the page
+--- changed.
+function SUIWindow:_swipePage(ges)
+    local delta = require("engines/sui_page_nav").swipeDelta(ges)
+    local page  = delta and self._current_page + delta
+    if not page or page < 1 or page > self._total_pages then return false end
+    self._current_page = page
+    self:_repaint()
+    return true
+end
+
 function SUIWindow:_repaint()
     if self._closed then return end
     _sui_scale = self._scale
@@ -1463,19 +1474,7 @@ function SUIWindow:_repaint()
                     range = function() return ic.dimen end,
                 }
             }
-            function ic:onSwipeFooter(_, ges)
-                local dir = ges.direction
-                if dir == "west" and win._current_page < win._total_pages then
-                    win._current_page = win._current_page + 1
-                    win:_repaint()
-                    return true
-                elseif dir == "east" and win._current_page > 1 then
-                    win._current_page = win._current_page - 1
-                    win:_repaint()
-                    return true
-                end
-                return false
-            end
+            function ic:onSwipeFooter(_, ges) return win:_swipePage(ges) end
         end,
     }
 
@@ -1716,19 +1715,7 @@ function SUIWindow:_buildPages(widgets, avail_h, shrink_to_fit, fit_page_idx)
                 }
             }
             local win = self
-            function area:onSwipePage(_, ges)
-                local dir = ges.direction
-                if dir == "west" and win._current_page < win._total_pages then
-                    win._current_page = win._current_page + 1
-                    win:_repaint()
-                    return true
-                elseif dir == "east" and win._current_page > 1 then
-                    win._current_page = win._current_page - 1
-                    win:_repaint()
-                    return true
-                end
-                return false
-            end
+            function area:onSwipePage(_, ges) return win:_swipePage(ges) end
         end
         pages[i] = area
     end
@@ -1975,23 +1962,7 @@ function SUIWindow:_buildPageBar(total_pages)
         end
         return true
     end
-    function bar:onSwipeTrack(_, ges)
-        local dir = ges.direction
-        -- Mirror swipe direction for RTL layouts.
-        if BD.mirroredUILayout() then
-            if dir == "west" then dir = "east" elseif dir == "east" then dir = "west" end
-        end
-        if dir == "west" and win._current_page < win._total_pages then
-            win._current_page = win._current_page + 1
-            win:_repaint()
-            return true
-        elseif dir == "east" and win._current_page > 1 then
-            win._current_page = win._current_page - 1
-            win:_repaint()
-            return true
-        end
-        return false
-    end
+    function bar:onSwipeTrack(_, ges) return win:_swipePage(ges) end
 
     return bar
 end

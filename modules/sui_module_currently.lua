@@ -6,6 +6,7 @@
 local Device  = require("device")
 local Screen  = Device.screen
 local _ = require("infra/sui_i18n").translate
+local BD      = require("ui/bidi")
 local logger  = require("logger")
 
 local Blitbuffer      = require("ffi/blitbuffer")
@@ -1059,6 +1060,8 @@ function M.build(w, ctx)
     -- always falls through to the module wrapper's HoldMod/HoldModRelease
     -- (settings screen), same as holding a side cover in coverdeck.
     -- Registered any time book_dialog mode is on for this module.
+    -- A D-pad hold on the card acts on its cover.
+    local on_hold
     if Config.getCoverHoldMode("currently", ctx.pfx) == "book_dialog" then
         tappable.ges_events.HoldBook = {
             GestureRange:new{ ges = "hold", range = function() return tappable.dimen end },
@@ -1066,24 +1069,32 @@ function M.build(w, ctx)
         tappable.ges_events.HoldBookRelease = {
             GestureRange:new{ ges = "hold_release", range = function() return tappable.dimen end },
         }
+        -- True when `ges` is over the cover, drawn on the right in RTL.
+        local function onCover(ges)
+            local x = ges.pos.x - tappable.dimen.x
+            if BD.mirroredUILayout() then x = tappable.dimen.w - 1 - x end
+            return x >= 0 and x < cover_w
+        end
+        on_hold = function()
+            if tappable._fp and ctx.hold_fn then ctx.hold_fn(tappable._fp, "currently") end
+        end
         function tappable:onHoldBook(_, ges)
-            local x = ges.pos.x - self.dimen.x
-            self._hold_on_cover = (x >= 0 and x < cover_w)
             -- Only swallow the gesture (and thus block the settings-menu
             -- fallback) when it actually lands on the cover.
-            return self._hold_on_cover or nil
+            if not onCover(ges) then return false end
+            UI.startHold(self, ges)
+            return true
         end
-        function tappable:onHoldBookRelease()
-            if self._hold_on_cover and self._fp and ctx.hold_fn then
-                ctx.hold_fn(self._fp, "currently")
-            end
-            return self._hold_on_cover or nil
+        function tappable:onHoldBookRelease(_, ges)
+            if not UI.takeHold(self) then return false end
+            if onCover(ges) then on_hold() end
+            return true
         end
     end
 
     tappable._cr_update_funcs = _cr_update_funcs
 
-    Focus.stop(tappable, { id = M.id, on_select = tappable.onTapBook })
+    Focus.stop(tappable, { id = M.id, on_select = tappable.onTapBook, on_hold = on_hold })
 
     return tappable
 end
