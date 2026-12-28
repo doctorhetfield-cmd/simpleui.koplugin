@@ -85,6 +85,10 @@ end
 
 local M = {}
 
+-- Set when the bar's hold zone takes a hold; its hold_release zone acts only
+-- then. Module-level so every registered copy of the zones shares it.
+local _bar_hold_armed = false
+
 -- Surface of the bar (tone, opacity and frame; see infra/sui_backdrop.lua),
 -- resolved on every use so a change shows on the next build.
 local function _navbarSurface()
@@ -1160,19 +1164,31 @@ function M.registerTouchZones(plugin, fm_self)
         ratio_w = 1,
         ratio_h = nav_h / screen_h,
     }
+    -- No overrides: overriding the tap corner zones from a hold zone made
+    -- KOReader order this zone ahead of the gesture plugin's hold corner
+    -- zones (registered after its tap corners), so it swallowed long-presses
+    -- on the bottom corners. Container zones already run before the
+    -- children's ges_events (applyGesturePriorityHandleEvent), so this zone
+    -- still wins over cover/QA holds without overrides.
     zones[#zones + 1] = {
         id          = "navbar_hold_start",
         ges         = "hold",
-        overrides   = { "tap_left_bottom_corner", "tap_right_bottom_corner",
-                        "TapBook", "TapColl", "TapQA", "TapGoal", "TapSelect" },
         screen_zone = bar_screen_zone,
-        handler     = function(_ges) return true end,
+        handler     = function(_ges)
+            _bar_hold_armed = true
+            return true
+        end,
     }
     zones[#zones + 1] = {
         id          = "navbar_hold_settings",
         ges         = "hold_release",
         screen_zone = bar_screen_zone,
         handler = function(ges)
+            -- Act only on the release of a hold this bar took. When another
+            -- zone (e.g. a hold corner gesture) consumed the hold, let the
+            -- release through instead of opening the settings window.
+            if not _bar_hold_armed then return false end
+            _bar_hold_armed = false
             -- When navpager is active, a hold on the Prev or Next arrow jumps
             -- to the first or last page instead of opening the settings menu.
             if arrows_active then
