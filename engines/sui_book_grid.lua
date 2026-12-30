@@ -72,6 +72,11 @@ local GridRenderer = {}
 -- Backs GridRenderer.clearRowCaches(ctx).
 GridRenderer._known_row_cache_keys = {}
 
+-- Declares ctx[cache_key] as a cached file list for clearRowCaches to drop.
+function GridRenderer.registerRowCache(cache_key)
+    GridRenderer._known_row_cache_keys[cache_key] = true
+end
+
 -- One-shot: legacy item_label_scale → text-style scale for element "label".
 local function _migrateLabelTextScale(id, pfx)
     local key = (pfx or "simpleui_hs_") .. id .. "_item_label_scale"
@@ -1780,7 +1785,7 @@ function GridRenderer.makeModule(spec)
         -- above; see GridRenderer.getProgressStyle's doc comment.)
         badges        = spec.badges,
     }
-    GridRenderer._known_row_cache_keys[spec.cache_key or ("_row_fps_" .. id)] = true
+    GridRenderer.registerRowCache(spec.cache_key or ("_row_fps_" .. id))
 
     -- Read from settings on every call (not once in makeModule), since the
     -- user can change them at runtime via the "Rows"/"Columns" menu below.

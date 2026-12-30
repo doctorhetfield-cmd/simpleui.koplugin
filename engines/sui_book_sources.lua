@@ -35,14 +35,18 @@
 --   inline_choices boolean                      optional; the choices are offered
 --                                               directly, not grouped under the
 --                                               source
---   options       { { key, label, default }, ... }
+--   options       { { key, label, default, requires? }, ... }
 --                                               optional; boolean options of the
 --                                               source (`label` is a function
 --                                               returning the translated text).
 --                                               A surface that binds the source
 --                                               stores the values itself and
 --                                               passes them in params under
---                                               `key` (see Sources.withOptions)
+--                                               `key` (see Sources.withOptions).
+--                                               `requires` is the id of the
+--                                               module the option depends on: it
+--                                               is offered only on screens where
+--                                               that module is enabled
 --   screen_params (pfx) -> params               optional; params that come from
 --                                               screen-wide settings. Always
 --                                               merged by Sources.bind, under
@@ -104,7 +108,9 @@
 --                option: show_finished (off); the Currently Reading book is
 --                left out according to the screen-wide setting
 --   new_books    most recently added books of the library
---   tbr          the To Be Read list; a collection source
+--   tbr          the To Be Read list; a collection source;
+--                option: exclude_current (on), which leaves the Currently
+--                Reading book out
 --   collection   params: coll (collection name); a collection source
 --   facet        group source; params: dim (author, series or tags). One group
 --                per value of the dimension, for the catalogued books only
@@ -115,6 +121,7 @@ local GridRenderer = require("engines/sui_book_grid")
 local LibraryScan  = require("engines/sui_library_scan")
 local FilterState  = require("features/library/sui_filter_state")
 local SH           = require("modules/sui_module_books_shared")
+local VirtualPaths = require("infra/sui_virtual_paths")
 
 local Sources = {}
 
@@ -228,6 +235,15 @@ end
 
 local function isUnfinished(fp, ctx)
     return not SH.isFinished(fp, ctx.prefetched)
+end
+
+-- Whether `fp`, a real or virtual path, is the Currently Reading book, which
+-- the screen keys by its virtual path when it has one.
+local function isCurrent(fp, ctx)
+    local current = ctx.current_fp
+    if not current then return false end
+    return fp == current
+        or (VirtualPaths.isVirtual(current) and VirtualPaths.toVirtual(fp) == current)
 end
 
 -- The To Be Read list and its collection name are owned by the TBR module
@@ -355,6 +371,19 @@ Sources.register{
     id          = "tbr",
     label       = function() return _("To Be Read") end,
     getFileList = function() return tbrModule().getTBRList() end,
+
+    options = {
+        {
+            key      = "exclude_current",
+            label    = function() return _("Hide Currently Reading book") end,
+            default  = true,
+            requires = "currently",
+        },
+    },
+
+    filterItem = function(fp, ctx, params)
+        return params.exclude_current == false or not isCurrent(fp, ctx)
+    end,
 
     collection = {
         name        = function() return tbrModule().TBR_COLL_NAME end,

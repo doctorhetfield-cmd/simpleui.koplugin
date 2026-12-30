@@ -838,12 +838,14 @@ local function buildRecentFps(ctx, show_fin)
     return fps
 end
 
+-- The whole list, cached apart from the one of the To Be Read row, which may
+-- leave the current book out.
 local function buildTBRFps(ctx)
-    if not ctx._tbr_fps then
-        local tbr = require("modules/sui_module_tbr")
-        ctx._tbr_fps = tbr.getTBRList()
+    if not ctx._coverdeck_tbr_fps then
+        require("engines/sui_book_grid").registerRowCache("_coverdeck_tbr_fps")
+        ctx._coverdeck_tbr_fps = require("modules/sui_module_tbr").getTBRList()
     end
-    return _prioritizeCurrent(ctx._tbr_fps, ctx.current_fp)
+    return _prioritizeCurrent(ctx._coverdeck_tbr_fps, ctx.current_fp)
 end
 
 local function buildCollectionFps(coll_name, ctx, show_fin)

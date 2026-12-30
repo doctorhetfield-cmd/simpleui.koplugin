@@ -243,8 +243,8 @@ local function arrangeMenuItems(ctx_menu)
     return SourceMenu.collectionItems(ctx_menu, "tbr", nil, { separator = true })
 end
 
--- ── extra_menu_items_after — auto-remove-on-finish toggle ──────────────────
-local function extraMenuItemsAfter(ctx_menu)
+-- ── Auto-remove-on-finish toggle ───────────────────────────────────────────
+local function autoRemoveMenuItems(ctx_menu)
     local _lc     = ctx_menu._
     local refresh = ctx_menu.refresh
 
@@ -297,7 +297,7 @@ M.isAutoRemoveFinishedEnabled = isAutoRemoveFinishedEnabled
 M.syncSettings = _syncSettings
 
 -- "Remove from list when finished" row, shared with the book source.
-M.autoRemoveMenuItems = extraMenuItemsAfter
+M.autoRemoveMenuItems = autoRemoveMenuItems
 
 -- ---------------------------------------------------------------------------
 -- genTBRButton — button for the single-book hold dialog.
@@ -331,9 +331,27 @@ function M.genTBRButton(file, close_cb)
     }
 end
 
+-- Values of the source options for the row, stored per screen.
+local function optionValues(pfx)
+    local prefix = (pfx or "") .. "tbr_"
+    return {
+        get = function(key) return SUISettings:readSetting(prefix .. key) end,
+        set = function(key, value) SUISettings:saveSetting(prefix .. key, value) end,
+    }
+end
+
 -- Book list of the row: the "tbr" source (engines/sui_book_sources.lua),
 -- which reads getTBRList above.
-local source = Sources.bind("tbr")
+local source = Sources.bind("tbr", function(ctx)
+    return Sources.withOptions("tbr", nil, optionValues(ctx.pfx).get)
+end)
+
+-- ── extra_menu_items_after — source options and auto-remove toggle ─────────
+local function extraMenuItemsAfter(ctx_menu)
+    local items = SourceMenu.optionItems(ctx_menu, "tbr", optionValues(ctx_menu.pfx))
+    for _i, item in ipairs(autoRemoveMenuItems(ctx_menu)) do items[#items + 1] = item end
+    return items
+end
 
 -- ---------------------------------------------------------------------------
 -- "cover row" module registration (id/build/getHeight/getMenuItems/
@@ -352,8 +370,8 @@ local tbr_module = GridRenderer.makeModule{
     is_book_mod = true,   -- needed for the surgical repaint of the swipe
     max_items   = 5,
     paged       = true,
-    cache_key   = "_tbr_fps",   -- shared with sui_module_coverdeck.lua
     getFileList = source.getFileList,
+    filterItem  = source.filterItem,
     extra_menu_items_before = arrangeMenuItems,
     extra_menu_items_after  = extraMenuItemsAfter,
 

@@ -14,7 +14,8 @@
 --                 when a row is used
 --         opts.separator  optional; draws a separator below the Sort row
 --   SourceMenu.optionItems(ctx_menu, source_id, values)
---       One checkable row per option of the source.
+--       One checkable row per option of the source, except those that depend
+--       on a module that is not enabled on the screen.
 --         values  { get(key) -> value | nil, set(key, value) }; nil reads as
 --                 the default of the option
 --   SourceMenu.excludeCurrentItems(ctx_menu)
@@ -38,6 +39,12 @@ local SourceMenu = {}
 local function resolve(value)
     if type(value) == "function" then return value() end
     return value
+end
+
+local function isModuleEnabled(id, pfx)
+    local Registry = require("modules/sui_moduleregistry")
+    local mod = Registry.get(id)
+    return mod ~= nil and Registry.isEnabled(mod, pfx)
 end
 
 function SourceMenu.collectionItems(ctx_menu, source_id, params, opts)
@@ -78,24 +85,24 @@ function SourceMenu.optionItems(ctx_menu, source_id, values)
             if value == nil then value = option.default end
             return value == true
         end
-        items[#items + 1] = {
-            text           = option.label(),
-            checked_func   = current,
-            keep_menu_open = true,
-            callback       = function()
-                values.set(option.key, not current())
-                ctx_menu.refresh()
-            end,
-        }
+        if not option.requires or isModuleEnabled(option.requires, ctx_menu.pfx or "") then
+            items[#items + 1] = {
+                text           = option.label(),
+                checked_func   = current,
+                keep_menu_open = true,
+                callback       = function()
+                    values.set(option.key, not current())
+                    ctx_menu.refresh()
+                end,
+            }
+        end
     end
     return items
 end
 
 function SourceMenu.excludeCurrentItems(ctx_menu)
-    local pfx      = ctx_menu.pfx or ""
-    local Registry = require("modules/sui_moduleregistry")
-    local currently = Registry.get("currently")
-    if not (currently and Registry.isEnabled(currently, pfx)) then return {} end
+    local pfx = ctx_menu.pfx or ""
+    if not isModuleEnabled("currently", pfx) then return {} end
     return {
         {
             text           = ctx_menu._("Hide Currently Reading book"),
