@@ -299,6 +299,8 @@ local function _goHome(target_fm)
     end
     return true
 end
+-- Shows the top of the library (home folder or flat view) in `fm`.
+QA.goLibraryHome = _goHome
 
 -- ---------------------------------------------------------------------------
 -- Action implementations

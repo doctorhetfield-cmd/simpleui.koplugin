@@ -1140,6 +1140,10 @@ msgstr "Cor do Separador Ativo"
 msgid "Activity"
 msgstr "Atividade"
 
+#: screens/sui_launcher_window.lua:292
+msgid "Add"
+msgstr "Adicionar"
+
 #: screens/sui_quicksettings_bar.lua:1544
 msgid "Add Action"
 msgstr "Adicionar Ação"
@@ -1203,6 +1207,10 @@ msgstr "Adicione pelo menos 2 estatísticas para reorganizar."
 #: modules/module_tab_grid.lua:868 screens/sui_menu.lua:366
 msgid "Add at least 2 tabs to arrange."
 msgstr "Adicione pelo menos 2 separadores para organizar."
+
+#: screens/sui_launcher_window.lua:224
+msgid "Add the plugins you want to open from here."
+msgstr "Adicione os plugins que quer abrir a partir daqui."
 
 #: modules/module_tbr.lua:340
 msgid "Add to To Be Read"
@@ -2148,6 +2156,10 @@ msgstr "Desafio cumprido. O abismo rejubila."
 msgid "Change against last week"
 msgstr "Variação face à semana passada"
 
+#: screens/sui_launcher_window.lua:96
+msgid "Change icon"
+msgstr "Alterar ícone"
+
 #: features/sui_patch_compat.lua:69
 msgid "Changes how books are opened from the file browser"
 msgstr "Altera a forma como os livros são abertos no navegador de ficheiros"
@@ -2227,6 +2239,11 @@ msgstr "Escolher imagem da capa"
 #: engines/sui_asset_browser.lua:91
 msgid "Choose file"
 msgstr "Escolher ficheiro"
+
+#: features/library/sui_sort_sheet.lua:606
+#: screens/sui_menu.lua:3302
+msgid "Choose folder…"
+msgstr "Escolher pasta…"
 
 #: features/library/cover_editor/sui_cover_window.lua:234
 msgid "Choose from device"
@@ -4244,6 +4261,10 @@ msgstr "Hum. Já li pior."
 msgid "Home"
 msgstr "Início"
 
+#: screens/sui_menu.lua:3282
+msgid "Home Folder"
+msgstr "Pasta Raiz"
+
 #: engines/sui_screen_engine.lua:926 features/sui_backup.lua:117
 #: infra/sui_patches.lua:1093 infra/sui_patches.lua:1103
 #: screens/sui_menu.lua:2331 screens/sui_menu.lua:4478
@@ -5232,6 +5253,12 @@ msgstr "Mais tarde"
 msgid "Later tonight."
 msgstr "Logo à noite."
 
+#: features/sui_quickactions.lua:914
+#: infra/sui_config.lua:145
+#: screens/sui_launcher_window.lua:320
+msgid "Launcher"
+msgstr "Iniciador"
+
 #: features/library/sui_label_options.lua:139 modules/module_currently.lua:1300
 #: modules/module_quick_actions.lua:571 modules/module_reading_goals.lua:1315
 #: screens/sui_menu.lua:1098 screens/sui_menu.lua:2630
@@ -5400,6 +5427,11 @@ msgstr "A carregar estatísticas…"
 #: screens/sui_menu.lua:2478
 msgid "Lock Scale"
 msgstr "Bloquear Escala"
+
+#: features/library/sui_sort_sheet.lua:614
+#: screens/sui_menu.lua:3288
+msgid "Lock home folder"
+msgstr "Bloquear pasta raiz"
 
 #: infra/sui_config.lua:1965
 msgid "Long Press"
@@ -7151,6 +7183,14 @@ msgstr "Erro no plugin: %s"
 msgid "Plugin not available: %s"
 msgstr "Plugin não disponível: %s"
 
+#: screens/sui_launcher_window.lua:237
+msgid "Plugins"
+msgstr "Plugins"
+
+#: screens/sui_launcher_window.lua:258
+msgid "Plugins that only work with a book open are listed while reading."
+msgstr "Os plugins que só funcionam com um livro aberto aparecem na lista durante a leitura."
+
 #: features/library/sui_sort_sheet.lua:414
 #: features/library/sui_sort_sheet.lua:425 screens/sui_menu.lua:3390
 #: screens/sui_menu.lua:3411
@@ -8550,6 +8590,10 @@ msgstr "Simple UI: Ir para o Ecrã Inicial"
 msgid "Simple UI: Go to Library"
 msgstr "Simple UI: Ir para a Biblioteca"
 
+#: main.lua:276
+msgid "Simple UI: Launcher"
+msgstr "Simple UI: Iniciador"
+
 #: main.lua:274
 msgid "Simple UI: Navigation Bar"
 msgstr "Simple UI: Barra de Navegação"
@@ -9718,6 +9762,10 @@ msgstr "Juntos, com livros."
 #: engines/sui_window.lua:3816
 msgid "Toggle"
 msgstr "Alternar"
+
+#: screens/sui_launcher_window.lua:162
+msgid "Tools"
+msgstr "Ferramentas"
 
 #: engines/sui_group_cell.lua:297 features/library/sui_label_options.lua:144
 #: features/sui_cover_elements.lua:99 modules/module_tab_grid.lua:597

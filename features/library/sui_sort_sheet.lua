@@ -5,7 +5,8 @@
 -- reverse_collate, collate_mixed) through the file manager's handlers, so the
 -- file browser and the books of every group share one sort order, and the
 -- CoverBrowser's display mode. Under the rows the sheet toggles the flat view
--- (Library) and the grouping of series books. The Authors / Series / Tags
+-- (Library) and the grouping of series books. The Library's sheet also leads
+-- to the home folder options (see sui_home_folder). The Authors / Series / Tags
 -- tabs keep a view and a sort of their own for their list (see
 -- sui_tab_views), and, listed as a list, their own items per page. The
 -- Collections tab sets the view and the rows per page of the collections list
@@ -34,6 +35,7 @@ local T           = ffiUtil.template
 local _           = require("infra/sui_i18n").translate
 local ActionSheet = require("engines/sui_action_sheet")
 local TabViews    = require("features/library/sui_tab_views")
+local HomeFolder  = require("features/library/sui_home_folder")
 
 local M = {}
 
@@ -378,6 +380,7 @@ function M.show(fm, mode)
     local per_page_row = { text = _("Items per page"), keep_open = true }
     local grid_row     = { text = _("Items per page"), keep_open = true }
     local sort_row     = { text = _("Sort"), chevron = true, keep_open = true }
+    local home_row     = { text = _("Home folder"), chevron = true, keep_open = true }
     local arrange_row  = { text = _("Arrange collections"), chevron = true }
     local function refreshRows()
         view_row.value = _viewLabel(fm, mode)
@@ -389,6 +392,7 @@ function M.show(fm, mode)
             per_page_row.value = tostring(M.getLibraryPerPage(fm))
         end
         if mode ~= COLLECTIONS then sort_row.value = _sortLabel(fm, mode) end
+        if mode == "normal" then home_row.value = HomeFolder.label() end
     end
 
     -- Options of how the list is built, shown under the rows: the flat view
@@ -445,6 +449,7 @@ function M.show(fm, mode)
             rows[#rows + 1] = per_page_row
         end
         rows[#rows + 1] = sort_row
+        if mode == "normal" then rows[#rows + 1] = home_row end
         local sections = { ActionSheet.list(rows) }
         local toggles  = viewToggles()
         if #toggles > 0 then sections[#sections + 1] = ActionSheet.list(toggles) end
@@ -593,10 +598,38 @@ function M.show(fm, mode)
         }
     end
 
+    -- The home folder page: its choice, which leaves the sheet, and its lock.
+    local function homePage()
+        local locked = HomeFolder.isLocked()
+        return { ActionSheet.list{
+            {
+                text     = _("Choose folder…"),
+                value    = HomeFolder.label(),
+                callback = function()
+                    win:close()
+                    HomeFolder.choose()
+                end,
+            },
+            {
+                text     = _("Lock home folder"),
+                toggle   = locked,
+                enabled  = HomeFolder.get() ~= nil,
+                callback = function()
+                    HomeFolder.setLocked(not locked)
+                    win:update{ sections = homePage() }
+                end,
+            },
+        } }
+    end
+
+    home_row.callback = function()
+        win:showPage{ title = _("Home folder"), icon = "home", sections = homePage() }
+    end
+
     refreshRows()
     win = ActionSheet.show{
         name     = "sui_win_sort",
-        title    = _("View and sort"),
+        title    = mode == "normal" and _("Library") or _("View and sort"),
         icon     = "sort",
         flow     = true,
         sections = rootSections(),

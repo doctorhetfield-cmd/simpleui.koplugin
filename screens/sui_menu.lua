@@ -3274,6 +3274,51 @@ SimpleUIPlugin._buildMenus = function(self)
         }
     end
 
+    -- "Home Folder": the chooser and the lock, with the folder's name as value.
+    local function makeHomeFolderItem(ctx_menu)
+        local HomeFolder = require("features/library/sui_home_folder")
+
+        return {
+            text           = _("Home Folder"),
+            value_func     = HomeFolder.label,
+            mandatory_func = HomeFolder.label,
+            separator      = true,
+            sub_item_table_func = function()
+                local lock = {
+                    text           = _("Lock home folder"),
+                    keep_menu_open = true,
+                    checked_func   = HomeFolder.isLocked,
+                    callback       = function() HomeFolder.setLocked(not HomeFolder.isLocked()) end,
+                }
+                -- The settings window hides rows with enabled_func false, so
+                -- it gets `dim` instead.
+                if ctx_menu and ctx_menu.is_sui then
+                    lock.dim = HomeFolder.get() == nil or nil
+                else
+                    lock.enabled_func = function() return HomeFolder.get() ~= nil end
+                end
+                return {
+                    {
+                        text           = _("Choose folder…"),
+                        value_func     = HomeFolder.label,
+                        mandatory_func = HomeFolder.label,
+                        keep_menu_open = true,
+                        callback       = function(touchmenu)
+                            HomeFolder.choose(function()
+                                if ctx_menu and ctx_menu.refresh then
+                                    ctx_menu.refresh()
+                                elseif touchmenu and touchmenu.updateItems then
+                                    touchmenu:updateItems()
+                                end
+                            end)
+                        end,
+                    },
+                    lock,
+                }
+            end,
+        }
+    end
+
     -- Library settings: what the library is made of, how it is browsed and
     -- how its covers and folders look.
     local function makeLibraryMenuItems(ctx_menu)
@@ -3281,6 +3326,7 @@ SimpleUIPlugin._buildMenus = function(self)
         if not ok_fc or not FC then return {} end
 
         return {
+            makeHomeFolderItem(ctx_menu),
             -- ── Custom Covers ───────────────────────────────────────────
             {
                 text           = _("Custom Covers"),

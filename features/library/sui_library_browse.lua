@@ -834,6 +834,29 @@ local function _installPatches()
     if not state then return end
 
     do
+        local orig = FileChooser.init
+        HookState.add(state, FileChooser, "init", function(fc)
+            -- A rotation rebuilds the file manager's chooser on the path it
+            -- shows. The native init opens the home folder for a path that is
+            -- not on disk, so a virtual view is put back before it is listed.
+            local FM   = _getFileManager()
+            local fm   = fc.name == "filemanager" and FM and FM.instance
+            local old  = fm and fm.file_chooser
+            local path = fc.path
+            if not (old and old.path == path and VirtualPath.isVirtual(path)) then return orig(fc) end
+            local own_refresh = rawget(fc, "refreshPath")
+            fc.refreshPath = function() end
+            local ok, err = pcall(orig, fc)
+            fc.refreshPath = own_refresh
+            if not ok then error(err, 0) end
+            fc.path = path
+            fc._browse_by_meta_entry_path = old._browse_by_meta_entry_path
+            fc._sui_leaf_origin = old._sui_leaf_origin
+            if not fc._sui_lazy_listing then fc:refreshPath() end
+        end)
+    end
+
+    do
         local orig = FileChooser.genItemTableFromPath
         HookState.add(state, FileChooser, "genItemTableFromPath", function(fc, path)
             if VirtualPath.isVirtual(path) then
@@ -854,7 +877,7 @@ local function _installPatches()
             end
             if not VirtualPath.isVirtual(path) then
                 local t = orig(fc, dirs, fls, path)
-                if t[1] and t[1].path and t[1].path:find("/..$") then
+                if t[1] and t[1].path and t[1].path:find("/%.%.$") then
                     t[1].path = path .. "/.."
                 end
                 return t

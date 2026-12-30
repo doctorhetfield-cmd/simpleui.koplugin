@@ -660,9 +660,15 @@ local function _titleStops(tb)
 end
 
 -- Removes the title bar rows set earlier from the host's layout and returns
--- how many there were, keeping the selection on the same list item.
+-- how many there were, keeping the selection on the same list item. A title
+-- control that was focused gives up its ring.
 local function _dropTitleRows(host)
     local state, layout = host._sui_tb_focus, host.layout
+    for row in pairs(state.rows) do
+        for _i, widget in ipairs(row) do
+            if widget._sui_focused then widget:onUnfocus() end
+        end
+    end
     local dropped = 0
     while layout[1] and state.rows[layout[1]] do
         table.remove(layout, 1)
