@@ -100,6 +100,13 @@ local function _openBookSettings(filepath)
     return ds, false
 end
 
+-- Brings the library in line with a status written to the sidecar: the cached
+-- status it sorts by, then its listing.
+local function _syncLibraryStatus(filepath, status)
+    require("ui/widget/booklist").setBookInfoCacheProperty(filepath, "status", status)
+    require("infra/patches/sui_nav_state").relistWhenExposed()
+end
+
 -- Applies `mutate(summary)` to the summary of `filepath` and flushes it,
 -- unless `mutate` returns false (nothing to change). The stats provider is
 -- then told the book changed, so the counts, the ledger and the screens
@@ -110,10 +117,12 @@ local function _updateSummary(filepath, mutate)
     if not ds then return false end
 
     local summary = ds:readSetting("summary") or {}
+    local old_status = summary.status
     if mutate(summary) ~= false then
         ds:saveSetting("summary", summary)
         ds:flush()
     end
+    if summary.status ~= old_status then _syncLibraryStatus(filepath, summary.status) end
 
     local Finished = package.loaded["infra/stats/sui_stats_finished"]
     if Finished then
@@ -165,7 +174,7 @@ local function _setBookStatus(filepath, status, drop_completion)
     summary.status = status
     if drop_completion then summary.date_finished = nil end
     require("apps/filemanager/filemanagerutil").saveSummary(ds, summary)
-    require("ui/widget/booklist").setBookInfoCacheProperty(filepath, "status", status)
+    _syncLibraryStatus(filepath, status)
 
     local Finished = package.loaded["infra/stats/sui_stats_finished"]
     if Finished then

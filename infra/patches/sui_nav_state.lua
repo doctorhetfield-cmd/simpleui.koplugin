@@ -162,6 +162,16 @@ end
 
 M.materializeLazyListing = _materializeLazyListing
 
+-- Lists the live file manager's folder again after a book was changed from a
+-- window or screen over it: at once when no fullscreen widget covers the file
+-- manager, else when it is exposed.
+function M.relistWhenExposed()
+    local fm = liveFM()
+    if not (fm and fm.file_chooser) then return end
+    fm.file_chooser._sui_lazy_listing = true
+    if not _fileManagerCovered(fm) then _materializeLazyListing() end
+end
+
 -- Marks file manager `fm` as navigated on purpose, so the screen reopen that
 -- a close in this same tick schedules leaves the screen closed. The mark is
 -- dropped the tick after next, once that reopen has run; a newer mark is kept.

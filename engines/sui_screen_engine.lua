@@ -1842,6 +1842,7 @@ function ScreenWidget:_showBookHoldDialog(fp, mod_id)
             -- new percent/summary for Cover Deck + book-grid badges/bars.
             self_ref._cached_books_state = nil
             self_ref._ctx_cache          = nil
+            require("infra/patches/sui_nav_state").relistWhenExposed()
             self_ref:_refreshImmediate(true)
         end,
         -- Rows that navigate inside the file browser (e.g. "More by <Author>")

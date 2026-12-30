@@ -141,7 +141,7 @@ local function buildResultRows(ctx, results)
                 local ok, BookHoldDialog = pcall(require, "features/library/sui_book_hold_dialog")
                 if ok and BookHoldDialog then
                     BookHoldDialog.show(item.fullpath, {
-                        refresh_fn = function() end,
+                        refresh_fn = require("infra/patches/sui_nav_state").relistWhenExposed,
                         reveal_fn  = function() ctx.repaint() end,
                     })
                 end
