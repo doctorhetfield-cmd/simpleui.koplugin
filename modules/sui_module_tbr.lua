@@ -52,7 +52,6 @@ local SourceMenu = require("features/sui_source_menu")
 local TBR_MAX       = 5
 local TBR_SETTING   = "simpleui_tbr_list"    -- G_reader_settings key (kept in sync)
 local TBR_COLL_NAME = "To Be Read"      -- KOReader collection name for the TBR list
-local TBR_SORT_STATE  = "simpleui_tbr_sort_state"  -- last applied Sort mode (see GridRenderer.makeSortMenuItem)
 
 -- Setting key for the "auto-remove on finish" toggle (see extraMenuItemsAfter
 -- below and features/library/sui_book_status_patches.lua's _onStatusChanged). Defaults to on via
@@ -120,26 +119,7 @@ pcall(_migrate)
 -- Returns an ordered array of filepaths from RC (or G_reader_settings fallback).
 local function getTBRList()
     local RC = getRC()
-    if RC then
-        -- Not calling RC:_read() — it destructively reloads rc.coll from
-        -- disk and can wipe an in-memory-only collection (e.g. one just
-        -- created via the native Collections UI but not yet saved). This
-        -- function runs on nearly every repaint, so a single stray write to
-        -- collection.lua elsewhere (e.g. a TBR sync) was enough to trigger
-        -- the wipe on the very next call.
-        local coll = RC.coll and RC.coll[TBR_COLL_NAME]
-        if not coll then return {} end
-        local items = {}
-        for _, item in pairs(coll) do
-            if lfs.attributes(item.file, "mode") == "file" then
-                items[#items + 1] = item
-            end
-        end
-        table.sort(items, function(a, b) return (a.order or 0) < (b.order or 0) end)
-        local fps = {}
-        for _, item in ipairs(items) do fps[#fps + 1] = item.file end
-        return fps
-    end
+    if RC then return GridRenderer.getCollectionFileList(TBR_COLL_NAME) end
     -- Fallback
     local raw = SUISettings:readSetting(TBR_SETTING)
     if type(raw) ~= "table" then return {} end
@@ -165,7 +145,7 @@ end
 local function isTBR(filepath)
     local RC = getRC()
     if RC then
-        -- Not calling RC:_read() — see note in getTBRList() above.
+        -- Not calling RC:_read() — see note in GridRenderer.listAllCollectionNames().
         local coll = RC.coll and RC.coll[TBR_COLL_NAME]
         if not coll then return false end
         local ok_fu, ffiUtil = pcall(require, "ffi/util")
@@ -200,7 +180,7 @@ local function addTBR(filepath)
 
     local RC = getRC()
     if RC then
-        -- Not calling RC:_read() — see note in getTBRList() above.
+        -- Not calling RC:_read() — see note in GridRenderer.listAllCollectionNames().
         if not (RC.coll and RC.coll[TBR_COLL_NAME]) then
             RC:addCollection(TBR_COLL_NAME)
         end
@@ -236,7 +216,7 @@ end
 local function removeTBR(filepath)
     local RC = getRC()
     if RC then
-        -- Not calling RC:_read() — see note in getTBRList() above.
+        -- Not calling RC:_read() — see note in GridRenderer.listAllCollectionNames().
         local coll = RC.coll and RC.coll[TBR_COLL_NAME]
         if coll then
             local ffiUtil = require("ffi/util")
@@ -260,10 +240,7 @@ end
 
 -- ── Sort and Arrange ────────────────────────────────────────────────
 local function arrangeMenuItems(ctx_menu)
-    return SourceMenu.collectionItems(ctx_menu, "tbr", nil, {
-        sort      = SourceMenu.keyedState(TBR_SORT_STATE),
-        separator = true,
-    })
+    return SourceMenu.collectionItems(ctx_menu, "tbr", nil, { separator = true })
 end
 
 -- ── extra_menu_items_after — auto-remove-on-finish toggle ──────────────────

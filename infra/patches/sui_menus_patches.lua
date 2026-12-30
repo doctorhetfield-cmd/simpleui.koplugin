@@ -251,7 +251,23 @@ function M.patchCollections()
                 rc_self:write({ [coll_name] = true })
                 count = count + added
             end
+            -- The collection is about to be listed: bring its sort up to date.
+            if is_showing then
+                local ok3, err = pcall(function()
+                    require("engines/sui_book_grid").orderedCollectionItems(coll_name)
+                end)
+                if not ok3 then logger.warn("simpleui: collection sort:", tostring(err)) end
+            end
             return count
+        end)
+    end
+
+    -- An order set in KOReader's own arrange window ends the sort in force.
+    if type(RC.updateCollectionOrder) == "function" then
+        local orig_update_order = RC.updateCollectionOrder
+        HookState.add(state, RC, "updateCollectionOrder", function(rc_self, coll_name, ...)
+            orig_update_order(rc_self, coll_name, ...)
+            require("engines/sui_book_grid").clearCollectionSort(coll_name)
         end)
     end
 

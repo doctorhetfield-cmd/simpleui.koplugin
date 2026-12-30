@@ -1361,6 +1361,23 @@ function SimpleUIPlugin:onCloseDocument()
         end
     end
 
+    -- A collection sorted by reading progress may show the closed book in
+    -- another place, in any module that lists its books.
+    local GridRenderer = package.loaded["engines/sui_book_grid"]
+    local progress_sort = GridRenderer ~= nil and GridRenderer.inProgressSort(closed_fp)
+    if progress_sort then
+        for _, id in ipairs(screen_ids) do
+            local inst = ScreenEngine.alive(id)
+            if inst then
+                inst._cached_books_state = nil
+            else
+                ScreenEngine.setCachedBooksState(id, nil)
+            end
+            needs_refresh_for[id] = true
+            any_needs_refresh = true
+        end
+    end
+
     Perf.mark("onCloseDocument invalidation done")
     if not any_needs_refresh then return end
 
@@ -1370,7 +1387,7 @@ function SimpleUIPlugin:onCloseDocument()
     -- never call prefetchBooks, so no sidecar work is needed for them.
     -- Guard: only invalidate surgically when closed_fp is known; a nil fp would
     -- flush the entire cache, discarding valid entries for all other books.
-    local any_book_mod_active = any_currently_active or any_coverdeck_active
+    local any_book_mod_active = any_currently_active or any_coverdeck_active or progress_sort
     if any_book_mod_active and closed_fp then
         local SH = package.loaded["modules/sui_module_books_shared"]
         if SH and SH.invalidateSidecarCache then
@@ -1382,7 +1399,7 @@ function SimpleUIPlugin:onCloseDocument()
     -- narrowest refresh that covers what changed on that particular screen.
     for _, id in ipairs(screen_ids) do
         if needs_refresh_for[id] then
-            local book_mod_active = currently_active_for[id] or coverdeck_active_for[id]
+            local book_mod_active = currently_active_for[id] or coverdeck_active_for[id] or progress_sort
             local inst = ScreenEngine.alive(id)
             if inst then
                 if is_reload then

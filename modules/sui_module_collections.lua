@@ -134,16 +134,8 @@ end
 
 -- Book paths of a collection, in the order of the collection.
 local function getCollectionFiles(coll_name)
-    local rc = getRC()
-    local coll = rc and rc.coll and rc.coll[coll_name]
-    if not coll then return {} end
-    local entries = {}
-    for fp, info in pairs(coll) do
-        entries[#entries + 1] = { filepath = fp, order = (type(info) == "table" and info.order) or 9999 }
-    end
-    table.sort(entries, function(a, b) return a.order < b.order end)
     local files = {}
-    for i, entry in ipairs(entries) do files[i] = entry.filepath end
+    for i, item in ipairs(GridRenderer.orderedCollectionItems(coll_name)) do files[i] = item.file end
     return files
 end
 

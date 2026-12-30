@@ -847,31 +847,9 @@ local function buildTBRFps(ctx)
 end
 
 local function buildCollectionFps(coll_name, ctx, show_fin)
-    local ok_rc, rc = pcall(require, "readcollection")
-    if not (ok_rc and rc) then return {} end
-    -- Read the in-process singleton directly, without rc:_read(): that call
-    -- reloads collections from disk and can wipe in-memory-only changes the
-    -- native Collections UI hasn't flushed yet.
-    local coll = rc.coll and rc.coll[coll_name]
-    if not coll then return {} end
-
-    local list = {}
-    local lfs = require("libs/libkoreader-lfs")
-    for fp, info in pairs(coll) do
-        local ok_attr, attr = pcall(lfs.attributes, fp, "mode")
-        local exists = ok_attr and attr == "file"
-        if exists and (show_fin or not _isBookDone(ctx, fp)) then
-            list[#list + 1] = {
-                filepath = fp,
-                order = (type(info) == "table" and info.order) or 9999
-            }
-        end
-    end
-    table.sort(list, function(a, b) return (a.order or 9999) < (b.order or 9999) end)
-
     local raw_fps = {}
-    for i = 1, #list do
-        raw_fps[i] = list[i].filepath
+    for _i, fp in ipairs(require("engines/sui_book_grid").getCollectionFileList(coll_name)) do
+        if show_fin or not _isBookDone(ctx, fp) then raw_fps[#raw_fps + 1] = fp end
     end
     return _prioritizeCurrent(raw_fps, ctx.current_fp)
 end

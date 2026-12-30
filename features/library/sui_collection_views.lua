@@ -37,20 +37,12 @@ function M.usesPerPage()
     return TabViews.isListView(view) and (view ~= ROWS_VIEW or CollectionRows.isActive())
 end
 
--- Book paths of a collection in its order; books without one go last, by path.
+-- Book paths of a collection in its order.
 local function _bookPaths(name)
-    local books = {}
-    for _file, book in pairs(require("readcollection").coll[name] or {}) do books[#books + 1] = book end
-    table.sort(books, function(a, b)
-        if a.order ~= b.order then
-            if not a.order then return false end
-            if not b.order then return true end
-            return a.order < b.order
-        end
-        return a.file < b.file
-    end)
     local paths = {}
-    for i, book in ipairs(books) do paths[i] = book.file end
+    for i, item in ipairs(require("engines/sui_book_grid").orderedCollectionItems(name)) do
+        paths[i] = item.file
+    end
     return paths
 end
 
