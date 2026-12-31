@@ -16,6 +16,8 @@ if ok_bytecode then
     end)
 end
 
+require("infra/sui_jit_pause").begin(jit, G_reader_settings, UIManager)
+
 -- Each simpleui module captures its own local translation proxy from sui_i18n.
 -- The native package.loaded["gettext"] is never wrapped or replaced, which
 -- prevents state-mutation conflicts with other plugins.
