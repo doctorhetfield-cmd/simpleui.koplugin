@@ -14,8 +14,8 @@
 --   * only while the file manager is the active environment, never over a
 --     book or over a Simple UI window;
 --   * never a dialog anchored to a widget, a non-dismissable one, one with
---     added widgets, one with addressable buttons (`id`), or one flagged
---     `sui_native = true`.
+--     added widgets, one with addressable buttons (`id`) other than "close"
+--     and those with a `sui_row`, or one flagged `sui_native = true`.
 -- Everything else is shown as usual.
 --
 -- What the sheet keeps of the dialog: its buttons, title, `sui_icon`,
@@ -34,6 +34,10 @@
 --     others get the icon their text maps to. A group of cells shows icons
 --     only when at least half of its actions have one.
 --   * A native separator row starts a new section.
+--   * A button alone in its row that carries a `sui_row` (a row of button specs)
+--     is drawn as that row: the choices it would open are offered directly.
+--   * Buttons that share a `sui_group` form one block of segments, as the
+--     choices of a group do.
 --   * The first line of the title is the sheet title; further lines are the
 --     sheet message. A dialog may set `sui_icon` to give the sheet a header
 --     icon.
@@ -88,9 +92,6 @@ local NativeSheets = {}
 local SHEET_NAME = "sui_win_native_dialog"
 local CHECK_MARK = "\u{2713}"
 
--- Most segments in one row of a group.
-local SEGMENTS_PER_ROW = 3
-
 -- Native dialog → proxy { widget, window, choices, holding }. Present while the
 -- sheet standing in for the dialog is open; `widget` is the dialog the sheet
 -- currently stands for.
@@ -120,12 +121,17 @@ local function isSimpleUIWindowOpen()
     return #SUIWindow._open_instances > 0
 end
 
+-- The row a sheet draws for `row`: the one its only button stands for, if any.
+local function expandRow(row)
+    return #row == 1 and row[1].sui_row or row
+end
+
 -- True when `buttons` holds text buttons only, at least one, none addressable.
 local function hasPlainButtons(buttons)
     local count = 0
     for _i, row in ipairs(buttons) do
         if type(row) ~= "table" then return false end
-        for _j, spec in ipairs(row) do
+        for _j, spec in ipairs(expandRow(row)) do
             if spec.icon or (spec.id and spec.id ~= "close") then return false end
             if spec.text or spec.text_func then count = count + 1 end
         end
@@ -255,18 +261,6 @@ local function segmentsSection(items)
     return { type = "segments", items = items }
 end
 
--- Splits `items` into the fewest rows of at most SEGMENTS_PER_ROW, as even as
--- possible.
-local function segmentRows(items)
-    local row_count = math.ceil(#items / SEGMENTS_PER_ROW)
-    local row_size  = math.ceil(#items / row_count)
-    local rows = {}
-    for first = 1, #items, row_size do
-        rows[#rows + 1] = { _unpack(items, first, math.min(first + row_size - 1, #items)) }
-    end
-    return rows
-end
-
 -- Drops the icons of a group of rows unless at least half of its items have
 -- one, so an icon never stands alone.
 local function pruneIcons(rows)
@@ -296,7 +290,7 @@ local function expandGroups(sections)
     for _i, section in ipairs(sections) do
         if section.type == "group" then
             table.sort(section.items, function(a, b) return a.rank < b.rank end)
-            for _j, items in ipairs(segmentRows(section.items)) do
+            for _j, items in ipairs(ActionSheet.segmentRows(section.items)) do
                 expanded[#expanded + 1] = segmentsSection(items)
             end
         else
@@ -330,7 +324,7 @@ local function buildSections(buttons)
     end
 
     for _i, row in ipairs(buttons) do
-        local items = toItems(row)
+        local items = toItems(expandRow(row))
         local group = items[1] and items[1].group
         if group then
             -- A group takes the place of its first row.
@@ -378,8 +372,10 @@ local function applyChoice(copy, choice)
     copy.checked_func  = choice.checked
     copy.sui_keep_open = choice.keep_open
     copy.sui_toggle    = choice.toggle
-    copy.sui_group     = choice.group
-    copy.sui_rank      = choice.rank
+    if choice.group then
+        copy.sui_group = choice.group
+        copy.sui_rank  = choice.rank
+    end
     if choice.text then
         copy.text, copy.text_func = choice.text, nil
     end
@@ -391,7 +387,7 @@ local function annotate(buttons, resolve)
     local result = {}
     for i, row in ipairs(buttons) do
         result[i] = {}
-        for j, spec in ipairs(row) do
+        for j, spec in ipairs(expandRow(row)) do
             local copy = {}
             for key, value in pairs(spec) do copy[key] = value end
             local text = spec.text_func and spec.text_func() or spec.text

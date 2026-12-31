@@ -78,17 +78,17 @@ function M.patchBookInfoNavigation()
 end
 
 -- ---------------------------------------------------------------------------
--- Status changes: wrap filemanagerutil.genStatusButtonsRow (and
--- genMultipleStatusButtonsRow) so that marking a book as finished/reading/
--- abandoned from the library goes through the same reaction as every other
--- status change (see _onStatusChanged).
+-- Status changes: wrap filemanagerutil.genStatusButtonsRow, genStatusButton
+-- (only in KOReader versions that have it) and genMultipleStatusButtonsRow so
+-- that setting the status of a book from the library goes through the same
+-- reaction as every other status change (see _onStatusChanged).
 --
 -- Setting the status from the library writes the sidecar directly via
 -- filemanagerutil.saveSummary and no event is broadcast, so without this the
 -- finished-books ledger and the stats would only catch up on the next reading
 -- session.
 --
--- Strategy: wrap both generators so that each status-button callback, after
+-- Strategy: wrap the generators so that each status-button callback, after
 -- doing its own work, runs _onStatusChanged before the original
 -- caller_callback.
 -- ---------------------------------------------------------------------------
@@ -122,6 +122,30 @@ end
 
 local STATUS_BUTTONS_STATE = "_simpleui_status_buttons"
 
+-- Marks the buttons of a row as one block of segments, which a sheet splits
+-- into even rows (see NativeSheets).
+local function _asGroup(row)
+    for rank, button in ipairs(row) do
+        button.sui_group, button.sui_rank = "status", rank
+    end
+    return row
+end
+
+-- `caller_callback` preceded by the reaction to the new status of the book.
+local function _withReaction(doc_settings_or_file, caller_callback)
+    -- Resolve the filepath once, before the buttons are built.
+    local file
+    if type(doc_settings_or_file) == "table" then
+        file = doc_settings_or_file:readSetting("doc_path")
+    else
+        file = doc_settings_or_file
+    end
+    return function()
+        if file then _onStatusChanged(file) end
+        if caller_callback then caller_callback() end
+    end
+end
+
 function M.patchStatusButtons()
     local ok_util, fmutil = pcall(require, "apps/filemanager/filemanagerutil")
     if not ok_util or not fmutil then return end
@@ -142,19 +166,21 @@ function M.patchStatusButtons()
     local orig_gen_row = fmutil.genStatusButtonsRow
 
     fmutil.genStatusButtonsRow = function(doc_settings_or_file, caller_callback)
-        -- Resolve the filepath once, before the buttons are built.
-        local file
-        if type(doc_settings_or_file) == "table" then
-            file = doc_settings_or_file:readSetting("doc_path")
-        else
-            file = doc_settings_or_file
-        end
+        return _asGroup(orig_gen_row(doc_settings_or_file,
+            _withReaction(doc_settings_or_file, caller_callback)))
+    end
 
-        local wrapped_callback = function()
-            if file then _onStatusChanged(file) end
-            if caller_callback then caller_callback() end
-        end
-        return orig_gen_row(doc_settings_or_file, wrapped_callback)
+    -- ── genStatusButton ────────────────────────────────────────────────────
+    -- A single button that opens a list of the statuses. It also carries the
+    -- row of status buttons, which a sheet offers instead of the list.
+    local orig_gen_button = fmutil.genStatusButton
+    if orig_gen_button then
+        HookState.add(state, fmutil, "genStatusButton", function(doc_settings_or_file, caller, caller_callback)
+            local button = orig_gen_button(doc_settings_or_file, caller,
+                _withReaction(doc_settings_or_file, caller_callback))
+            button.sui_row = fmutil.genStatusButtonsRow(doc_settings_or_file, caller_callback)
+            return button
+        end)
     end
 
     -- ── genMultipleStatusButtonsRow ────────────────────────────────────────
@@ -174,7 +200,7 @@ function M.patchStatusButtons()
             end
             if caller_callback then caller_callback() end
         end
-        return orig_gen_multi(files, wrapped_callback, button_disabled)
+        return _asGroup(orig_gen_multi(files, wrapped_callback, button_disabled))
     end
     HookState.track(state, {
         { fmutil, "genStatusButtonsRow", orig_gen_row },

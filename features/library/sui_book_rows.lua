@@ -5,7 +5,7 @@
 -- Public API:
 --   BookRows.progressText(book_info, pages, settings)   -- "4 %", "Finished – 3 pages", nil
 --   BookRows.barFraction(book_info)                     -- 0..1 reading fraction
---   BookRows.barText(book_info, pages, settings)        -- "10%", "On hold", "Finished", ...
+--   BookRows.barText(book_info, pages, settings)        -- "10%", "On hold", "Abandoned", "Finished", ...
 --   BookRows.dotsFilled(fraction, count)                -- read dots of a dotted bar
 --   BookRows.fileInfoText(filetype, size, annotated, no_provider)
 --   BookRows.seriesLine(series, index)                  -- "NAME - 2"
@@ -33,9 +33,9 @@ function M.barFraction(book_info)
 end
 
 -- Short progress text shown next to the bar: "10%" (also "0%" for a book never
--- opened), "On hold" or "Finished". `settings` ({ pages_read, pages_left },
+-- opened), "On hold", "Abandoned" or "Finished". `settings` ({ pages_read, pages_left },
 -- optional) follows the file browser: pages read ("50/503") replace the
--- percentage and follow "On hold" ("On hold · 50/503"); pages left
+-- percentage and follow a status ("On hold · 50/503"); pages left
 -- (", 453 to read") are appended.
 function M.barText(book_info, pages, settings)
     local status = book_info.status
@@ -44,10 +44,10 @@ function M.barText(book_info, pages, settings)
     local fraction = M.barFraction(book_info)
     local read = pages and _round(fraction * pages)
     local position = pages and (read .. "/" .. pages)
-    local held = status == "abandoned"
-    local text = held and _("On hold") or string.format("%d%%", math.floor(fraction * 100 + 0.5))
+    local label = status == "abandoned" and _("On hold") or status == "dnf" and _("Abandoned")
+    local text = label or string.format("%d%%", math.floor(fraction * 100 + 0.5))
     if settings.pages_read and position then
-        text = held and (text .. " · " .. position) or position
+        text = label and (text .. " · " .. position) or position
     end
     if pages and settings.pages_left then text = T(_("%1, %2 to read"), text, pages - read) end
     return text
@@ -62,11 +62,12 @@ end
 -- { pages_read = bool, pages_left = bool }.
 function M.progressText(book_info, pages, settings)
     local status, percent = book_info.status, book_info.percent_finished
-    if status == "complete" or status == "abandoned" then
-        local done = status == "complete"
-        if not pages then return done and _("Finished") or _("On hold") end
-        if done then return T(N_("Finished – 1 page", "Finished – %1 pages", pages), pages) end
-        return T(N_("On hold – 1 page", "On hold – %1 pages", pages), pages)
+    if status == "complete" then
+        return pages and T(N_("Finished – 1 page", "Finished – %1 pages", pages), pages) or _("Finished")
+    elseif status == "abandoned" then
+        return pages and T(N_("On hold – 1 page", "On hold – %1 pages", pages), pages) or _("On hold")
+    elseif status == "dnf" then
+        return pages and T(N_("Abandoned – 1 page", "Abandoned – %1 pages", pages), pages) or _("Abandoned")
     end
     if percent then
         if not pages then return string.format("%d %%", math.floor(100 * percent)) end

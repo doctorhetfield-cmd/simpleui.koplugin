@@ -35,6 +35,7 @@ local BD               = require("ui/bidi")
 local BookList         = require("ui/widget/booklist")
 local DocumentRegistry = require("document/documentregistry")
 local filemanagerutil  = require("apps/filemanager/filemanagerutil")
+local ActionSheet      = require("engines/sui_action_sheet")
 local SH               = require("modules/sui_module_books_shared")
 local UI               = require("infra/sui_core")
 local WindowStack      = require("infra/sui_window_stack")
@@ -190,11 +191,11 @@ end
 -- Sections
 -- ---------------------------------------------------------------------------
 
--- Status segments. The current status is the one whose button the generator
--- disables. Choosing a status refreshes the caller and redraws the segments,
--- the sheet stays open.
-local function statusSection(ctx)
-    local section = { type = "segments", items = {} }
+-- Status segments, one section per row. The current status is the one whose
+-- button the generator disables. Choosing a status refreshes the caller and
+-- redraws the segments, the sheet stays open.
+local function statusSections(ctx)
+    local sections = {}
 
     local function load()
         local items = filemanagerutil.genStatusButtonsRow(ctx.state, function()
@@ -205,11 +206,14 @@ local function statusSection(ctx)
         for _i, item in ipairs(items) do
             item.selected = item.enabled == false
         end
-        section.items = items
+        for i, row in ipairs(ActionSheet.segmentRows(items)) do
+            sections[i] = sections[i] or { type = "segments" }
+            sections[i].items = row
+        end
     end
 
     load()
-    return section
+    return sections
 end
 
 local function openWithItem(ctx)
@@ -370,7 +374,7 @@ function M.show(file, opts)
         sections[#sections + 1] = { type = "tiles", items = clipboard }
     end
     if ctx.is_book then
-        sections[#sections + 1] = statusSection(ctx)
+        for _i, section in ipairs(statusSections(ctx)) do sections[#sections + 1] = section end
     end
     local registered = registeredRows(ctx)
     local delete = ctx.file_manager and #clipboard == 0 and Rows.deleteItem(ctx) or nil

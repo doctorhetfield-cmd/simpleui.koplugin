@@ -51,6 +51,7 @@ local VerticalSpan    = require("ui/widget/verticalspan")
 local _ = require("infra/sui_i18n").translate
 
 local Config      = require("infra/sui_config")
+local BookStatus  = require("infra/sui_book_status")
 local Focus       = require("engines/sui_focus")
 local PageNav     = require("engines/sui_page_nav")
 local SectionLabel = require("engines/sui_section_label")
@@ -501,7 +502,7 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
     -- Progress uses the shared builder so the bookmark matches single-cover
     -- modules (Currently Reading, Coverdeck) exactly.
     local has_progress = cfg.show_progress
-        and ((bd.percent or 0) > 0 or bd.status == "complete" or bd.status == "abandoned")
+        and ((bd.percent or 0) > 0 or BookStatus.isMarked(bd.status))
     if has_progress then
         local color = cfg.progress_color
         local eff_size = math.max(8, math.floor(cell_min * 0.14 * corner_badge_scale))

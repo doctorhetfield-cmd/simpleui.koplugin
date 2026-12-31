@@ -14,6 +14,7 @@ local Screen          = Device.screen
 local lfs             = require("libs/libkoreader-lfs")
 local util            = require("util")
 local Config          = require("infra/sui_config")
+local BookStatus      = require("infra/sui_book_status")
 local SUIStyle        = require("features/sui_style")
 local CoverPlaceholder = require("engines/sui_cover_placeholder")
 local VirtualPaths     = require("infra/sui_virtual_paths")
@@ -336,7 +337,7 @@ local function _resolveProgressBadgeColor(color)
 end
 
 function SH.progressBadgeDesc(bd, eff_size, color)
-    local has_progress = (bd.percent or 0) > 0 or bd.status == "complete" or bd.status == "abandoned"
+    local has_progress = (bd.percent or 0) > 0 or BookStatus.isMarked(bd.status)
     if not has_progress then return nil end
     local CW = getCoverWidgets()
     if not CW then return nil end
@@ -708,7 +709,7 @@ function SH.getBookData(filepath, prefetched)
         ignore_meta = ignore_meta or false,
         pages       = pages,
         avg_time    = _avgPageTime(filepath, data),
-        status      = type(summary) == "table" and summary.status or nil, -- "complete" | "abandoned" | nil
+        status      = type(summary) == "table" and summary.status or nil, -- see infra/sui_book_status
     }
 end
 

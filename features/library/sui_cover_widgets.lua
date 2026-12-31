@@ -350,7 +350,10 @@ function CoverWidgets.buildProgressBadgeDesc(eff_size, status, percent_finished,
         content = "complete"
     elseif status == "abandoned" then
         content = "abandoned"
-        text_widget = fitIcon("\u{EAE3}")
+        text_widget = fitIcon(SUIStyle.ICON.on_hold)
+    elseif status == "dnf" then
+        content = "dnf"
+        text_widget = fitIcon(SUIStyle.ICON.close)
     elseif require("features/sui_cover_elements").getProgressContent() == "icon" then
         content = "reading"
         text_widget = fitIcon(require("infra/sui_config").nerdIconChar("nerd:EB09"))

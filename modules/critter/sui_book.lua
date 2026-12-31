@@ -21,7 +21,8 @@ function Book.facts(title, fraction, last_read, now)
     }
 end
 
---- Facts (see Book.facts) of the book read last, nil when there is none.
+--- Facts (see Book.facts) of the book read last, nil when there is none or it
+--- was finished or abandoned.
 function Book.current(now)
     local ReadHistory = package.loaded["readhistory"] or require("readhistory")
     local hist = ReadHistory and ReadHistory.hist
@@ -31,7 +32,7 @@ function Book.current(now)
         if entry.file and not SH.isHiddenEntry(entry)
                 and lfs.attributes(entry.file, "mode") == "file" then
             local book = SH.getBookData(entry.file)
-            if book.status == "complete" then return nil end
+            if book.status == "complete" or book.status == "dnf" then return nil end
             return Book.facts(book.title, book.percent, entry.time, now)
         end
     end

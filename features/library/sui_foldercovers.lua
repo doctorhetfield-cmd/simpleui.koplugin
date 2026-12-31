@@ -1315,6 +1315,8 @@ function M.install()
     if not MosaicMenuItem then return end
     if rawget(MosaicMenuItem, MOSAIC_STATE) then return end
 
+    local BookStatus = require("infra/sui_book_status")
+
     local ok_bim, BookInfoManager = pcall(require, "bookinfomanager")
     if not ok_bim or not BookInfoManager then return end
 
@@ -1489,7 +1491,7 @@ function M.install()
             -- may have set it to false incorrectly. Re-apply the exact condition
             -- from mosaicmenu.lua; only force true, never false.
             if not self.show_progress_bar and self.percent_finished
-                    and self.status ~= "complete"
+                    and self.status ~= "complete" and self.status ~= "dnf"
                     and BookInfoManager:getSetting("show_progress_in_mosaic") then
                 self.show_progress_bar = true
             end
@@ -1569,14 +1571,13 @@ function M.install()
                     "#" .. series_index, false, cell_min, badges.color_series, false, badge_scale)
             end
 
+            -- A book counts as opened whenever percent_finished is non-nil (even
+            -- 0%, not yet advanced past page 1) or its status is a marked one.
+            local opened = self.percent_finished ~= nil or BookStatus.isMarked(self.status)
+
             -- Progress bookmark: only for books that have been opened.
             if self._fc_overlay_progress then
-                -- Show the progress badge whenever percent_finished is non-nil
-                -- (even 0%), or status is complete/abandoned. This correctly
-                -- handles books opened but not yet advanced past page 1.
-                local has_progress = (self.percent_finished ~= nil)
-                    or (self.status == "complete") or (self.status == "abandoned")
-                if has_progress then
+                if opened then
                 local eff_size = math.max(8, math.floor(
                     math.min(self.width or 40, self.height or 40) * 0.14 * badge_scale))
                     local prog_desc = CoverWidgets.buildProgressBadgeDesc(
@@ -1586,15 +1587,13 @@ function M.install()
                 end
             end
 
-            -- "New" badge: unread books (percent_finished nil).
+            -- "New" badge: books never opened.
             -- The type is read once per update and stored on the item so paintTo
             -- doesn't need to read it on every frame.
             local _new_mode = badges.new_mode
             self._fc_new_mode = _new_mode
             if _new_mode then
-                local is_unread = (self.percent_finished == nil)
-                    and (self.status ~= "complete") and (self.status ~= "abandoned")
-                if is_unread then
+                if not opened then
                     self._fc_new_color = badges.color_new
                     if _new_mode == "badge" then
                         local cell_min = math.min(self.width or 40, self.height or 40)

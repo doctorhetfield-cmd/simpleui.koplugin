@@ -33,12 +33,19 @@ local BookList = require("ui/widget/booklist")
 local gettext  = require("gettext")
 local util     = require("util")
 
+local BookStatus   = require("infra/sui_book_status")
 local NativeSheets = require("features/dialogs/sui_native_sheets")
 
 local NativeChoices = {}
 
 local STATUS_GROUP = "status"
-local BOOK_STATUSES = { "reading", "abandoned", "complete" }
+local BOOK_STATUSES = BookStatus.list()
+
+-- The given statuses followed by the ones of a book.
+local function withBookStatuses(statuses)
+    for _i, status in ipairs(BOOK_STATUSES) do statuses[#statuses + 1] = status end
+    return statuses
+end
 
 -- True when `text` is `label`, optionally followed by a count in parentheses.
 local function hasLabel(text, label)
@@ -103,7 +110,7 @@ end
 --                    function(manager) -> the text of their button
 local FILTER_MODELS = {
     history = {
-        statuses    = { "all", "new", "deleted", "reading", "abandoned", "complete" },
+        statuses    = withBookStatuses{ "all", "new", "deleted" },
         has_status  = function(history, status) return history.filter == status end,
         is_filtered = function(history)
             return history.filter ~= "all"
@@ -122,7 +129,7 @@ local FILTER_MODELS = {
         },
     },
     collection = {
-        statuses        = { "all", "new", "reading", "abandoned", "complete" },
+        statuses        = withBookStatuses{ "all", "new" },
         toggle_statuses = true,
         reset_label     = "Reset all filters",
         has_status      = function(manager, status)

@@ -649,7 +649,8 @@ local STAT_MAP = {
     -- reason why they'd differ. The library cards above count it in their own way.
     status_unread    = { title = _("Library"), icon = "book", display_label = _("Books not started"),    value = function(s) return tostring(s.status_unread) end,    label = _("unread") },
     status_reading   = { title = _("Library"), icon = "book_open", display_label = _("Books in progress"),   value = function(s) return tostring(s.status_reading) end,   label = _("in progress") },
-    status_abandoned = { title = _("Library"), icon = "remove", display_label = _("Books abandoned"), value = function(s) return tostring(s.status_abandoned) end, label = _("abandoned") },
+    status_abandoned = { title = _("Library"), icon = "on_hold", display_label = _("Books on hold"), value = function(s) return tostring(s.status_abandoned) end, label = _("on hold") },
+    status_dnf       = { title = _("Library"), icon = "remove", display_label = _("Books abandoned"), value = function(s) return tostring(s.status_dnf) end, label = _("abandoned") },
 }
 
 -- Chart drawn on the detailed card of a stat.
@@ -660,7 +661,7 @@ for sid, kind in pairs(Catalog.CHART) do STAT_MAP[sid].chart = kind end
 -- instead of the DB/ReadHistory-backed fields above. Kept as its own set so
 -- callers can cheaply check "is a status_* card selected" without a table
 -- walk of STAT_MAP itself.
-local STATUS_STAT_IDS = { status_unread = true, status_reading = true, status_abandoned = true,
+local STATUS_STAT_IDS = { status_unread = true, status_reading = true, status_abandoned = true, status_dnf = true,
                           library_total = true, library_read = true, library_status = true,
                           library_piles = true }
 
@@ -799,6 +800,7 @@ local STAT_CHANGED_CAT = {
     status_unread    = "status",
     status_reading   = "status",
     status_abandoned = "status",
+    status_dnf       = "status",
     total_books = "books",
     books_year  = "books",
     projection  = "books",
@@ -830,7 +832,8 @@ local function changedCats(stat_id, mode)
 end
 
 -- Pool of the item picker, grouped by what the stats measure, built once at
--- module load, not on every menu open.
+-- module load, not on every menu open. The abandoned books are offered only in
+-- KOReader versions that have that status.
 local GROUP_TITLES = {
     time   = _("Reading time"),
     pages  = _("Pages read"),
@@ -840,9 +843,12 @@ local GROUP_TITLES = {
     habits = _("Habits"),
 }
 local _stat_pool = {}
+local _has_dnf = require("infra/sui_book_status").isSupported("dnf")
 for _, group in ipairs(Catalog.GROUPS) do
     for _, sid in ipairs(group.ids) do
-        _stat_pool[#_stat_pool+1] = { id = sid, label = STAT_MAP[sid].display_label, group = GROUP_TITLES[group.key] }
+        if sid ~= "status_dnf" or _has_dnf then
+            _stat_pool[#_stat_pool+1] = { id = sid, label = STAT_MAP[sid].display_label, group = GROUP_TITLES[group.key] }
+        end
     end
 end
 
@@ -901,7 +907,8 @@ local DERIVED = {
         return GoalPace.period(read, Goals.get("days_weekly"), week.today / 7)
     end,
     library_total = function(stats)
-        return stats.status_complete + stats.status_reading + stats.status_unread + stats.status_abandoned
+        return stats.status_complete + stats.status_reading + stats.status_unread
+            + stats.status_abandoned + stats.status_dnf
     end,
     library_to_read = function(stats)
         return stats.status_reading + stats.status_unread
@@ -962,6 +969,7 @@ local function _collectStats(ctx)
         status_unread    = (ctx.status_counts and ctx.status_counts.unread)    or 0,
         status_reading   = (ctx.status_counts and ctx.status_counts.reading)   or 0,
         status_abandoned = (ctx.status_counts and ctx.status_counts.abandoned) or 0,
+        status_dnf       = (ctx.status_counts and ctx.status_counts.dnf)       or 0,
         rec_sessions     = rec.sessions       or 0,
         rec_longest_secs = rec.longest_secs   or 0,
         rec_avg_secs     = rec.avg_secs       or 0,
@@ -1224,9 +1232,9 @@ local function _buildCardExtra(stat_id, stats, d, max_w, free_h, clr_blk, clr_su
 end
 
 -- Library ledger, a card of its own in every style: the number of books on the
--- title line, then a ruled line per status. The abandoned books get a line only
--- when there are some. A card too low for every line at the regular text size
--- loses the title line first, then the text shrinks.
+-- title line, then a ruled line per status. The books on hold and the abandoned
+-- ones get a line only when there are some. A card too low for every line at the
+-- regular text size loses the title line first, then the text shrinks.
 local function _buildLedger(stats, d, clr_blk, clr_sub, card_w, card_h, clr_accent)
     local rows = {
         { _("Library"),     stats.library_total },
@@ -1234,7 +1242,8 @@ local function _buildLedger(stats, d, clr_blk, clr_sub, card_w, card_h, clr_acce
         { _("In progress"), stats.status_reading },
         { _("Not started"), stats.status_unread },
     }
-    if stats.status_abandoned > 0 then rows[5] = { _("Abandoned"), stats.status_abandoned } end
+    if stats.status_abandoned > 0 then rows[#rows + 1] = { _("On hold"), stats.status_abandoned } end
+    if stats.status_dnf > 0 then rows[#rows + 1] = { _("Abandoned"), stats.status_dnf } end
     local inner_w = math.max(1, card_w - 2 * d.ledger_pad)
     local rows_h  = card_h - 2 * math.min(d.ledger_pad, math.floor(card_h * _LEDGER_PAD_PCT))
     local titled  = math.floor(rows_h / #rows) >= d.lbl_h

@@ -21,6 +21,7 @@
 
 local logger = require("logger")
 local Config = require("infra/sui_config")
+local BookStatus = require("infra/sui_book_status")
 local Perf   = require("infra/sui_perf")
 local Finished = require("infra/stats/sui_stats_finished")
 
@@ -294,12 +295,12 @@ local function longestStreak(snap, active, frozen, today_str, current)
 end
 
 -- ---------------------------------------------------------------------------
--- Status counts (unread / reading / complete / abandoned)
+-- Status counts (unread / reading / complete / abandoned / dnf)
 -- ---------------------------------------------------------------------------
 -- Whole-library breakdown by reading status. reading_stats' status_* cards
--- only surface unread/reading/abandoned (a "Status — Finished" card would
--- near-duplicate total_books), but this returns all four so callers can
--- decide which to show.
+-- leave out complete (a "Status — Finished" card would near-duplicate
+-- total_books), but this returns all of them so callers can decide which to
+-- show. As in the sidecars, "abandoned" is On hold and "dnf" is Abandoned.
 --
 -- Unlike the finished-books scan above, which only sees books present in
 -- ReadHistory (i.e. opened at least once), this needs every book in the
@@ -309,16 +310,14 @@ end
 -- Cached independently of the time-series `_cache` above and computed on
 -- demand.
 
-local _status_cache = nil  -- { unread=, reading=, complete=, abandoned= } | nil
+local _status_cache = nil  -- { unread=, reading=, complete=, abandoned=, dnf= } | nil
 
 -- Classifies one book from its sidecar percent/status pair, using the same
 -- vocabulary as sui_book_grid.lua's badge logic.
 -- Maps a book's sidecar percent/status to its status bucket name.
 local function _statusBucket(percent, status)
-    if status == "complete" then
-        return "complete"
-    elseif status == "abandoned" then
-        return "abandoned"
+    if BookStatus.isMarked(status) then
+        return status
     elseif (percent or 0) > 0 then
         return "reading"
     end
@@ -336,7 +335,7 @@ end
 function SP.getStatusCounts()
     if _status_cache then return _status_cache end
 
-    local counts = { unread = 0, reading = 0, complete = 0, abandoned = 0 }
+    local counts = { unread = 0, reading = 0, complete = 0, abandoned = 0, dnf = 0 }
     local ok_scan, LibraryScan = pcall(require, "engines/sui_library_scan")
     local home = ok_scan and LibraryScan and LibraryScan.resolveHomeDir()
     local SH   = package.loaded["modules/sui_module_books_shared"]

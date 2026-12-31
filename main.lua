@@ -6,6 +6,16 @@ local UIManager       = require("ui/uimanager")
 local logger          = require("logger")
 local Dispatcher      = require("dispatcher")
 
+-- Comes before any other module of the plugin, so that they load from their
+-- compiled copies. Without it they load from source.
+local ok_bytecode, Bytecode = pcall(require, "infra/sui_bytecode")
+if ok_bytecode then
+    pcall(function()
+        Bytecode.install(debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$"),
+            require("datastorage"):getDataDir() .. "/cache/simpleui/bytecode")
+    end)
+end
+
 -- Each simpleui module captures its own local translation proxy from sui_i18n.
 -- The native package.loaded["gettext"] is never wrapped or replaced, which
 -- prevents state-mutation conflicts with other plugins.
@@ -208,6 +218,7 @@ function SimpleUIPlugin:init()
                 end)
             end
             if prev_version ~= current_version then
+                if ok_bytecode then Bytecode.clear() end
                 SUISettings:set("simpleui_loaded_version", current_version)
             end
         end
@@ -537,6 +548,12 @@ function SimpleUIPlugin:init()
         end
     end)
     if not ok then logger.err("simpleui: init failed:", tostring(err)) end
+
+    if ok_bytecode then
+        Bytecode.scheduleWrites(UIManager.event_hook, UI.scheduleAfterRound, function()
+            return UIManager._simpleui_exiting or UIManager._exit_code ~= nil
+        end)
+    end
 end
 
 -- ---------------------------------------------------------------------------

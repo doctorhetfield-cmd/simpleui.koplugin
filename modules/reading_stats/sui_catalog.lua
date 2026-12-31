@@ -24,7 +24,7 @@ Catalog.GROUPS = {
     { key = "books",  ids = { "total_books", "books_year", "projection", "year_ago" } },
     { key = "library", ids = { "library_total", "library_read", "library_status", "library_piles",
                                "authors_count", "series_count",
-                               "status_reading", "status_unread", "status_abandoned" } },
+                               "status_reading", "status_unread", "status_abandoned", "status_dnf" } },
     { key = "goals",  ids = { "goal_year", "goal_month", "goal_today", "goal_pages_today", "goal_week_days" } },
     { key = "habits", ids = { "streak", "longest_streak", "consistency", "activity_map", "hours_chart",
                               "peak_weekday", "day_parts", "week_compare", "sessions", "session_longest",

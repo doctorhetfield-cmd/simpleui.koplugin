@@ -1849,6 +1849,7 @@ M.ICON = {
     cover       = "\u{F03E}",  -- framed picture
     description = "\u{F40E}",  -- text document
     bookmark    = "\u{F097}",  -- bookmark (outline)
+    on_hold     = "\u{EAE3}",  -- pause bars
     chart       = "\u{E829}",  -- chart-line
     settings    = "\u{F462}",  -- settings
     author      = "\u{E712}",  -- person (outline)
