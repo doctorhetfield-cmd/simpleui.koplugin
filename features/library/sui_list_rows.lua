@@ -10,6 +10,7 @@
 --   ListRows.glyphWidget(dimen, glyph)                  -- trailing glyph and the width it reserves
 --   ListRows.trailingRow(dimen, glyph, build)           -- lines from build(main_w) plus a trailing glyph
 --   ListRows.setContent(item, widget)                   -- swaps the content of a list row
+--   ListRows.updateFolderBare(item, update, draw)       -- native update of a folder row, then draw(item)
 --   ListRows.updateBare(item, BookInfoManager, update, ...) -- native update of a book row about to be redrawn
 
 local _ = require("infra/sui_i18n").translate
@@ -160,6 +161,20 @@ function M.setContent(item, widget)
         VerticalSpan:new{ width = underline_h },
         widget,
     }
+end
+
+-- Runs KOReader's `update` on a folder row, then `draw`, which replaces its
+-- content. The native row is built without its text; when `draw` leaves it in
+-- place (covers not extracted yet, folder covers off) it is built again whole.
+function M.updateFolderBare(item, update, draw)
+    local text, mandatory = item.text, item.mandatory
+    item.text, item.mandatory = "", ""
+    local ok, err = pcall(update, item)
+    item.text, item.mandatory = text, mandatory
+    if not ok then error(err, 0) end
+    local bare = item._underline_container[1]
+    draw(item)
+    if item._underline_container[1] == bare then update(item) end
 end
 
 -- Runs KOReader's `update` on a book row whose content is redrawn afterwards.

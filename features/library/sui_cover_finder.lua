@@ -215,10 +215,59 @@ function CoverFinder.entriesWithNoFilter(menu, dir_path)
     return entries
 end
 
+-- Sort orders that depend only on the names of the files.
+local _NAME_ORDERS = { strcoll = true, natural = true, type = true }
+
+-- FileChooser:getPathList reading only the kind of each entry: reading and
+-- storing all its attributes is most of the cost of listing a large folder.
+local _FILE, _DIRECTORY = { mode = "file" }, { mode = "directory" }
+local function lightPathList(menu, path, collate, dirs, files)
+    local ok, iter, dir_obj = pcall(lfs.dir, path)
+    if not ok or FileChooser.show_flat_view then
+        return FileChooser.getPathList(menu, path, collate, dirs, files)
+    end
+    for f in iter, dir_obj do
+        if FileChooser.show_hidden or f:sub(1, 1) ~= "." then
+            local fullpath = path .. "/" .. f
+            local mode = lfs.attributes(fullpath, "mode")
+            if mode == "directory" then
+                if f ~= "." and f ~= ".." and menu:show_dir(f) then
+                    dirs[#dirs + 1] = not collate
+                        or menu:getListItem(path, f, fullpath, _DIRECTORY, collate)
+                end
+            elseif mode == "file" and f:sub(1, 2) ~= "._" and menu:show_file(f, fullpath) then
+                files[#files + 1] = not collate
+                    or menu:getListItem(path, f, fullpath, _FILE, collate)
+            end
+        end
+    end
+end
+
+-- Runs `list` (a listing method of `menu`) for dir_path with the light reader,
+-- unless the chooser brings its own.
+local function listLight(menu, list, dir_path)
+    if menu.getPathList ~= FileChooser.getPathList then return list(menu, dir_path) end
+    local own = rawget(menu, "getPathList")
+    menu.getPathList = lightPathList
+    local ok, first, second = pcall(list, menu, dir_path)
+    menu.getPathList = own
+    if not ok then error(first, 0) end
+    return first, second
+end
+
+-- Entries of dir_path for its summary; only orders by name can do without the
+-- attributes of the files.
+local function summaryEntries(menu, dir_path)
+    if _NAME_ORDERS[G_reader_settings:readSetting("collate") or "strcoll"] then
+        return listLight(menu, CoverFinder.entriesWithNoFilter, dir_path)
+    end
+    return CoverFinder.entriesWithNoFilter(menu, dir_path)
+end
+
 local function buildSummary(menu, dir_path, limit)
     local books, dirs, summary = {}, {}, { nb_books = 0, nb_dirs = 0 }
     limit = limit or math.huge
-    for _, entry in ipairs(CoverFinder.entriesWithNoFilter(menu, dir_path)) do
+    for _, entry in ipairs(summaryEntries(menu, dir_path)) do
         if entry.is_file or entry.file then
             summary.nb_books = summary.nb_books + 1
             if #books < limit then books[#books + 1] = entry.path else summary.more_books = true end
@@ -266,9 +315,6 @@ function CoverFinder.getDirSummary(menu, dir_path, full)
     return summary
 end
 
--- Sort orders that depend only on the names of the files.
-local _NAME_ORDERS = { strcoll = true, natural = true, type = true }
-
 -- Called when the chooser lists its folder again. Listings are validated by
 -- the folder's mtime, so they stay unless they depend on the books themselves:
 -- their order, or which ones are left out. The flat view lists whole subtrees,
@@ -303,7 +349,7 @@ function CoverFinder.countEntries(menu, dir_path)
         local summary = CoverFinder.getDirSummary(menu, dir_path)
         nb_files, nb_dirs = summary.nb_books, summary.nb_dirs
     else
-        local sub_dirs, files = menu:getList(dir_path)
+        local sub_dirs, files = listLight(menu, menu.getList, dir_path)
         nb_files, nb_dirs = #files, #sub_dirs
     end
     if key then _counts.set(dir_path, { key = key, files = nb_files, dirs = nb_dirs }) end

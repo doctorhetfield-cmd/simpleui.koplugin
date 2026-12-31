@@ -2074,9 +2074,9 @@ function M.install()
         end
 
         local orig_lm_update = ListMenuItem.update
-        local function updateFolderCover(self, ...)
-            orig_lm_update(self, ...)
-
+        -- Replaces the native content of a folder row: its covers, or its text
+        -- when the view shows none.
+        local function drawFolderRow(self)
             if self.menu and not self.do_cover_image and _isFolderRow(self.entry) then
                 self:_setListFolderText()
                 return
@@ -2154,15 +2154,20 @@ function M.install()
                 local empty = _showsEmpty(entry, plan)
                 self:_setListFolderCover(nil, empty and _("Empty folder") or name)
             end
-        end -- updateFolderCover
+        end -- drawFolderRow
+
+        local function updateNativeRow(self, ...)
+            orig_lm_update(self, ...)
+            drawFolderRow(self)
+        end
 
         function ListMenuItem:update(...)
             _stripListFolderSlash(self)
             local record
             if _isFolderRow(self.entry) then
-                updateFolderCover(self, ...)
+                ListRows.updateFolderBare(self, orig_lm_update, drawFolderRow)
             else
-                record = ListRows.updateBare(self, BookInfoManager, updateFolderCover, ...)
+                record = ListRows.updateBare(self, BookInfoManager, updateNativeRow, ...)
             end
             self:_setListBookRow(record)
             if self.menu and self.menu.name == "filemanager" and not M.getHintOpened() then
