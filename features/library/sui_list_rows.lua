@@ -10,6 +10,7 @@
 --   ListRows.glyphWidget(dimen, glyph)                  -- trailing glyph and the width it reserves
 --   ListRows.trailingRow(dimen, glyph, build)           -- lines from build(main_w) plus a trailing glyph
 --   ListRows.setContent(item, widget)                   -- swaps the content of a list row
+--   ListRows.updateBare(item, BookInfoManager, update, ...) -- native update of a book row about to be redrawn
 
 local _ = require("infra/sui_i18n").translate
 local N_ = require("infra/sui_i18n").ngettext
@@ -159,6 +160,44 @@ function M.setContent(item, widget)
         VerticalSpan:new{ width = underline_h },
         widget,
     }
+end
+
+-- Runs KOReader's `update` on a book row whose content is redrawn afterwards.
+-- The native row is built without its text and cover, and the record it read is
+-- returned so that the redraw needs no second read; the caller owns its cover.
+-- Returns nil when the native row is complete: books not extracted yet, whose
+-- cached cover no longer fits, unsupported or deleted.
+function M.updateBare(item, BookInfoManager, update, ...)
+    if item.entry.dim then return update(item, ...) end
+    local record, shows_cover
+    local get = BookInfoManager.getBookInfo
+    BookInfoManager.getBookInfo = function(bim, path, ...)
+        local info = get(bim, path, ...)
+        if record or not info or path ~= item.filepath or info.unsupported then return info end
+        local has_cover = item.do_cover_image and info.has_cover and not info.ignore_cover
+        if item.do_cover_image and not info.ignore_cover and not info.cover_fetched
+                or has_cover and not item.menu.no_refresh_covers
+                    and BookInfoManager.isCachedCoverInvalid(info, item.menu.cover_specs) then
+            return info
+        end
+        record, shows_cover = info, has_cover
+        local bare = {}
+        for field, value in pairs(info) do bare[field] = value end
+        bare.title, bare.authors, bare.series = " ", nil, nil
+        bare.ignore_meta, bare.has_cover, bare.cover_bb = nil, nil, nil
+        return bare
+    end
+    local ok, err = pcall(update, item, ...)
+    BookInfoManager.getBookInfo = get
+    if not ok then
+        if record and record.cover_bb then record.cover_bb:free() end
+        error(err, 0)
+    end
+    if shows_cover then
+        item._has_cover_image = true
+        item.menu._has_cover_images = true
+    end
+    return record
 end
 
 return M

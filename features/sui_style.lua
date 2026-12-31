@@ -1984,12 +1984,14 @@ local _FONT_KEY_NAME    = SUIFonts.KEY_NAME
 local _FONT_KEY_ENABLED = SUIFonts.KEY_ENABLED
 local _FONT_DEFAULT     = "Noto Sans"
 
--- Module-level lazy caches — populated once by _initFonts().
+-- Module-level lazy caches: _replaced and the variant index are filled by
+-- _ensureIndex(), the family list by _ensureFonts().
 local _font_list     = nil   -- ordered list of font family names (strings)
 local _fonts         = nil   -- map: family name → { regular=path }
 local _replaced      = nil   -- map: Font.fontmap slot → "regular"|"bold"
 local _saved_fontmap = nil   -- map: Font.fontmap slot → file it held before _applyFont()
 local _linked_bold   = {}    -- map: regular file → bold file linked in Font's variant tables
+local _font_files    = nil   -- set: paths of the installed font files
 local _by_stem       = {}    -- lowercase file stem → font file path
 local _by_family     = {}    -- family name .. "\0" .. variant → font file path
 local _variant_cache = {}    -- file .. "\0" .. variant → variant file, or false
@@ -2092,33 +2094,17 @@ local function _scanFontFiles(FontList, lfs)
     return path_set
 end
 
--- Builds _font_list, _fonts, _replaced and the variant index.
-local function _initFonts()
-    SUIFonts.register()
+-- Builds _font_files, _replaced and the variant index.
+local function _initIndex()
+    SUIFonts.registerFiles()
     local Font     = _reqFont()
     local FontList = _reqFontList()
-    local cre      = _reqCRE()
-    local lfs      = _reqLFS()
-    if not (Font and FontList and cre) then
-        _font_list = {}; _fonts = {}; _replaced = {}
-        logger.warn("simpleui/style: font modules unavailable, font picker disabled")
+    if not (Font and FontList) then
+        logger.warn("simpleui/style: font modules unavailable")
         return
     end
 
-    _font_list = {}
-    _fonts     = {}
-    _replaced  = {}
-
-    local path_set = _scanFontFiles(FontList, lfs)
-
-    -- Walk CRE's font face list and keep only those whose file is in path_set.
-    for _, name in ipairs(cre.getFontFaces()) do
-        local path_regular = cre.getFontFaceFilenameAndFaceIndex(name)
-        if path_regular and path_set[path_regular] then
-            table.insert(_font_list, name)
-            _fonts[name] = { regular = path_regular }
-        end
-    end
+    _font_files = _scanFontFiles(FontList, _reqLFS())
 
     -- Record which Font.fontmap slots map to the two built-in Noto variants
     -- so we know exactly which entries to overwrite on apply.
@@ -2130,11 +2116,43 @@ local function _initFonts()
         local typ = type_font[font_file]
         if typ then _replaced[slot] = typ end
     end
+    SUIFonts.scheduleEngineWarm()
+end
+
+-- Indexes the installed font files, once. Leaves crengine to start later, while
+-- idle.
+local function _ensureIndex()
+    if _font_files ~= nil then return end
+    _font_files, _replaced = {}, {}
+    local ok, err = pcall(_initIndex)
+    if not ok then logger.warn("simpleui/style: _initIndex error:", err) end
+end
+
+-- Builds _font_list and _fonts from the families crengine lists.
+local function _initFonts()
+    _ensureIndex()
+    SUIFonts.register()
+    _font_list = {}
+    _fonts     = {}
+    local cre  = _reqCRE()
+    if not cre then
+        logger.warn("simpleui/style: font modules unavailable, font picker disabled")
+        return
+    end
+
+    -- Keep only the families whose file is installed.
+    for _, name in ipairs(cre.getFontFaces()) do
+        local path_regular = cre.getFontFaceFilenameAndFaceIndex(name)
+        if path_regular and _font_files[path_regular] then
+            table.insert(_font_list, name)
+            _fonts[name] = { regular = path_regular }
+        end
+    end
 
     logger.dbg("simpleui/style: font list built,", #_font_list, "faces")
 end
 
--- Ensures the cache is valid for the current setting value.
+-- Ensures the family list is built. Starts crengine.
 -- Wrapped in pcall internally so any unexpected error leaves the caches in a
 -- safe (empty) state instead of propagating to the caller.
 local function _ensureFonts()
@@ -2144,8 +2162,17 @@ local function _ensureFonts()
         logger.warn("simpleui/style: _initFonts error:", err)
         _font_list    = _font_list    or {}
         _fonts        = _fonts        or {}
-        _replaced     = _replaced     or {}
     end
+end
+
+-- Regular file of the installed family `name`, or nil. Only families that are
+-- not bundled with the plugin need crengine to be found.
+local function _regularFile(name)
+    _ensureIndex()
+    local bundled = SUIFonts.bundledFile(name)
+    if bundled and _font_files[bundled] then return bundled end
+    _ensureFonts()
+    return _fonts[name] and _fonts[name].regular
 end
 
 -- Face of the font file `file` at `size`, or nil when it cannot be loaded.
@@ -2165,7 +2192,7 @@ end
 
 -- Font file of the bold/italic variant of `file`, or nil when its family does
 -- not ship one. Matches by file-name convention first, then by the family
--- name and style flags in the font metadata. Requires _ensureFonts().
+-- name and style flags in the font metadata. Requires _ensureIndex().
 local function variantFile(file, bold, italic)
     local variant = _variantName(bold, italic)
     local key     = file .. "\0" .. variant
@@ -2236,10 +2263,9 @@ end
 local function _applyFont(name)
     local Font = _reqFont()
     if not Font then return end
-    _ensureFonts()
     if not SUISettings:isTrue(_FONT_KEY_ENABLED) then return end
-    if not (_fonts and _fonts[name]) then return end
-    local regular = _fonts[name].regular
+    local regular = _regularFile(name)
+    if not regular then return end
     local bold    = variantFile(regular, true, false) or regular
     _saved_fontmap = _saved_fontmap or {}
     for slot, typ in pairs(_replaced) do
@@ -2255,9 +2281,8 @@ end
 --- Restore the saved font preference.  Called from main.lua at plugin init.
 function M.applyUIFont()
     if not SUISettings:isTrue(_FONT_KEY_ENABLED) then return end
-    _ensureFonts()
     local name = SUISettings:get(_FONT_KEY_NAME) or _FONT_DEFAULT
-    if _fonts and _fonts[name] then
+    if _regularFile(name) then
         _applyFont(name)
     elseif name == SUIFonts.FAMILY then
         -- The bundled family ships with the plugin: keep the setting so the
@@ -2307,7 +2332,6 @@ function M.makeFontMenuItems()
         logger.warn("simpleui/style: makeFontMenuItems – _ensureFonts error:", err_ef)
         _font_list = _font_list or {}
         _fonts     = _fonts     or {}
-        _replaced  = _replaced  or {}
     end
     local UIManager = _reqUIManager()
 
@@ -2394,7 +2418,11 @@ function M.getStyledFace(family, size, variant)
     local Font = _reqFont()
     local flags = _VARIANT_FLAGS[variant] or _VARIANT_FLAGS.regular
     local has_family = family and family ~= ""
-    if has_family or flags.bold or flags.italic then _ensureFonts() end
+    if has_family then
+        _ensureFonts()
+    elseif flags.bold or flags.italic then
+        _ensureIndex()
+    end
 
     local base = has_family and _fonts[family] and _fonts[family].regular or nil
     local from = base or Font.fontmap[M.FACE_REGULAR]

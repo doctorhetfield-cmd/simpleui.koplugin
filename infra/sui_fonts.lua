@@ -84,22 +84,60 @@ local function linkBoldVariant(family)
     Font.regular_font_variant[family.bold] = family.regular
 end
 
---- Registers the bundled families. Idempotent; safe to call on every start.
---- Returns true when every family registered.
-function M.register()
+--- Regular font file of the bundled family `name`, or nil for other families.
+function M.bundledFile(name)
+    for _i, family in ipairs(FAMILIES) do
+        if family.name == name then return family.regular or family.files[1] end
+    end
+end
+
+-- Runs `register` for every bundled family; true when none failed.
+local function registerEach(register)
     local all_ok = true
     for _i, family in ipairs(FAMILIES) do
-        local ok, err = pcall(function()
-            registerInFontList(family)
-            registerInCre(family)
-            linkBoldVariant(family)
-        end)
+        local ok, err = pcall(register, family)
         if not ok then
             all_ok = false
             logger.warn("simpleui/fonts: bundled font registration failed:", family.name, err)
         end
     end
     return all_ok
+end
+
+--- Adds the bundled families to KOReader's font files, without starting
+--- crengine, which reads them from there when it starts. Idempotent.
+--- Returns true when every family registered.
+function M.registerFiles()
+    return registerEach(function(family)
+        registerInFontList(family)
+        linkBoldVariant(family)
+    end)
+end
+
+--- Makes crengine list the bundled families too, starting it when needed.
+--- Idempotent. Returns true when every family registered.
+function M.register()
+    local files_ok = M.registerFiles()
+    return registerEach(registerInCre) and files_ok
+end
+
+-- Seconds the interface runs before crengine is started.
+local ENGINE_WARM_DELAY = 5
+local _engine_warm_scheduled = false
+
+--- Starts crengine once, a few seconds after the interface is up, so that the
+--- first book does not wait for it. Skipped while a book is open.
+function M.scheduleEngineWarm()
+    if _engine_warm_scheduled then return end
+    _engine_warm_scheduled = true
+    local UIManager = require("ui/uimanager")
+    require("infra/sui_core").scheduleAfterRound(ENGINE_WARM_DELAY, function()
+        local ReaderUI = package.loaded["apps/reader/readerui"]
+        if UIManager._simpleui_exiting or UIManager._exit_code ~= nil
+                or (ReaderUI and ReaderUI.instance) then return end
+        local ok, err = pcall(function() require("document/credocument"):engineInit() end)
+        if not ok then logger.warn("simpleui/fonts: crengine did not start:", err) end
+    end)
 end
 
 return M

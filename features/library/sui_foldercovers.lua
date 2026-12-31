@@ -2158,8 +2158,13 @@ function M.install()
 
         function ListMenuItem:update(...)
             _stripListFolderSlash(self)
-            updateFolderCover(self, ...)
-            self:_setListBookRow()
+            local record
+            if _isFolderRow(self.entry) then
+                updateFolderCover(self, ...)
+            else
+                record = ListRows.updateBare(self, BookInfoManager, updateFolderCover, ...)
+            end
+            self:_setListBookRow(record)
             if self.menu and self.menu.name == "filemanager" and not M.getHintOpened() then
                 self.do_hint_opened = false
             end
@@ -2248,14 +2253,15 @@ function M.install()
         -- Redraws a known book's row in the list style of the folder rows. Rows
         -- showing the file name and books whose metadata is ignored show the
         -- file name as the title. The native row stays for books still loading,
-        -- deleted files and unsupported files.
-        function ListMenuItem:_setListBookRow()
+        -- deleted files and unsupported files. `record` is the book's record when
+        -- already read.
+        function ListMenuItem:_setListBookRow(record)
             self._fc_fade = nil
             if self.is_directory or self.file_deleted
                     or not (self.bookinfo_found and self.filepath and self.menu) then
                 return
             end
-            local bookinfo = BookInfoManager:getBookInfo(self.filepath, self.do_cover_image)
+            local bookinfo = record or BookInfoManager:getBookInfo(self.filepath, self.do_cover_image)
             if not bookinfo then return end
             -- The cover buffer is a fresh copy; the widget that takes it frees it.
             if bookinfo.unsupported then
