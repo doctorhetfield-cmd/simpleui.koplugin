@@ -15,7 +15,7 @@ local logger = require("logger")
 
 local M = {}
 
-local PROVIDER_ID    = "kobo_plugin"
+local PROVIDER_ID    = "kobo"
 local VIRTUAL_PREFIX = "KOBO_VIRTUAL://"
 
 -- The provider's virtual library, or nil when it is not active.

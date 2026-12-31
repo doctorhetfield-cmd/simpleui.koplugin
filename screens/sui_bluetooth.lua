@@ -7,7 +7,7 @@ local M = {}
 local KINDLE_SERVICE = "com.lab126.btfd"
 local BLUEZ_SERVICE  = "org.bluez"
 local MTK_SERVICE    = "com.kobo.mtk.bluedroid"
-local KOBO_PROVIDER  = "kobo_plugin"
+local KOBO_PROVIDER  = "kobo"
 local STATE_TTL      = 5
 
 local _backend    = nil -- "kindle" | "kobo" | "pocketbook" | false
