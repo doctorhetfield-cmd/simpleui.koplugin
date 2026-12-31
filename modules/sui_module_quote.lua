@@ -657,10 +657,6 @@ end
 
 local function _buildPool(skip)
 
-    local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
-
-    if not ok_lfs then return {} end
-
     local ok_DS, DocSettings = pcall(require, "docsettings")
 
     if not ok_DS then return {} end
@@ -681,7 +677,7 @@ local function _buildPool(skip)
     local candidates = {}
     for i = 1, n_hist do
         local fp = hist[i].file
-        if fp and not SH.isHiddenEntry(hist[i]) and lfs.attributes(fp, "mode") == "file" then
+        if fp and not SH.isHiddenEntry(hist[i]) and SH.historyPath(hist[i]) then
             local sidecar = DocSettings:findSidecarFile(fp)
             if sidecar then
                 candidates[#candidates + 1] = { fp = fp }

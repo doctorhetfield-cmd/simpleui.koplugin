@@ -11,6 +11,7 @@
 -- Documents must be opened and looked up through their virtual path, so the
 -- provider can resolve covers, sidecars and protected content.
 
+local lfs    = require("libs/libkoreader-lfs")
 local logger = require("logger")
 
 local M = {}
@@ -18,12 +19,14 @@ local M = {}
 local PROVIDER_ID    = "kobo"
 local VIRTUAL_PREFIX = "KOBO_VIRTUAL://"
 
--- The provider's virtual library, or nil when it is not active.
+-- The provider's virtual library, or nil when it is not active. An active one
+-- patches lfs to resolve its paths; without that no virtual path can be opened.
 local function virtualLibrary()
     local ok, PluginLoader = pcall(require, "pluginloader")
     if not ok or not PluginLoader then return nil end
     local provider = PluginLoader:getPluginInstance(PROVIDER_ID)
-    return provider and provider.virtual_library
+    local library = provider and provider.virtual_library
+    return library and lfs.attributes(VIRTUAL_PREFIX, "mode") == "directory" and library or nil
 end
 
 function M.isVirtual(filepath)

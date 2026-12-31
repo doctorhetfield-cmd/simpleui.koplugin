@@ -994,6 +994,16 @@ function SH.hiddenEntries()
     return entries
 end
 
+-- The path a ReadHistory entry is read and opened through, or nil when its book
+-- is gone. A book known to a virtual library is keyed by its virtual path, so
+-- cover extraction, sidecar lookups and opening all go through the library's
+-- own handling; its real file may be missing, as the library recreates it.
+function SH.historyPath(entry)
+    local fp = entry and entry.file and VirtualPaths.toVirtual(entry.file)
+    if fp and (VirtualPaths.isVirtual(fp) or lfs.attributes(fp, "mode") == "file") then return fp end
+    return nil
+end
+
 -- opts.exclude_current (default true): when Currently and Recent are both
 -- active, keep the currently-reading book out of recent_fps. Callers that
 -- pass false allow the same book in both modules.
@@ -1021,12 +1031,8 @@ function SH.prefetchBooks(show_currently, show_recent, max_recent, opts)
     local claimed_current = false
     for i = 1, #(ReadHistory.hist or {}) do
         local entry = ReadHistory.hist[i]
-        local fp = entry and entry.file
-        if fp and not SH.isHiddenEntry(entry) and lfs.attributes(fp, "mode") == "file" then
-            -- A book known to a virtual library is keyed by its virtual path, so
-            -- cover extraction, sidecar lookups and opening all go through the
-            -- library's own handling.
-            fp = VirtualPaths.toVirtual(fp)
+        local fp = not SH.isHiddenEntry(entry) and SH.historyPath(entry)
+        if fp then
             local is_current = show_currently and not claimed_current
             if is_current then
                 claimed_current = true

@@ -2,8 +2,6 @@
 -- The book the Critter module talks about: the one read last, when it is
 -- started and not finished.
 
-local lfs = require("libs/libkoreader-lfs")
-
 local Book = {}
 
 local DAY_SECS = 24 * 3600
@@ -29,9 +27,9 @@ function Book.current(now)
     if not hist then return nil end
     local SH = require("modules/sui_module_books_shared")
     for _i, entry in ipairs(hist) do
-        if entry.file and not SH.isHiddenEntry(entry)
-                and lfs.attributes(entry.file, "mode") == "file" then
-            local book = SH.getBookData(entry.file)
+        local fp = not SH.isHiddenEntry(entry) and SH.historyPath(entry)
+        if fp then
+            local book = SH.getBookData(fp)
             if book.status == "complete" or book.status == "dnf" then return nil end
             return Book.facts(book.title, book.percent, entry.time, now)
         end
