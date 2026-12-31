@@ -6,6 +6,10 @@
 --
 -- Copy: one header line (magic, stamp, length, crc32), then the bytecode with
 -- its debug info, which keeps source paths and line numbers.
+--
+-- An update writes over the files of the running plugin. The sources of the
+-- modules not loaded yet are kept aside first, and the session goes on with
+-- them until KOReader restarts, so old and new code never run together.
 
 local ffi = require("ffi")
 local lfs = require("libs/libkoreader-lfs")
@@ -21,9 +25,40 @@ local _root, _dir, _libz
 -- Names of the modules to write, in load order; nil once a write failed.
 local _queue = {}
 local _writes_scheduled = false
+-- Whether modules load from the sources kept aside.
+local _use_kept = false
 
 local function sourcePath(name) return _root .. "/" .. name .. ".lua" end
 local function copyPath(name) return _dir .. "/" .. name:gsub("/", "~") .. ".bc" end
+local function keptPath(name) return _dir .. "/" .. name:gsub("/", "~") .. ".src" end
+-- Holds "complete" once every source is kept, something else until then.
+local function markerPath() return _dir .. "/kept" end
+
+local function readFile(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local data = f:read("*a")
+    f:close()
+    return data
+end
+
+local function writeFile(path, data)
+    local f = io.open(path, "wb")
+    if not f then return false end
+    local ok = f:write(data)
+    return (f:close() and ok) and true or false
+end
+
+-- Deletes the files of the copies folder whose name matches one of `patterns`.
+local function removeFiles(patterns)
+    pcall(function()
+        for entry in lfs.dir(_dir) do
+            for _i, pattern in ipairs(patterns) do
+                if entry:match(pattern) then os.remove(_dir .. "/" .. entry) break end
+            end
+        end
+    end)
+end
 
 -- LuaJIT does not verify bytecode, so a damaged copy must never reach it.
 local function checksum(data)
@@ -64,6 +99,10 @@ end
 
 local function loader(name)
     if not name:match("^[%w_/]*sui_[%w_]*$") then return nil end
+    if _use_kept then
+        local source = readFile(keptPath(name))
+        if source then return assert(loadstring(source, "@" .. sourcePath(name))) end
+    end
     local stamp = sourceStamp(sourcePath(name))
     if not stamp then return nil end
     local chunk = readCopy(name, stamp)
@@ -84,6 +123,7 @@ function M.install(root, dir)
     end)
     if not (ok and libz) then return false end
     _root, _dir, _libz = root, dir, libz
+    if lfs.attributes(markerPath()) then removeFiles{ "%.src$", "^kept$" } end
     table.insert(package.loaders, 2, loader)
     return true
 end
@@ -108,11 +148,34 @@ end
 --- Deletes every copy. No-op before install().
 function M.clear()
     if not _dir then return end
-    pcall(function()
-        for entry in lfs.dir(_dir) do
-            if entry:match("%.bc$") or entry:match("%.bc%.tmp$") then os.remove(_dir .. "/" .. entry) end
+    removeFiles{ "%.bc$", "%.bc%.tmp$" }
+end
+
+--- Keeps the sources of the modules not loaded yet, before an update writes
+--- over them. Does nothing when they are kept already. May run in a
+--- subprocess: useKeptSources() reads the result from disk.
+function M.keepSources()
+    if not _dir or readFile(markerPath()) == "complete" then return end
+    if not writeFile(markerPath(), "partial") then return end
+    local function keep(prefix)
+        for entry in lfs.dir(_root .. "/" .. prefix) do
+            local mode = entry:sub(1, 1) ~= "." and prefix .. entry ~= "scripts"
+                and (lfs.attributes(_root .. "/" .. prefix .. entry) or {}).mode
+            local name = mode == "file" and entry:match("^(sui_[%w_]*)%.lua$")
+            if mode == "directory" then
+                keep(prefix .. entry .. "/")
+            elseif name and package.loaded[prefix .. name] == nil then
+                local source = readFile(sourcePath(prefix .. name))
+                assert(source and writeFile(keptPath(prefix .. name), source))
+            end
         end
-    end)
+    end
+    if pcall(keep, "") then writeFile(markerPath(), "complete") end
+end
+
+--- Loads modules from the kept sources from now on, if they are all there.
+function M.useKeptSources()
+    if _dir and readFile(markerPath()) == "complete" then _use_kept = true end
 end
 
 --- Writes the queued modules one per step while the user is idle.

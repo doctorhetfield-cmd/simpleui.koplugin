@@ -155,7 +155,7 @@ function M.navigate(plugin, action_id, fm_self, tabs, already_active)
     -- currently open (fm_self is the FM but that screen is on top — the tap
     -- came through its injected bottombar). Generic via UI.getOpenScreen()
     -- (infra/sui_core.lua — single authority also used by
-    -- _showBookmarkBrowserSourceDialog in sui_quickactions.lua), so an open
+    -- QA.showBookmarkBrowserSourceDialog), so an open
     -- Custom Screen is matched too and FM-opening actions (Library, Authors,
     -- Series, ...) do not run unseen beneath it.
     local UI_core = require("infra/sui_core")

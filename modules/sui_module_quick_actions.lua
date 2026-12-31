@@ -112,7 +112,7 @@ end
 
 -- inner_w is optional: pass it whenever it's known (build()/getHeight()) so
 -- Scale = 100% guarantees MAX_QA_ITEMS icons fit; omit it (e.g. the Quick
--- Actions folder-grid preview in sui_quickactions.lua, which sizes its own
+-- Actions folder-grid preview in sui_qa_windows.lua, which sizes its own
 -- rows explicitly per chunk) to get the plain, unconstrained baseline.
 -- grid_cols (grid layout): the button is the Scale size, capped by what a
 -- column of inner_w leaves room for.

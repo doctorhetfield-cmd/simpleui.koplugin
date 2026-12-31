@@ -23,6 +23,8 @@ local _           = require("infra/sui_i18n").translate
 local UI          = require("infra/sui_core")
 local Text        = require("infra/sui_text")
 
+local Bytecode    = require("infra/sui_bytecode")
+
 local function Dialogs() return require("features/dialogs/sui_dialogs") end
 
 -- ---------------------------------------------------------------------------
@@ -438,6 +440,7 @@ local function _applyUpdate(download_url, new_version)
         if not dl_ok then
             return { success = false, stage = "download", err = dl_err }
         end
+        Bytecode.keepSources()
         local uz_ok, uz_err = _unzip(tmp_zip, parent_dir)
         os.remove(tmp_zip)
         if not uz_ok then
@@ -447,6 +450,7 @@ local function _applyUpdate(download_url, new_version)
     end
 
     local function handleInstallResult(result)
+        Bytecode.useKeptSources()
         _closeWidget(progress_msg)
         if not result or not result.success then
             local stage = result and result.stage or "unknown"
@@ -475,6 +479,7 @@ local function _applyUpdate(download_url, new_version)
                 result = result or _retryInProcess(doDownloadAndInstall)
                 UIManager:scheduleIn(0.2, function() handleInstallResult(result) end)
             elseif completed == false then
+                Bytecode.useKeptSources()
                 _closeWidget(progress_msg)
                 pcall(os.remove, tmp_zip)
                 UI.Notify.toast(_("Update cancelled."), 4)

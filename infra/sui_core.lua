@@ -80,7 +80,7 @@ end
 --- Single authority for "is some screen open right now": both
 --- infra/sui_router.lua's M.navigate() (deciding whether to close the
 --- open screen before an FM-opening Quick Action) and
---- features/sui_quickactions.lua's _showBookmarkBrowserSourceDialog() (deciding
+--- QA.showBookmarkBrowserSourceDialog() (deciding
 --- whether to keep the open screen alive/restored around an async dialog)
 --- need exactly this lookup. Before this helper existed both call sites
 --- duplicated the same ScreenEngine.visibleScreenIds()[1] + alive() pair
