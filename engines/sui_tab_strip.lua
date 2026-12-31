@@ -78,7 +78,7 @@ local RightContainer  = require("ui/widget/container/rightcontainer")
 local HorizontalSpan   = require("ui/widget/horizontalspan")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
-local OverlapGroup    = require("ui/widget/overlapgroup")
+local OverlapGroup    = require("infra/sui_overlap_group")
 local Backdrop        = require("infra/sui_backdrop")
 local TextWidget      = require("ui/widget/textwidget")
 local Screen          = require("device").screen
@@ -251,11 +251,16 @@ function TabStrip:_openWindow(cell_h, avail_w, flush)
         arrow_w = Screen:scaleBySize(PageNav.ICON_SIZE) + (flush and 1 or 2) * arrow_pad
         local prev_btn, next_btn = PageNav.buildButtons(first, TabWindow.maxFirst(total, visible), cell_h,
             function(delta) self:_scroll(delta) end, {
-                h_pad         = arrow_pad,
-                hide_disabled = true,
+                h_pad           = arrow_pad,
+                hide_disabled   = true,
+                allow_mirroring = false,
             })
         local function arrowCell(button, Container)
-            return button and Container:new{ dimen = Geom:new{ w = arrow_w, h = cell_h }, button }
+            return button and Container:new{
+                allow_mirroring = false,
+                dimen           = Geom:new{ w = arrow_w, h = cell_h },
+                button,
+            }
         end
         local lead_container, trail_container = CenterContainer, CenterContainer
         if flush then lead_container, trail_container = RightContainer, LeftContainer end

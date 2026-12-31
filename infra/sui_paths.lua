@@ -46,4 +46,11 @@ function M.getPluginDirNoSlash()
     return (dir:gsub("/$", ""))
 end
 
+-- `p` moved from `from` to `to` when it is `from` or something inside it, else
+-- nil: a sibling whose name starts the same is left alone.
+function M.rebase(p, from, to)
+    if p == from then return to end
+    if p:sub(1, #from + 1) == from .. "/" then return to .. p:sub(#from + 1) end
+end
+
 return M

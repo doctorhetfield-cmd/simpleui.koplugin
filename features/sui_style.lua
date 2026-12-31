@@ -1656,7 +1656,7 @@ end
 function M.buildColorChip(w, h, color, selected, label)
     local Backdrop        = require("infra/sui_backdrop")
     local CenterContainer = require("ui/widget/container/centercontainer")
-    local OverlapGroup    = require("ui/widget/overlapgroup")
+    local OverlapGroup    = require("infra/sui_overlap_group")
     local Geom            = require("ui/geometry")
 
     local border = selected and M.BORDER_SZ * 3 or M.BORDER_SZ
@@ -1802,6 +1802,8 @@ M.ICON = {
     chevron  = "\u{F105}",   -- nf-fa-angle_right
     chevron_left = "\u{F104}", -- nf-fa-angle_left
     chevron_down = "\u{F107}", -- nf-fa-angle_down
+    previous = "\u{E840}",   -- chevron-left (period selectors)
+    next     = "\u{E841}",   -- chevron-right (period selectors)
     back     = "\u{E5C4}",   -- arrow_back
     more     = "\u{E8D7}",   -- more_horiz / three dots (the card's "…" button)
 
@@ -1839,6 +1841,7 @@ M.ICON = {
     highlights = "\u{EE6B}",
     notes    = "\u{EAEC}",
     arrow_right = "\u{F178}",
+    arrow_left  = "\u{F177}",
 
     -- Book actions
     book_open   = "\u{E28B}",  -- open book (outline)
@@ -1930,12 +1933,23 @@ local BATTERY_ICONS = {
 }
 local BATTERY_CHARGING_ICON = "\u{E783}"
 
---- Returns the icon glyph named `name`, or "" if it doesn't exist.
+-- Icons that point along the reading direction, with their counterpart in a
+-- mirrored (RTL) layout.
+local MIRRORED_ICONS = {
+    chevron    = "chevron_left", chevron_left = "chevron",
+    previous   = "next",         next         = "previous",
+    arrow_left = "arrow_right",  arrow_right  = "arrow_left",
+}
+
+--- Returns the icon glyph named `name`, or "" if it doesn't exist. Icons that
+--- point sideways follow the layout direction; M.ICON[name] is the glyph as
+--- named, for rows that are not mirrored.
 --- Usage: TextWidget:new{ text = SUIStyle.icon("chevron"), face = ... }
 ---
 --- @param name string  key into M.ICON
 --- @return string
 function M.icon(name)
+    if BD.mirroredUILayout() then name = MIRRORED_ICONS[name] or name end
     return M.ICON[name] or ""
 end
 

@@ -310,7 +310,7 @@ local function _tapOnTitlebarButton(widget, ges)
         if width > 0 then
             local hit = false
             if button.overlap_offset then
-                local x = button.overlap_offset[1]
+                local x = require("infra/sui_overlap_group").paintedX(title_bar, button)
                 hit = pos.x >= x and pos.x <= x + width
             elseif button.dimen and button.dimen.x then
                 local dimen = button.dimen

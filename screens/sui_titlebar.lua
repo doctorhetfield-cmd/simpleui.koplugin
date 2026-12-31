@@ -434,11 +434,12 @@ end
 
 -- Bar surface (tone, opacity and frame) painted behind a title bar across
 -- the full page width, and the title bar content drawn in the surface's text
--- colour. Both are read at paint time so changes need no re-hook. The
+-- colour. Both are read at paint time so changes need no re-hook. The buttons
+-- keep their left-to-right offsets in a mirrored layout. The
 -- instance-level paintTo is dropped again to return to the class method.
 local function _installBarScrim(tb)
     if rawget(tb, "paintTo") then return end
-    local orig = tb.paintTo
+    local orig = require("infra/sui_overlap_group").keepOffsets(tb.paintTo)
     function tb:paintTo(bb, x, y)
         local surface = SUIWallpaper.resolveBar("titlebar")
         if surface.strength > 0 or surface.border_sz > 0 then

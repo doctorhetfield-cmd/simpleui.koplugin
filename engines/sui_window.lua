@@ -117,7 +117,7 @@ local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputContainer  = require("ui/widget/container/inputcontainer")
 local LeftContainer   = require("ui/widget/container/leftcontainer")
 local LineWidget      = require("ui/widget/linewidget")
-local OverlapGroup    = require("ui/widget/overlapgroup")
+local OverlapGroup    = require("infra/sui_overlap_group")
 local RightContainer  = require("ui/widget/container/rightcontainer")
 local Size            = require("ui/size")
 local T               = require("ffi/util").template
@@ -530,6 +530,7 @@ function SUIWindow:show()
         dimen = Geom:new{ x = 0, y = 0, w = self._screen_w, h = self._screen_h },
         OverlapGroup:new{
             dimen = Geom:new{ x = 0, y = 0, w = self._screen_w, h = self._screen_h },
+            allow_mirroring = false,
             mf,
         },
     }
@@ -1888,7 +1889,7 @@ function SUIWindow:_buildCornerButton(spec, inner_h, bar_h, side, left_x)
     local offset_y = inner_h - bar_h + math.floor((bar_h - btn.dimen.h) / 2)
     btn.overlap_offset = { offset_x, offset_y }
     local rects = self._corner_btn_rects
-    rects[#rects + 1] = { x = offset_x, w = btn_w }
+    rects[#rects + 1] = { x = BD.mirroredUILayout() and self._inner_w - btn_w - offset_x or offset_x, w = btn_w }
     return btn
 end
 
@@ -2726,11 +2727,11 @@ function SUIWindow.PeriodHeader(opts)
     return CenterContainer:new{
         dimen = Geom:new{ w = opts.inner_w, h = row_h },
         HorizontalGroup:new{ align = "center",
-            navBtn("\u{E840}", opts.prev_enabled, opts.on_prev, RightContainer),
+            navBtn(SUIStyle.icon("previous"), opts.prev_enabled, opts.on_prev, RightContainer),
             HorizontalSpan:new{ width = gap },
             label,
             HorizontalSpan:new{ width = gap },
-            navBtn("\u{E841}", opts.next_enabled, opts.on_next, LeftContainer),
+            navBtn(SUIStyle.icon("next"), opts.next_enabled, opts.on_next, LeftContainer),
         },
     }
 end

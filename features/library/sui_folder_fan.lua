@@ -69,7 +69,7 @@ end
 
 -- Framed card of one cover: `card.image` (a cover widget already fitted in
 -- coverBox), `card.bb` (cover buffer of card.w × card.h; `card.shared` marks
--- one that belongs to BookInfoManager and must outlive the widget), cached
+-- one the widget must not free), cached
 -- under `card.key` once fitted, or the generated cover for `card.title`.
 local function _card(card, g)
     local FrameContainer = require("ui/widget/container/framecontainer")
@@ -120,7 +120,7 @@ end
 -- front, over one shadow cast by the whole fan.
 function M.build(cards, g)
     local Geom         = require("ui/geometry")
-    local OverlapGroup = require("ui/widget/overlapgroup")
+    local OverlapGroup = require("infra/sui_overlap_group")
     local Shadow       = require("engines/sui_cover_shadow")
     local n = math.min(#cards, M.MAX)
     local frames = {}

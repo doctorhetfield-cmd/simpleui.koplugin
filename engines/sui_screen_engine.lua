@@ -28,7 +28,7 @@ local BD               = require("ui/bidi")
 local BottomContainer  = require("ui/widget/container/bottomcontainer")
 local Button           = require("ui/widget/button")
 local CenterContainer  = require("ui/widget/container/centercontainer")
-local OverlapGroup     = require("ui/widget/overlapgroup")
+local OverlapGroup     = require("infra/sui_overlap_group")
 local Device           = require("device")
 local Font             = require("ui/font")
 local FrameContainer   = require("ui/widget/container/framecontainer")
@@ -2613,8 +2613,7 @@ function ScreenWidget:_updatePage(keep_cache, books_only, stats_only)
                     end
                 end
 
-                -- Offsets are mirrored here rather than by the group, which
-                -- rewrites them on every paint.
+                -- Offsets are mirrored here rather than by the group.
                 local row_group = OverlapGroup:new{
                     dimen           = Geom:new{ w = container_w, h = max_h },
                     allow_mirroring = false,

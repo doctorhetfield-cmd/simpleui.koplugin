@@ -6,7 +6,7 @@
 --
 -- Nothing here touches FileChooser/MosaicMenuItem, and the only settings read
 -- are the cover-shadow flags and the stack style (through SUIStyle) — every other
--- value arrives as a parameter. sui_foldercovers.lua reads its settings once
+-- value arrives as a parameter. sui_mosaic_patches.lua reads its settings once
 -- per update()/paintTo() cycle and passes them in. This means every function
 -- below can be exercised and reasoned about in isolation from the settings
 -- system and the monkeypatch machinery.
@@ -84,7 +84,7 @@ local Geom            = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local ImageWidget     = require("ui/widget/imagewidget")
 local LineWidget      = require("ui/widget/linewidget")
-local OverlapGroup    = require("ui/widget/overlapgroup")
+local OverlapGroup    = require("infra/sui_overlap_group")
 local Screen          = require("device").screen
 local TextBoxWidget   = require("ui/widget/textboxwidget")
 local TextWidget      = require("ui/widget/textwidget")
@@ -575,7 +575,7 @@ end
 -- Widget wrapper around paintCornerRibbon, for the same reason
 -- ProgressBadgeWidget exists above: engines/sui_book_grid.lua builds a
 -- widget tree (OverlapGroup) instead of overriding MosaicMenuItem:paintTo()
--- directly like sui_foldercovers.lua does, so the ribbon needs a
+-- directly like sui_mosaic_badges.lua does, so the ribbon needs a
 -- getSize()/paintTo()/handleEvent() shell rather than being painted
 -- straight onto an already-known bb/x/y/fw/fh.
 --
@@ -606,7 +606,7 @@ end
 
 -- cw/ch: full cover size, NOT an offset/inset — see the class doc comment
 -- above for why. span/band_thick/font_sz derivation copied verbatim from
--- sui_foldercovers.lua's ribbon call site so both grids draw an
+-- sui_mosaic_badges.lua's ribbon call site so both grids draw an
 -- identically-proportioned ribbon for the same cover size.
 function CoverWidgets.buildCornerRibbonWidget(cw, ch, color, badge_scale, label)
     if cw < 4 or ch < 4 then return nil end
@@ -918,7 +918,7 @@ end
 -- Without a `bgcolor` the text is drawn over whatever is already painted;
 -- with one it sits on that opaque background.
 -- `item` needs only `.text` and a writable `._fc_display_text` cache slot
--- (any table works — sui_foldercovers.lua passes the MosaicMenuItem instance
+-- (any table works — sui_mosaic_patches.lua passes the MosaicMenuItem instance
 -- so the capitalised/bidi-wrapped text is computed once per item, not once
 -- per render).
 function CoverWidgets.buildFolderNameWidget(item, available_w, font_size, fgcolor, bgcolor, text_style)
@@ -1092,8 +1092,8 @@ end
 -- Computes the four values every cover-building function needs: the cover's
 -- border, the backing inset (see backingInset; zero-sized when there is
 -- neither a stack nor a shadow) and the largest cover that still leaves room
--- for both. self.height is already reduced by _STRIP_H in
--- sui_foldercovers.lua's update() wrapper before this is called, so it must
+-- for both. self.height is already reduced by the caption strip in
+-- sui_mosaic_patches.lua's init before this is called, so it must
 -- NOT be subtracted again.
 function CoverWidgets.computeCellGeometry(item, hide_stack)
     local border  = SUIStyle.BADGE_BORDER_SZ
@@ -1115,7 +1115,8 @@ end
 -- overlays the folder-name label and item-count badge, and centres the whole
 -- in the mosaic cell. The cover, label and badge sit `backing.left` px into
 -- the group; a left-hand backing hangs out of the cover, which stays centred
--- as long as the cell has room for both.
+-- as long as the cell has room for both. Right-to-left layouts mirror the badge
+-- alone: the backing is on the same side of the cover either way.
 -- cv_scale is derived from cover_h here so callers don't have to compute it.
 -- Must be defined before buildQuadCover, which calls it.
 function CoverWidgets.assembleCoverWidget(item, content_widget, size, border, backing, display)
@@ -1127,7 +1128,7 @@ function CoverWidgets.assembleCoverWidget(item, content_widget, size, border, ba
     local cell_dimen  = Geom:new{ w = item.width, h = item.height }
     local cv_scale    = math.max(0.1, math.floor((cover_dimen.h / _BASE_COVER_H) * 10) / 10)
 
-    local overlap = OverlapGroup:new{ dimen = group_dimen }
+    local overlap = OverlapGroup:new{ dimen = group_dimen, allow_mirroring = false }
     local behind  = CoverWidgets.buildBacking(cover_dimen.w, cover_dimen.h, backing)
     if behind then overlap[#overlap + 1] = behind end
     shiftRight(content_widget, backing.left)
@@ -1148,7 +1149,7 @@ function CoverWidgets.assembleCoverWidget(item, content_widget, size, border, ba
         math.max(0, math.floor((item.width - group_dimen.w) / 2) - math.floor(backing.left / 2)),
         math.floor((item.height - group_dimen.h) / 2),
     }
-    return OverlapGroup:new{ dimen = cell_dimen, overlap }
+    return OverlapGroup:new{ dimen = cell_dimen, allow_mirroring = false, overlap }
 end
 
 -- Free the previous widget and assign the new one. A cell is processed once
@@ -1185,7 +1186,8 @@ end
 -- quad-cover thumbnail of a given size (e.g. sui_module_collections.lua's
 -- "Cover Style: Quad").
 --
--- img_list: up to 4 entries, each { file = <path> } or { data = <blitbuffer> }.
+-- img_list: up to 4 entries, each { file = <path> } or { data = <blitbuffer> },
+--           with owned = true when the grid is to free the bitmap.
 --           Missing/nil entries render as an empty (white) slot so the
 --           separator lines stay visible instead of the grid collapsing.
 -- Returns:
@@ -1204,19 +1206,17 @@ function CoverWidgets.buildQuadGrid(img_list, w, h, border)
         if c then
             local img_opts = { width = cw, height = ch }
             if c.file  then img_opts.file  = c.file  end
-            -- c.data is a bitmap owned by Config's cover cache (already
-            -- pre-scaled to exactly cw×ch by Config.getCoverBB, so
-            -- ImageWidget won't need to re-render it and will otherwise
-            -- free the cache's own buffer on widget teardown — see
-            -- sui_module_collections.lua's getBookCover for the same guard).
+            -- A bitmap is freed with its widget only when the caller hands it
+            -- over; the others belong to a cover cache.
             if c.data  then
                 img_opts.image            = c.data
-                img_opts.image_disposable = false
+                img_opts.image_disposable = c.owned == true
             end
-            cells[i] = CenterContainer:new{
-                dimen = Geom:new{ w = cw, h = ch },
-                ImageWidget:new(img_opts),
-            }
+            local image = ImageWidget:new(img_opts)
+            -- Only a rendered image frees its bitmap, and the cell may be
+            -- replaced before it is drawn.
+            if img_opts.image_disposable then image:_render() end
+            cells[i] = CenterContainer:new{ dimen = Geom:new{ w = cw, h = ch }, image }
         else
             -- Empty slot: white fill keeps separator lines visible.
             -- A child widget is required so FrameContainer:getSize() doesn't crash.

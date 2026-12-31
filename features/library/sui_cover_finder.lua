@@ -31,9 +31,10 @@
 --   CoverFinder.folderMandatory(menu, dir_path) -> text  -- those counts as the chooser's row text
 --   CoverFinder.deferFolderMandatory(menu, item)  -- the row fills in that text when it is first read
 --   CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs, known)
---       -> { covers = {{path,data,w,h} | {path,known=true}...}, requests = {path...}, complete, seen }
+--       -> { covers = {{path,data,w,h,owned=true} | {path,known=true}...}, requests = {path...}, complete, seen }
 --       `known(path)` (optional) marks books whose cover the caller already holds;
 --       they count as ready without reading the book-info store.
+--   CoverFinder.freeCovers(plan) -- frees the covers of a plan that is not drawn
 --   CoverFinder.planDir(menu, dir_path, slots, max_depth, BookInfoManager, lead, known) -> plan
 --   CoverFinder.listingSignature(fc) / CoverFinder.statusFilterSignature(fc)
 --       -- strings identifying the chooser state a listing depends on
@@ -381,6 +382,13 @@ end
 -- Cover state
 -- ---------------------------------------------------------------------------
 
+-- Frees the bitmap of a cover nobody drew, once.
+local function freeCover(cover)
+    if not cover.owned then return end
+    cover.owned = nil
+    cover.data:free()
+end
+
 -- State of the cover of the book at `path`: the cached cover as
 -- { data, w, h }, or nil plus whether the book still has to be extracted
 -- before its cover can be shown (no cached row yet, cover not fetched, or the
@@ -389,14 +397,14 @@ end
 local function coverState(BookInfoManager, path, cover_specs)
     local bi = BookInfoManager:getBookInfo(path, true)
     if not (bi and bi.cover_fetched) then return nil, true end
-    if not bi.has_cover or bi.ignore_cover then return nil, false end
-    if cover_specs and BookInfoManager.isCachedCoverInvalid(bi, cover_specs) == true then
-        return nil, true
-    end
-    if bi.cover_bb then
-        return { data = bi.cover_bb, w = bi.cover_w, h = bi.cover_h }, false
-    end
-    return nil, false
+    local usable = bi.has_cover and not bi.ignore_cover
+    local waits  = usable and cover_specs
+        and BookInfoManager.isCachedCoverInvalid(bi, cover_specs) == true or false
+    if not bi.cover_bb then return nil, waits end
+    local cover = { data = bi.cover_bb, w = bi.cover_w, h = bi.cover_h, owned = true }
+    if usable and not waits then return cover, false end
+    freeCover(cover)
+    return nil, waits
 end
 
 -- ---------------------------------------------------------------------------
@@ -483,7 +491,8 @@ local _LOOKAHEAD = 2
 
 -- Resolves the cover a cell shows. The window is the first `slots` candidates
 -- that have, or may still get, cover art; each one is either ready or pending.
---   covers   ready covers { data, w, h }, in window order
+--   covers   ready covers { data, w, h, owned }, in window order; the bitmap
+--            belongs to the widget that draws it, else see freeCovers
 --   requests books to extract: the pending window plus the lookahead
 --   complete true when no window book is pending
 --   seen     candidates inspected (0 = nothing to take a cover from)
@@ -509,13 +518,19 @@ function CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs, kn
                 window = window + 1
             end
         else
-            if plan.complete then break end
+            if cover then freeCover(cover) end
             if waits then plan.requests[#plan.requests + 1] = path end
             ahead = ahead + 1
             if ahead >= _LOOKAHEAD then break end
         end
+        if window >= slots and plan.complete then break end
     end
     return plan
+end
+
+-- Frees the covers of a plan that is not drawn.
+function CoverFinder.freeCovers(plan)
+    for _i, cover in ipairs(plan.covers) do freeCover(cover) end
 end
 
 -- A plan that found no cover anywhere is remembered per (directory, depth) and

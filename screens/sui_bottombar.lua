@@ -15,7 +15,7 @@ local function HorizontalGroup() _HorizontalGroup = _HorizontalGroup or require(
 local function VerticalGroup()   _VerticalGroup   = _VerticalGroup   or require("ui/widget/verticalgroup");             return _VerticalGroup   end
 local function VerticalSpan()    _VerticalSpan    = _VerticalSpan    or require("ui/widget/verticalspan");              return _VerticalSpan    end
 local function LineWidget()      _LineWidget      = _LineWidget      or require("ui/widget/linewidget");                return _LineWidget      end
-local function OverlapGroup()    _OverlapGroup    = _OverlapGroup    or require("ui/widget/overlapgroup");              return _OverlapGroup    end
+local function OverlapGroup()    _OverlapGroup    = _OverlapGroup    or require("infra/sui_overlap_group");              return _OverlapGroup    end
 local function ImageWidget()     _ImageWidget     = _ImageWidget     or require("ui/widget/imagewidget");               return _ImageWidget     end
 local function HorizontalSpan() _HorizontalSpan  = _HorizontalSpan  or require("ui/widget/horizontalspan");            return _HorizontalSpan  end
 local function Geom()            _Geom            = _Geom            or require("ui/geometry");                         return _Geom            end
@@ -440,7 +440,8 @@ local function _markTab(cell, action_id)
     return require("engines/sui_focus").stop(cell, {
         id        = require("screens/sui_navbar_focus").tabId(action_id),
         on_select = function() return M.activateTab(action_id) end,
-        ring      = { color = _getBarFg() },
+        -- Drawn inside the cell: the next tab is painted over what sticks out.
+        ring      = { color = _getBarFg(), outset = false },
     })
 end
 

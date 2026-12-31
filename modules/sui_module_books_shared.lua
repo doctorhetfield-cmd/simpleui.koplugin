@@ -7,7 +7,7 @@ local Device          = require("device")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local Geom            = require("ui/geometry")
 local LineWidget      = require("ui/widget/linewidget")
-local OverlapGroup    = require("ui/widget/overlapgroup")
+local OverlapGroup    = require("infra/sui_overlap_group")
 local TextWidget      = require("ui/widget/textwidget")
 local VerticalSpan    = require("ui/widget/verticalspan")
 local Screen          = Device.screen
@@ -188,7 +188,8 @@ local function withShadow(w, h, layered, build, ...)
     if inset == 0 then return build(w, h, ...) end
     local card = build(w - inset, h - inset, ...)
     if not card then return nil end
-    local slot = OverlapGroup:new{ dimen = Geom:new{ w = w, h = h } }
+    -- The shadow falls to the right in every layout.
+    local slot = OverlapGroup:new{ dimen = Geom:new{ w = w, h = h }, allow_mirroring = false }
     if not layered then slot[#slot + 1] = buildShadow(w, h) end
     slot[#slot + 1] = card
     return slot
@@ -374,15 +375,19 @@ function SH.applyProgressBadge(cover_widget, bd, cw, ch, opts)
 
     local sz = wg:getSize()
     -- The badge sits on the card, not on the room its shadow takes.
-    wg.overlap_offset = { cw - SUIStyle.coverShadowOffset(SUIStyle.SHADOW_MODULES) - sz.w - edge_margin, 0 }
+    local inset = SUIStyle.coverShadowOffset(SUIStyle.SHADOW_MODULES)
+    wg.overlap_offset = { cw - inset - sz.w - edge_margin, 0 }
 
-    local overlap = OverlapGroup:new{
+    return OverlapGroup:new{
         dimen           = Geom:new{ w = cw, h = ch },
-        allow_mirroring = opts and opts.allow_mirroring,
+        allow_mirroring = false,
         cover_widget,
+        OverlapGroup:new{
+            dimen           = Geom:new{ w = cw - inset, h = ch - inset },
+            allow_mirroring = opts and opts.allow_mirroring,
+            wg,
+        },
     }
-    overlap[#overlap + 1] = wg
-    return overlap
 end
 
 -- ---------------------------------------------------------------------------

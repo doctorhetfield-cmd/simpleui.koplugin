@@ -16,7 +16,7 @@
 
 local Device         = require("device")
 local Geom           = require("ui/geometry")
-local OverlapGroup   = require("ui/widget/overlapgroup")
+local OverlapGroup   = require("infra/sui_overlap_group")
 local VerticalGroup  = require("ui/widget/verticalgroup")
 local VerticalSpan   = require("ui/widget/verticalspan")
 local Widget         = require("ui/widget/widget")

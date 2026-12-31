@@ -44,7 +44,7 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputContainer  = require("ui/widget/container/inputcontainer")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-local OverlapGroup    = require("ui/widget/overlapgroup")
+local OverlapGroup    = require("infra/sui_overlap_group")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
@@ -462,8 +462,10 @@ end
 function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
     local CW = cfg.CW
     local badge_scale, corner_badge_scale = cfg.badge_scale, cfg.corner_badge_scale
-    local overlap = OverlapGroup:new{ dimen = Geom:new{ w = cw, h = ch }, cover_widget }
+    local slot = Geom:new{ w = cw, h = ch }
     cw, ch = cw - cfg.inset, ch - cfg.inset
+    -- Badges are placed on the card, and mirrored within it.
+    local badges = OverlapGroup:new{ dimen = Geom:new{ w = cw, h = ch } }
     local cell_min     = math.min(cw, ch)
     local margin       = math.max(1, math.floor(cell_min * 0.04))
     -- Lateral (left/right) inset — wider than the vertical `margin` so
@@ -471,15 +473,13 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
     -- still governs the top/bottom axis for every badge (Pages' bottom,
     -- Series/New's top) except Progress, which goes flush (0) at the top.
     local edge_margin  = math.max(1, math.floor(cell_min * 0.08))
-    local badges_added = false
 
     -- Pages badge (bottom-left) — hidden for finished books, same rule as
     -- the Library grid (a finished book doesn't need its page count).
     if cfg.show_pages and bd.status ~= "complete" and bd.pages then
         local wg = CW.buildRectBadgeWidget(bd.pages .. _(" p."), false, cell_min, cfg.badge_color.pages, false, corner_badge_scale)
         if wg then
-            overlap[#overlap + 1] = CW.placeBadge(wg, edge_margin, ch - wg.dimen.h - margin)
-            badges_added = true
+            badges[#badges + 1] = CW.placeBadge(wg, edge_margin, ch - wg.dimen.h - margin)
         end
     end
 
@@ -492,8 +492,7 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
         if sd then
             local wg = CW.buildRectBadgeWidget("#" .. sd.series_index, false, cell_min, cfg.badge_color.series, false, corner_badge_scale)
             if wg then
-                overlap[#overlap + 1] = CW.placeBadge(wg, edge_margin, margin)
-                badges_added = true
+                badges[#badges + 1] = CW.placeBadge(wg, edge_margin, margin)
             end
         end
     end
@@ -513,8 +512,7 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
             -- Flush with the top edge (0, not margin); wider inset from
             -- the right edge.
             wg.overlap_offset = { cw - sz.w - math.max(1, math.floor(cell_min * CW.PROGRESS_INSET)), 0 }
-            overlap[#overlap + 1] = wg
-            badges_added = true
+            badges[#badges + 1] = wg
         end
     elseif cfg.new_mode ~= "none" and (bd.percent or 0) == 0 and bd.status == nil then
         -- "Unread" here means "0% and no status" — SH.getBookData() always
@@ -526,20 +524,18 @@ function GridRenderer.applyBadges(cover_widget, bd, fp, cw, ch, cfg)
             local wg = CW.buildCornerRibbonWidget(cw, ch, new_color, badge_scale)
             if wg then
                 -- Full-size layer, no overlap_offset needed.
-                overlap[#overlap + 1] = wg
-                badges_added = true
+                badges[#badges + 1] = wg
             end
         else -- "badge"
             local wg = CW.buildRectBadgeWidget(_("New"), true, cell_min, new_color, true, corner_badge_scale)
             if wg then
-                overlap[#overlap + 1] = CW.placeBadge(wg, cw - wg.dimen.w - edge_margin, margin)
-                badges_added = true
+                badges[#badges + 1] = CW.placeBadge(wg, cw - wg.dimen.w - edge_margin, margin)
             end
         end
     end
 
-    if not badges_added then return cover_widget end
-    return overlap
+    if #badges == 0 then return cover_widget end
+    return OverlapGroup:new{ dimen = slot, allow_mirroring = false, cover_widget, badges }
 end
 
 -- ---------------------------------------------------------------------------
@@ -861,6 +857,7 @@ function GridRenderer.build(w, ctx, opts)
             }
             cover_widget = OverlapGroup:new{
                 dimen = Geom:new{ w = cw, h = ch + badge_r },
+                allow_mirroring = false,
                 cover,
                 badge,
             }
@@ -917,6 +914,7 @@ function GridRenderer.build(w, ctx, opts)
             local _init_bar = UI.progressBar(card_w, bd.percent, _bar_h, ink.bar_fg, ink.bar_bg)
             local bar_container = OverlapGroup:new{
                 dimen = Geom:new{ w = cw, h = _init_bar:getSize().h },
+                allow_mirroring = false,
                 _init_bar,
             }
             cell[#cell+1] = bar_container
@@ -940,6 +938,7 @@ function GridRenderer.build(w, ctx, opts)
             }
             cell[#cell+1] = OverlapGroup:new{
                 dimen = Geom:new{ w = cw, h = label_h },
+                allow_mirroring = false,
                 CenterContainer:new{ dimen = Geom:new{ w = card_w, h = label_h }, pct_w },
             }
             _update_text = function(nd)

@@ -48,6 +48,7 @@
 --   GroupCell.new(opts)                   -> cell presenter
 --   GroupCell.updateCovers(widget, ctx)
 
+local BD              = require("ui/bidi")
 local Font            = require("ui/font")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local FrameContainer  = require("ui/widget/container/framecontainer")
@@ -57,7 +58,7 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local ImageWidget     = require("ui/widget/imagewidget")
 local InputContainer  = require("ui/widget/container/inputcontainer")
-local OverlapGroup    = require("ui/widget/overlapgroup")
+local OverlapGroup    = require("infra/sui_overlap_group")
 local TextWidget      = require("ui/widget/textwidget")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
@@ -431,9 +432,10 @@ end
 
 -- The cover (or mosaic) `content` with the stack of book edges behind it, the
 -- name label `label` (optional) and the count badge over it, `cell_w` x
--- `cell_h`.
+-- `cell_h`. Right-to-left layouts mirror the badge alone: the stack is on the
+-- same side of the cover either way.
 local function wrapBackingAndBadge(content, count, d, settings, pfx, label)
-    local group = OverlapGroup:new{ dimen = Geom:new{ w = d.cell_w, h = d.cell_h } }
+    local group = OverlapGroup:new{ dimen = Geom:new{ w = d.cell_w, h = d.cell_h }, allow_mirroring = false }
     local behind = CoverWidgets.buildBacking(d.cover_w, d.cover_h, d.backing)
     if behind then group[#group + 1] = behind end
     content.overlap_offset = { d.backing.left, 0 }
@@ -458,8 +460,9 @@ local function wrapBackingAndBadge(content, count, d, settings, pfx, label)
     local outline = SUIStyle.BADGE_OUTLINE_SZ
     local badge   = CoverWidgets.buildBadgeFrame(disc, disc, math.floor(disc / 2), bg_color, fg_color, badge_text)
     local at_bottom = settings.badgePosition(pfx) == "bottom"
+    local inset = BD.mirroredUILayout() and d.badge_margin or d.cover_w - d.badge_sz - d.badge_margin
     badge.overlap_offset = {
-        d.backing.left + d.cover_w - d.badge_sz - d.badge_margin - outline,
+        d.backing.left + inset - outline,
         (at_bottom and (d.cover_h - d.badge_sz - d.badge_margin_t) or d.badge_margin_t) - outline,
     }
     group[#group + 1] = badge

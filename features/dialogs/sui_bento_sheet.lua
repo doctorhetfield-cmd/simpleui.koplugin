@@ -22,6 +22,7 @@
 --   -> window, or nil when the screen is unknown or the module is not placed
 --      on any page.
 
+local BD              = require("ui/bidi")
 local ActionSheet     = require("engines/sui_action_sheet")
 local BentoPreview    = require("engines/sui_bento_preview")
 local Bento           = require("infra/sui_bento")
@@ -32,11 +33,12 @@ local T               = require("ffi/util").template
 
 local BentoSheet = {}
 
--- Left/right move the module; up/down move its whole row (captions above).
+-- Left/right move the module back or on in its row, which runs from right to
+-- left in a mirrored layout; up/down move its whole row (captions above).
 -- A full-width module owns its row, so only up/down are offered.
 local MOVES = {
-    { dir = "left",  text = "←" },
-    { dir = "right", text = "→" },
+    { dir = "left",  text = "←", mirrored = "→" },
+    { dir = "right", text = "→", mirrored = "←" },
     { dir = "up",    text = "↑" },
     { dir = "down",  text = "↓" },
 }
@@ -162,7 +164,7 @@ function BentoSheet.show(opts)
             local dir = move_option.dir
             if not (full and (dir == "left" or dir == "right")) then
                 moves[#moves + 1] = {
-                    text     = move_option.text,
+                    text     = BD.mirroredUILayout() and move_option.mirrored or move_option.text,
                     enabled  = can[dir],
                     callback = function() move(dir) end,
                 }

@@ -100,6 +100,8 @@ end
 --     hide_disabled  a button that cannot turn the page is returned as nil
 --                    instead of dimmed
 --     ink            colours of a tinted surface (see ModuleChrome.ink)
+--     allow_mirroring  false for a row that keeps its order in RTL layouts:
+--                    the glyphs then keep their direction too
 -- Returns prev_button, next_button.
 function M.buildButtons(page, npages, row_h, turn_page, opts)
     opts = opts or {}
@@ -110,8 +112,11 @@ function M.buildButtons(page, npages, row_h, turn_page, opts)
         if not enabled and opts.hide_disabled then return nil end
         return buildChevron(glyph, enabled, glyph_px, w, h, function() turn_page(delta) end, opts.ink)
     end
-    return make(SUIStyle.icon("chevron_left"), page > 1, -1),
-           make(SUIStyle.icon("chevron"), page < npages, 1)
+    local function glyph(name)
+        return opts.allow_mirroring == false and SUIStyle.ICON[name] or SUIStyle.icon(name)
+    end
+    return make(glyph("chevron_left"), page > 1, -1),
+           make(glyph("chevron"), page < npages, 1)
 end
 
 -- Builds a pager row: prev chevron, `text_widget` (the page indicator), next

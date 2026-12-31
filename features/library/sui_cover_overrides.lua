@@ -12,9 +12,12 @@
 --   CoverOverrides.get(key, validate)  -- validate: check file still exists on disk
 --   CoverOverrides.set(key, book_path)
 --   CoverOverrides.clear(key)
+--   CoverOverrides.movePath(path, new_path)  -- a folder moved; nil new_path: deleted
+--   CoverOverrides.moveBook(file, new_file)  -- a book moved
 --   CoverOverrides.invalidateGridItem(menu, key)  -- force a repaint of one cell
 
 local lfs         = require("libs/libkoreader-lfs")
+local Paths       = require("infra/sui_paths")
 local SUISettings = require("infra/sui_store")
 
 local CoverOverrides = {}
@@ -52,6 +55,41 @@ function CoverOverrides.clear(key)
     if t[key] == nil then return end
     t[key] = nil
     SUISettings:saveSetting(SETTINGS_KEY, t)
+end
+
+-- Replaces every entry through `change(key, book_path) -> new_key, new_path`
+-- (nil new_key drops it) and saves when one changed.
+local function rewrite(change)
+    local t, moved = store(), {}
+    for key, book_path in pairs(t) do
+        local new_key, new_path = change(key, book_path)
+        if new_key ~= key or new_path ~= book_path then
+            moved[#moved + 1] = { key, new_key, new_path }
+        end
+    end
+    if #moved == 0 then return end
+    for _i, m in ipairs(moved) do t[m[1]] = nil end
+    for _i, m in ipairs(moved) do
+        if m[2] then t[m[2]] = m[3] end
+    end
+    SUISettings:saveSetting(SETTINGS_KEY, t)
+end
+
+-- Entries of the folder `path`, of what is inside it and of the books chosen
+-- from it follow it to `new_path`, or are dropped when `new_path` is nil.
+function CoverOverrides.movePath(path, new_path)
+    rewrite(function(key, book_path)
+        local inside = Paths.rebase(key, path, path) or Paths.rebase(book_path, path, path)
+        if not new_path then return not inside and key or nil, book_path end
+        return Paths.rebase(key, path, new_path) or key, Paths.rebase(book_path, path, new_path) or book_path
+    end)
+end
+
+-- Entries that chose the book `file` follow it to `new_file`.
+function CoverOverrides.moveBook(file, new_file)
+    rewrite(function(key, book_path)
+        return key, book_path == file and new_file or book_path
+    end)
 end
 
 -- Clears the "already painted" flag on the grid cell for `key` and asks the

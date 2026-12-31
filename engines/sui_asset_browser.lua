@@ -199,6 +199,7 @@ local function _injectThumbnail(item_widget, filepath, thumb_size, center_y)
             overlap_offset = { 0, center_y },
         })
         og._size = nil
+        og.paintTo = require("infra/sui_overlap_group").keepOffsets(og.paintTo)
     end)
     if not ok then
         logger.warn("simpleui/asset_browser: thumbnail injection failed, showing no preview:", err)

@@ -8,7 +8,7 @@
 -- at module level to compute the shared layout constants below.
 local _FrameContainer, _OverlapGroup, _LineWidget, _Geom
 local function FrameContainer() _FrameContainer = _FrameContainer or require("ui/widget/container/framecontainer"); return _FrameContainer end
-local function OverlapGroup()   _OverlapGroup   = _OverlapGroup   or require("ui/widget/overlapgroup");             return _OverlapGroup   end
+local function OverlapGroup()   _OverlapGroup   = _OverlapGroup   or require("infra/sui_overlap_group");             return _OverlapGroup   end
 local function LineWidget()     _LineWidget     = _LineWidget     or require("ui/widget/linewidget");               return _LineWidget     end
 local function Geom()           _Geom           = _Geom           or require("ui/geometry");                        return _Geom           end
 local Blitbuffer     = require("ffi/blitbuffer")

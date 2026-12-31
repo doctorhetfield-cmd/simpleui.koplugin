@@ -13,7 +13,7 @@ local GestureRange     = require("ui/gesturerange")
 local HorizontalGroup  = require("ui/widget/horizontalgroup")
 local HorizontalSpan   = require("ui/widget/horizontalspan")
 local InputContainer   = require("ui/widget/container/inputcontainer")
-local OverlapGroup     = require("ui/widget/overlapgroup")
+local OverlapGroup     = require("infra/sui_overlap_group")
 local VerticalGroup    = require("ui/widget/verticalgroup")
 local VerticalSpan     = require("ui/widget/verticalspan")
 local CoverPlaceholder = require("engines/sui_cover_placeholder")
@@ -162,6 +162,7 @@ end
 local function placeholderStack(L, label)
     return OverlapGroup:new{
         dimen = Geom:new{ w = L.col_w, h = L.box_h },
+        allow_mirroring = false,
         CoverPlaceholder.build(L.w[1], L.h[1], label),
     }
 end

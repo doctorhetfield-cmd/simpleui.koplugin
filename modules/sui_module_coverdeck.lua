@@ -15,7 +15,7 @@ local FrameContainer   = require("ui/widget/container/framecontainer")
 local Geom             = require("ui/geometry")
 local GestureRange     = require("ui/gesturerange")
 local InputContainer   = require("ui/widget/container/inputcontainer")
-local OverlapGroup     = require("ui/widget/overlapgroup")
+local OverlapGroup     = require("infra/sui_overlap_group")
 local UIManager        = require("ui/uimanager")
 local VerticalGroup    = require("ui/widget/verticalgroup")
 local CoverPlaceholder = require("engines/sui_cover_placeholder")
@@ -1438,8 +1438,7 @@ local function updateCovers(id, widget, ctx)
                 local bd = SH.getBookData(slot.fp, ctx and ctx.prefetched and ctx.prefetched[slot.fp])
                 new_cover = applyProgressBadge(new_cover, bd, slot, id, pfx)
             end
-            -- Fresh offset from the slot's base coordinates so a previous
-            -- OverlapGroup paint cannot leave a mirrored value behind.
+            -- Placed at the slot's base coordinates.
             new_cover.overlap_offset = { slot.base_x, slot.base_y }
             slot.container[slot.idx] = new_cover
             slot.done, changed = true, true

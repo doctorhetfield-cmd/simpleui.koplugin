@@ -2561,23 +2561,15 @@ local function _getRefCoverBB(filepath, raw_bb)
     local ref_w = math_max(1, math_floor(src_w * scale + 0.5))
     local ref_h = math_max(1, math_floor(src_h * scale + 0.5))
 
-    -- Never hand `raw_bb` itself to scaleBlitBuffer: it's bookinfo.cover_bb,
-    -- BookInfoManager's OWN persistent cache entry for this file — shared
-    -- with KOReader core and every other consumer, not something this
-    -- module can risk letting scaleBlitBuffer dispose of internally (see
-    -- the same guard in _scaleBBToSlot above for the full rationale). Scale
-    -- a disposable copy instead.
-    local ok_cp, cp_bb = pcall(Blitbuffer.new, src_w, src_h, raw_bb:getType())
-    if not (ok_cp and cp_bb) then return raw_bb end
-    pcall(cp_bb.blitFrom, cp_bb, raw_bb, 0, 0, 0, 0, src_w, src_h)
-
-    local ok_sc, ref_bb = pcall(_RenderImage.scaleBlitBuffer, _RenderImage, cp_bb, ref_w, ref_h)
-    if ref_bb ~= cp_bb then pcall(cp_bb.free, cp_bb) end
+    -- `false` keeps raw_bb, which the caller frees.
+    local ok_sc, ref_bb = pcall(_RenderImage.scaleBlitBuffer, _RenderImage, raw_bb, ref_w, ref_h, false)
     if not (ok_sc and ref_bb) then return raw_bb end
 
     return _ref_cache:put(filepath, ref_bb, _bbBytes(ref_bb))
 end
 
+-- Crops `bb` to fill target_w x target_h. Returns a new buffer, or `bb` itself
+-- when it could not be scaled; never frees `bb`.
 local function _scaleBBToSlot(bb, target_w, target_h, align)
     if not _ensureRenderImage() then return bb end
     local src_w, src_h = bb:getWidth(), bb:getHeight()
@@ -2590,25 +2582,6 @@ local function _scaleBBToSlot(bb, target_w, target_h, align)
         end
         return bb
     end
-
-    -- `bb` is very often a long-lived buffer this module owns and reuses on
-    -- every future call for the same book (the reference cover cache — see
-    -- _getRefCoverBB above). This function must never hand `bb` itself to
-    -- RenderImage:scaleBlitBuffer(): that call's disposal behaviour for its
-    -- source buffer isn't something safe to assume here, and getting it
-    -- wrong once corrupts every future request for this book (loads fine
-    -- the first time, "TV static"/garbage on every subsequent repaint —
-    -- exactly the class of bug this guards against). So this function
-    -- always scales a disposable COPY of `bb` instead of `bb` itself — cheap,
-    -- since sources here are already bounded to _REF_MAX_DIM — and never
-    -- frees or otherwise touches `bb`.
-    -- Every OTHER buffer below (work_bb, scaled_bb, slot_bb) is created and
-    -- fully owned by this function, so freeing it once it's no longer
-    -- needed is always safe.
-    local ok_src, work_bb = pcall(Blitbuffer.new, src_w, src_h, bb:getType())
-    if not (ok_src and work_bb) then return bb end
-    pcall(work_bb.blitFrom, work_bb, bb, 0, 0, 0, 0, src_w, src_h)
-
 
     -- No elastic-stretch tolerance branch here anymore: the only remaining
     -- caller (Config.getCroppedCoverBB) always wants crop-to-fill, unconditionally
@@ -2628,12 +2601,8 @@ local function _scaleBBToSlot(bb, target_w, target_h, align)
     -- never happened to hit this rounding edge case.
     local scaled_w = math_max(target_w, math_floor(src_w * scale_factor + 0.5))
     local scaled_h = math_max(target_h, math_floor(src_h * scale_factor + 0.5))
-    local ok_sc, scaled_bb = pcall(_RenderImage.scaleBlitBuffer, _RenderImage, work_bb, scaled_w, scaled_h)
-    if not (ok_sc and scaled_bb) then
-        if work_bb ~= bb then pcall(work_bb.free, work_bb) end
-        return bb
-    end
-    if scaled_bb ~= work_bb then pcall(work_bb.free, work_bb) end
+    local ok_sc, scaled_bb = pcall(_RenderImage.scaleBlitBuffer, _RenderImage, bb, scaled_w, scaled_h, false)
+    if not (ok_sc and scaled_bb) then return bb end
 
     if scaled_w == target_w and scaled_h == target_h then return scaled_bb end
 
@@ -2646,7 +2615,7 @@ local function _scaleBBToSlot(bb, target_w, target_h, align)
     src_x = math_max(0, src_x)
     src_y = math_max(0, src_y)
     pcall(slot_bb.blitFrom, slot_bb, scaled_bb, 0, 0, src_x, src_y, target_w, target_h)
-    pcall(scaled_bb.free, scaled_bb)
+    if scaled_bb ~= bb then scaled_bb:free() end
     return slot_bb
 end
 
@@ -2744,33 +2713,20 @@ function M.dropCoverCaches(filepath)
     _unmarkNoCover(filepath)
 end
 
--- Stretches `raw_bb` (bookinfo.cover_bb — BookInfoManager's own persistent
--- entry for this file, shared with KOReader core) to exactly
--- target_w x target_h, aspect NOT preserved. Never hands raw_bb itself to
--- scaleBlitBuffer: same ownership rule already documented on
--- _getRefCoverBB/_scaleBBToSlot above — this module can't assume how
--- scaleBlitBuffer disposes of its source, and raw_bb is not this module's
--- to give away. Always scales a disposable copy instead.
-local function _stretchBBToSize(raw_bb, target_w, target_h)
-    local src_w, src_h = raw_bb:getWidth(), raw_bb:getHeight()
-    if src_w <= 0 or src_h <= 0 then return raw_bb end
-
-    local ok_cp, cp_bb = pcall(Blitbuffer.new, src_w, src_h, raw_bb:getType())
-    if not (ok_cp and cp_bb) then return raw_bb end
-    pcall(cp_bb.blitFrom, cp_bb, raw_bb, 0, 0, 0, 0, src_w, src_h)
-
+-- Stretches `bb` to exactly target_w x target_h, aspect NOT preserved. Returns
+-- a new buffer, or `bb` itself when it could not be scaled; never frees `bb`.
+local function _stretchBBToSize(bb, target_w, target_h)
+    local src_w, src_h = bb:getWidth(), bb:getHeight()
+    if src_w <= 0 or src_h <= 0 then return bb end
     if src_w == target_w and src_h == target_h then
-        return cp_bb  -- already the right size; the copy above IS the result
+        local ok_cp, cp_bb = pcall(Blitbuffer.new, src_w, src_h, bb:getType())
+        if not (ok_cp and cp_bb) then return bb end
+        cp_bb:blitFrom(bb, 0, 0, 0, 0, src_w, src_h)
+        return cp_bb
     end
-
-    if not _ensureRenderImage() then pcall(cp_bb.free, cp_bb); return raw_bb end
-    local ok_sc, stretched_bb = pcall(_RenderImage.scaleBlitBuffer, _RenderImage, cp_bb, target_w, target_h)
-    if not (ok_sc and stretched_bb) then
-        pcall(cp_bb.free, cp_bb)
-        return raw_bb
-    end
-    if stretched_bb ~= cp_bb then pcall(cp_bb.free, cp_bb) end
-    return stretched_bb
+    if not _ensureRenderImage() then return bb end
+    local ok_sc, stretched_bb = pcall(_RenderImage.scaleBlitBuffer, _RenderImage, bb, target_w, target_h, false)
+    return ok_sc and stretched_bb or bb
 end
 
 -- Stretches `bb` to exactly w x h, aspect not preserved, for consumers that
@@ -2782,9 +2738,18 @@ M.stretchBBToSize = _stretchBBToSize
 -- Decodes the cover bitmap held by the book info store. The decode is
 -- comparatively expensive, so callers first validate through metadata-only
 -- lookups and call this only when no local cache entry can serve the request.
+-- Every call decodes a new bitmap, which the caller owns (see _fitDecoded).
 local function _loadCoverBB(bim, filepath)
     local ok, bookinfo = pcall(bim.getBookInfo, bim, filepath, true)
     return ok and bookinfo and bookinfo.cover_bb or nil
+end
+
+-- Returns fit(raw_bb, ...) and frees the decoded cover `raw_bb`, unless it is
+-- what fit returned.
+local function _fitDecoded(raw_bb, fit, ...)
+    local bb = fit(raw_bb, ...)
+    if bb ~= raw_bb then raw_bb:free() end
+    return bb
 end
 
 local function _noCover(filepath)
@@ -2834,7 +2799,7 @@ function M.getStretchedCoverBB(filepath, w, h)
             return placeholder
         end
         local raw_bb = _loadCoverBB(bim, filepath)
-        return raw_bb and _stretchBBToSize(raw_bb, w, h) or nil
+        return raw_bb and _fitDecoded(raw_bb, _stretchBBToSize, w, h) or nil
     end
 
     M._cover_extract_pending[filepath] = nil
@@ -2844,7 +2809,7 @@ function M.getStretchedCoverBB(filepath, w, h)
     end
     local raw_bb = _loadCoverBB(bim, filepath)
     if not raw_bb then return _noCover(filepath) end
-    return SUICoverCache:put(filepath, _stretchBBToSize(raw_bb, w, h))
+    return SUICoverCache:put(filepath, _fitDecoded(raw_bb, _stretchBBToSize, w, h))
 end
 
 -- Revision of the stretched cover cached for `filepath`: stable while the
@@ -2870,7 +2835,7 @@ function M.getCroppedCoverBB(filepath, w, h, align)
         M.cover_extraction_pending = true
         -- Crop placeholder from the small source (no ref cache).
         local raw_bb = _loadCoverBB(bim, filepath)
-        return raw_bb and _scaleBBToSlot(raw_bb, w, h, align) or nil
+        return raw_bb and _fitDecoded(raw_bb, _scaleBBToSlot, w, h, align) or nil
     end
 
     M._cover_extract_pending[filepath] = nil
@@ -2883,12 +2848,16 @@ function M.getCroppedCoverBB(filepath, w, h, align)
     if not ref_bb then
         local raw_bb = _loadCoverBB(bim, filepath)
         if not raw_bb then return _noCover(filepath) end
-        ref_bb = _getRefCoverBB(filepath, raw_bb)
+        ref_bb = _fitDecoded(raw_bb, function(bb) return _getRefCoverBB(filepath, bb) end)
     end
     cropped = _scaleBBToSlot(ref_bb, w, h, align)
     -- _scaleBBToSlot hands back its source when it cannot scale; that buffer
-    -- belongs to the reference cache and must not be cached here.
-    if cropped and cropped ~= ref_bb then _cropPut(filepath, slot_key, cropped) end
+    -- may belong to the reference cache and must not be cached here.
+    if cropped ~= ref_bb then
+        _cropPut(filepath, slot_key, cropped)
+        -- A cover too small to need a reference is not kept in that cache.
+        if _ref_cache:get(filepath) ~= ref_bb then ref_bb:free() end
+    end
     return cropped
 end
 

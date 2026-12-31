@@ -160,7 +160,7 @@ function M.build(item, dimen, opts)
     local HorizontalGroup = require("ui/widget/horizontalgroup")
     local HorizontalSpan  = require("ui/widget/horizontalspan")
     local LeftContainer   = require("ui/widget/container/leftcontainer")
-    local OverlapGroup    = require("ui/widget/overlapgroup")
+    local OverlapGroup    = require("infra/sui_overlap_group")
     local RightContainer  = require("ui/widget/container/rightcontainer")
     local Screen          = require("device").screen
     local VerticalGroup   = require("ui/widget/verticalgroup")

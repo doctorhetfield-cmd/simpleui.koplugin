@@ -34,6 +34,7 @@
 -- give the same result as a smaller one on this grid is disabled, and Full row
 -- always stands for the whole row.
 
+local BD              = require("ui/bidi")
 local ActionSheet     = require("engines/sui_action_sheet")
 local BentoPreview    = require("engines/sui_bento_preview")
 local Device          = require("device")
@@ -230,9 +231,12 @@ function StatWidthSheet.show(opts)
         local choices = StatWidthSheet.options(cols, opts.max)
         local current = StatWidthSheet.selected(choices, span, cols)
         local can = canMove(state.ids, stat_id)
+        -- The cards run from right to left in a mirrored layout.
+        local back, forward = "←", "→"
+        if BD.mirroredUILayout() then back, forward = forward, back end
         local moves = {
-            { text = "←", enabled = can.left,  callback = function() move(-1) end },
-            { text = "→", enabled = can.right, callback = function() move(1) end },
+            { text = back,    enabled = can.left,  callback = function() move(-1) end },
+            { text = forward, enabled = can.right, callback = function() move(1) end },
         }
         local buttons = {}
         for _i, option in ipairs(choices) do

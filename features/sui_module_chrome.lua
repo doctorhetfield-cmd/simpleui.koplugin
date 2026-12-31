@@ -8,7 +8,7 @@ local Geom = require("ui/geometry")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
-local OverlapGroup = require("ui/widget/overlapgroup")
+local OverlapGroup = require("infra/sui_overlap_group")
 local CenterContainer = require("ui/widget/container/centercontainer")
 
 local Accent = require("infra/sui_accent")
