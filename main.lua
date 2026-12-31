@@ -1510,6 +1510,9 @@ function SimpleUIPlugin:onCharging()
 end
 
 function SimpleUIPlugin:onNotCharging()
+    -- Files copied over USB may leave their folder's mtime as it was.
+    local CoverFinder = package.loaded["features/library/sui_cover_finder"]
+    if CoverFinder then CoverFinder.clearCache() end
     if self._simpleui_suspended then return end
     if not SUISettings:nilOrTrue("simpleui_topbar_enabled") then return end
     Topbar.scheduleRefresh(self, 0)

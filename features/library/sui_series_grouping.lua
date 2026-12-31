@@ -46,6 +46,7 @@ local HookState      = require("infra/sui_hook_state")
 local CoverOverrides = require("features/library/sui_cover_overrides")
 local GroupActions   = require("features/library/sui_group_actions")
 local FolderCovers   = require("features/library/sui_foldercovers")
+local CoverFinder    = require("features/library/sui_cover_finder")
 local FilterState    = require("features/library/sui_filter_state")
 local VirtualPath    = require("features/library/sui_virtual_path")
 local MetadataSource = require("features/library/sui_metadata_source")
@@ -477,11 +478,11 @@ function SeriesGrouping.install()
 
         FolderCovers.invalidateItemTableCache()
 
-        -- Flush disk-level cover caches only when the library was actually
-        -- visited (files may have been added/removed).
+        -- Cached folder listings are checked only when the library was
+        -- actually visited.
         local SE = package.loaded["engines/sui_screen_engine"]
         if SE and SE.libraryVisited() then
-            FolderCovers.clearCoverFinderCache()
+            CoverFinder.relisted(fc)
         end
 
         _sg_orig_refreshPath(fc)

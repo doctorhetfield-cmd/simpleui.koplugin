@@ -38,8 +38,9 @@
 --   CoverFinder.listingSignature(fc) / CoverFinder.statusFilterSignature(fc)
 --       -- strings identifying the chooser state a listing depends on
 --   CoverFinder.clearListings()  -- drops cached folder listings and the misses derived from them
+--   CoverFinder.relisted(menu)   -- the chooser reads its folder again: drops what may be out of date
 --   CoverFinder.newListing()     -- the chooser listed a folder: misses are checked against disk again
---   CoverFinder.clearCache()     -- call from M.invalidateCache()
+--   CoverFinder.clearCache()     -- files may have changed without their folder's mtime moving
 
 local lfs          = require("libs/libkoreader-lfs")
 local FileChooser  = require("ui/widget/filechooser")
@@ -263,6 +264,21 @@ function CoverFinder.getDirSummary(menu, dir_path, full)
     summary.key = key
     _summaries.set(dir_path, summary)
     return summary
+end
+
+-- Sort orders that depend only on the names of the files.
+local _NAME_ORDERS = { strcoll = true, natural = true, type = true }
+
+-- Called when the chooser lists its folder again. Listings are validated by
+-- the folder's mtime, so they stay unless they depend on the books themselves:
+-- their order, or which ones are left out. The flat view lists whole subtrees,
+-- whose changes the folder's mtime does not show.
+function CoverFinder.relisted(menu)
+    _misses.clear()
+    local _collate, collate_id = menu:getCollate()
+    if not _NAME_ORDERS[collate_id] or Finished.isHidden() or FileChooser.show_flat_view then
+        _summaries.clear()
+    end
 end
 
 -- Files and subfolders the chooser shows in dir_path, cached per directory and

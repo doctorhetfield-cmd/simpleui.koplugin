@@ -421,15 +421,6 @@ function M.invalidateItemTableCache()
     _itc_invalidate()
 end
 
--- Flushes every disk-derived cover cache: the .cover.* file cache, folder
--- listings and cover misses (sui_cover_finder.lua) and the font-size cache
--- (sui_cover_widgets.lua). Called
--- after the library changes on disk (books added/removed) — see
--- sui_series_grouping.lua's refreshPath override.
-function M.clearCoverFinderCache()
-    CoverFinder.clearCache()
-end
-
 -- ---------------------------------------------------------------------------
 -- 6. Cover discovery — moved to features/library/sui_cover_finder.lua
 -- ---------------------------------------------------------------------------
