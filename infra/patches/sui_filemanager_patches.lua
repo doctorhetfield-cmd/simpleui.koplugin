@@ -74,7 +74,11 @@ local function _installFileChooserNavbar()
                 if not ok then error(err, 0) end
                 return
             end
-            orig_fc_init(fc_self)
+            if fc_self.name == "filemanager" then
+                Titlebar().initFileChooser(fc_self, orig_fc_init)
+            else
+                orig_fc_init(fc_self)
+            end
         end
 
         -- When an external caller (e.g. native "Show Folder") changes the

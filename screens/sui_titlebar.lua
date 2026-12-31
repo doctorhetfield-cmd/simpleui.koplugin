@@ -228,6 +228,40 @@ local function _isGoUpItem(item)
     return item.is_go_up or (item.text and item.text:find("\u{2B06}"))
 end
 
+-- Removes the go-up row from `items` in place; true when there was one.
+local function _stripGoUpRow(items)
+    local found = false
+    for i = #items, 1, -1 do
+        if _isGoUpItem(items[i]) then
+            table.remove(items, i)
+            found = true
+        end
+    end
+    return found
+end
+
+-- True when the title bar of the file manager shows a back button, which
+-- takes the place of the go-up row.
+local function _hasBackButton()
+    return M.isTabsStyle() or (M.isEnabled() and M.isItemVisible("fm_back"))
+end
+
+-- Runs `init(fc)`, which builds the file manager's chooser before its title
+-- bar is customised, so that the list it draws has no go-up row where the back
+-- button takes its place.
+function M.initFileChooser(fc, init)
+    if not _hasBackButton() then return init(fc) end
+    local genItemTable = fc.genItemTable
+    fc.genItemTable = function(...)
+        local items = genItemTable(...)
+        if items then _stripGoUpRow(items) end
+        return items
+    end
+    local ok, err = pcall(init, fc)
+    fc.genItemTable = nil
+    if not ok then error(err, 0) end
+end
+
 -- ---------------------------------------------------------------------------
 -- Path-based navigation helpers
 -- ---------------------------------------------------------------------------
@@ -953,27 +987,12 @@ local function _installBackController(fm_self, shown_x, on_state)
         return filtered
     end
 
-    -- The first FM open called genItemTable before the patch was installed:
-    -- strip the go-up entry retroactively so the initial render matches.
-    local it = fc.item_table
-    if it then
-        local cleaned, found_go_up = {}, false
-        for _, item in ipairs(it) do
-            if _isGoUpItem(item) then
-                found_go_up = true
-            else
-                cleaned[#cleaned + 1] = item
-            end
-        end
-        if found_go_up then
-            for i = #it, 1, -1 do it[i] = nil end
-            for i, v in ipairs(cleaned) do it[i] = v end
-            UIManager:nextTick(function()
-                if fc and fc.updateItems then
-                    pcall(fc.updateItems, fc, 1, true)
-                end
-            end)
-        end
+    -- A list on display from before the back button was shown still has its
+    -- go-up row: remove it and draw the list again.
+    if fc.item_table and _stripGoUpRow(fc.item_table) then
+        UIManager:nextTick(function()
+            if fc.updateItems then pcall(fc.updateItems, fc, 1, true) end
+        end)
     end
 
     -- onFolderUp re-evaluates the state after navigation. The class method is

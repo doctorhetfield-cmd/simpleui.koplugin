@@ -365,6 +365,15 @@ local function _installItemCache()
         end)
     end
 
+    -- Folder rows of the library take their count from the cover finder, once drawn.
+    local orig_getMenuItemMandatory = FileChooser.getMenuItemMandatory
+    HookState.add(state, FileChooser, "getMenuItemMandatory", function(fc, item, collate)
+        if collate or fc.name ~= "filemanager" then
+            return orig_getMenuItemMandatory(fc, item, collate)
+        end
+        return CoverFinder.deferFolderMandatory(fc, item)
+    end)
+
     local _orig_genItemTableFromPath = FileChooser.genItemTableFromPath
 
     HookState.add(state, FileChooser, "genItemTableFromPath", function(fc, path)
@@ -998,8 +1007,7 @@ local function _folderCountLine(item)
     local star = false
     if not books then
         if not (menu and menu.getList and entry.path and _isRealFolder(entry)) then return nil end
-        local sub_dirs, files = menu:getList(entry.path)
-        books, dirs = #files, #sub_dirs
+        books, dirs = CoverFinder.countEntries(menu, entry.path)
         star = menu.ui and menu.ui.folder_shortcuts
             and menu.ui.folder_shortcuts:hasFolderShortcut(entry.path, true) or false
     end

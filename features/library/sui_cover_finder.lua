@@ -20,12 +20,16 @@
 --   CoverFinder.dotCoverCacheable(dir_path) -> bool  -- false once changed this session
 --   CoverFinder.DOT_COVER_EXTS             -- extensions a `.cover.*` file may have
 --   CoverFinder.getDirSummary(menu, dir_path, full) -> { books = {path, ...}, dirs = {path, ...},
---       more_books, more_dirs } -- cached listings hold a prefix unless `full`; the flags mark a cut
+--       more_books, more_dirs, nb_books, nb_dirs } -- cached listings hold a prefix unless `full`;
+--       the flags mark a cut, the counts cover the whole folder
 --   CoverFinder.entriesWithNoFilter(menu, dir_path) -> entries | nil
 --   CoverFinder.listCandidates(paths, lead) / .dirCandidates(menu, dir_path, max_depth, lead, visited)
 --       -- iterators over the books a cover may be taken from, in cover order;
 --       `visited` (optional array) receives every directory entered
 --   CoverFinder.countBooks(menu, dir_path, max_depth, limit) -> n
+--   CoverFinder.countEntries(menu, dir_path) -> files, dirs  -- as the chooser lists them
+--   CoverFinder.folderMandatory(menu, dir_path) -> text  -- those counts as the chooser's row text
+--   CoverFinder.deferFolderMandatory(menu, item)  -- the row fills in that text when it is first read
 --   CoverFinder.plan(nextCandidate, slots, BookInfoManager, cover_specs, known)
 --       -> { covers = {{path,data,w,h} | {path,known=true}...}, requests = {path...}, complete, seen }
 --       `known(path)` (optional) marks books whose cover the caller already holds;
@@ -74,6 +78,7 @@ local _DIR_CACHE_MAX = 300
 local _LISTING_PREFIX = 16
 local _dot_covers = newLru(_DIR_CACHE_MAX) -- [dir] = { mtime=, file= }
 local _summaries  = newLru(64)             -- [dir] = { key=, books=, dirs= }
+local _counts     = newLru(_DIR_CACHE_MAX) -- [dir] = { key=, files=, dirs= }
 local _misses     = newLru(_DIR_CACHE_MAX) -- [dir .. "\0" .. depth] = { stamp, dirs, mtimes, seen, listing }
 
 function CoverFinder.clearListings()
@@ -84,6 +89,7 @@ end
 function CoverFinder.clearCache()
     _dot_covers.clear()
     _summaries.clear()
+    _counts.clear()
     _misses.clear()
 end
 
@@ -178,17 +184,30 @@ end
 -- class, and this runs synchronously with nothing else able to observe the
 -- momentary change (Lua has no concurrency here).
 -- The entries carry no `mandatory` text: building it costs a size string and a
--- collections lookup per file, and covers never read it.
+-- collections lookup per file, and covers never read it. File entries hold only
+-- what sorting needs, not whether the book was opened, which costs a sidecar
+-- lookup per file.
 local _EMPTY_FILTER = {}
 local function noMandatory() end
+local function bareListItem(menu, dirpath, f, fullpath, attributes, collate)
+    if attributes.mode ~= "file" then
+        return FileChooser.getListItem(menu, dirpath, f, fullpath, attributes, collate)
+    end
+    local item = { text = f, path = fullpath, attr = attributes, is_file = true }
+    if collate.item_func then collate.item_func(item, menu.ui) end
+    return item
+end
 function CoverFinder.entriesWithNoFilter(menu, dir_path)
     local saved = FileChooser.show_filter
     FileChooser.show_filter = _EMPTY_FILTER
     local own_mandatory = rawget(menu, "getMenuItemMandatory")
+    local own_list_item = rawget(menu, "getListItem")
     menu._dummy = true
     menu.getMenuItemMandatory = noMandatory
+    menu.getListItem = bareListItem
     local ok, entries = pcall(menu.genItemTableFromPath, menu, dir_path)
     menu.getMenuItemMandatory = own_mandatory
+    menu.getListItem = own_list_item
     menu._dummy = false
     FileChooser.show_filter = saved
     if not ok then error(entries, 0) end
@@ -196,17 +215,25 @@ function CoverFinder.entriesWithNoFilter(menu, dir_path)
 end
 
 local function buildSummary(menu, dir_path, limit)
-    local books, dirs, summary = {}, {}, {}
+    local books, dirs, summary = {}, {}, { nb_books = 0, nb_dirs = 0 }
     limit = limit or math.huge
     for _, entry in ipairs(CoverFinder.entriesWithNoFilter(menu, dir_path)) do
         if entry.is_file or entry.file then
+            summary.nb_books = summary.nb_books + 1
             if #books < limit then books[#books + 1] = entry.path else summary.more_books = true end
         elseif not entry.is_go_up then
+            summary.nb_dirs = summary.nb_dirs + 1
             if #dirs < limit then dirs[#dirs + 1] = entry.path else summary.more_dirs = true end
         end
     end
     summary.books, summary.dirs = books, dirs
     return summary
+end
+
+-- Cache key of what the chooser lists in a folder modified at `mtime`.
+local function folderKey(menu, mtime)
+    return mtime .. "\0" .. CoverFinder.listingSignature(menu) .. "\0" .. hiddenFilesKey()
+        .. "\0" .. tostring(menu.show_unsupported or false)
 end
 
 -- Book and subfolder paths of dir_path, in chooser order, books never hidden
@@ -225,8 +252,7 @@ function CoverFinder.getDirSummary(menu, dir_path, full)
             or G_reader_settings:readSetting("collate") == "access" then
         return buildSummary(menu, dir_path)
     end
-    local key    = mtime .. "\0" .. CoverFinder.listingSignature(menu)
-        .. "\0" .. hiddenFilesKey()
+    local key    = folderKey(menu, mtime)
     local cached = _summaries.get(dir_path)
     if cached and cached.key == key
             and not (full and (cached.more_books or cached.more_dirs)) then
@@ -237,6 +263,56 @@ function CoverFinder.getDirSummary(menu, dir_path, full)
     summary.key = key
     _summaries.set(dir_path, summary)
     return summary
+end
+
+-- Files and subfolders the chooser shows in dir_path, cached per directory and
+-- validated by its mtime. Counted afresh every call when the count may change
+-- without the mtime moving: a book-status filter, finished books hidden, the
+-- flat view (which counts whole subtrees), a folder modified in the last
+-- second or one with no mtime. The count comes from the listing the folder's
+-- cover uses, unless the sort order reads every book (or changes without the
+-- folder changing), which a count does not need.
+function CoverFinder.countEntries(menu, dir_path)
+    local mtime = lfs.attributes(dir_path, "modification")
+    local key
+    if mtime and mtime < os.time() - 1 and not Finished.isHidden()
+            and not FileChooser.show_filter.status and not FileChooser.show_flat_view then
+        key = folderKey(menu, mtime)
+        local cached = _counts.get(dir_path)
+        if cached and cached.key == key then return cached.files, cached.dirs end
+    end
+    local nb_files, nb_dirs
+    local collate, collate_id = menu:getCollate()
+    if key and not collate.item_func and collate_id ~= "access" then
+        local summary = CoverFinder.getDirSummary(menu, dir_path)
+        nb_files, nb_dirs = summary.nb_books, summary.nb_dirs
+    else
+        local sub_dirs, files = menu:getList(dir_path)
+        nb_files, nb_dirs = #files, #sub_dirs
+    end
+    if key then _counts.set(dir_path, { key = key, files = nb_files, dirs = nb_dirs }) end
+    return nb_files, nb_dirs
+end
+
+-- Text the chooser shows at the end of the row of folder dir_path, in the
+-- native format, from the cached counts.
+function CoverFinder.folderMandatory(menu, dir_path)
+    local files, dirs = CoverFinder.countEntries(menu, dir_path)
+    local text = files .. " \u{F016}"
+    if dirs > 0 then text = dirs .. " \u{F114} " .. text end
+    if menu.ui.folder_shortcuts:hasFolderShortcut(dir_path, true) then text = "☆ " .. text end
+    return text
+end
+
+-- Makes the folder row `item` work out its `mandatory` text when it is first
+-- read, so listing a folder reads only the subfolders whose rows are drawn.
+function CoverFinder.deferFolderMandatory(menu, item)
+    setmetatable(item, { __index = function(row, field)
+        if field ~= "mandatory" then return nil end
+        local text = CoverFinder.folderMandatory(menu, row.path)
+        row.mandatory = text
+        return text
+    end })
 end
 
 -- ---------------------------------------------------------------------------
