@@ -4,7 +4,6 @@
 -- with an icon on the left and text on the right (app-launcher style).
 --
 
-local Blitbuffer      = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
 local Font            = require("ui/font")
@@ -170,30 +169,14 @@ local ITEMS_KEY   = MOD_SUFFIX .. "_items"
 local HIDE_ICON_KEY = MOD_SUFFIX .. "_hide_icon"
 local MAX_AL      = 12
 
-local _has_fl = nil
-local function actionAvailable(id)
-    if id == "frontlight" then
-        if _has_fl == nil then
-            local ok, v = pcall(function() return Device:hasFrontlight() end)
-            _has_fl = ok and v == true
-        end
-        return _has_fl
-    end
-    if QA.getBrowseMode(id) then
-        local ok_bm, BM = pcall(require, "features/library/sui_library_browse")
-        return ok_bm and BM and BM.isEnabled()
-    end
-    return true
-end
 
 local function getALPool()
     local available = {}
-    -- QA.allIds() — NOT QA.iterBuiltin() — so externally registered actions
+    -- QA.allIds() covers the built-in list and externally registered actions
     -- (e.g. a Custom Screen's "open_custom_screen:<id>" QA, see
-    -- infra/sui_custom_screens.lua) are selectable here too. Same fix as
-    -- sui_module_quick_actions.lua's getQAPool().
+    -- infra/sui_custom_screens.lua).
     for _, id in ipairs(QA.allIds()) do
-        if actionAvailable(id) then
+        if QA.isAvailable(id) then
             available[#available + 1] = {
                 id    = id,
                 label = id == "home" and Config.homeLabel() or QA.getMenuLabel(id),
@@ -307,14 +290,12 @@ function M.getMenuItems(ctx_menu)
     local pfx     = ctx_menu.pfx
     local refresh = ctx_menu.refresh
     local _lc     = ctx_menu._
-    local items = {
+    local item_rows = {
         Arrange.makeListItem{
             ctx_menu = ctx_menu,
             title    = _lc("Quick Actions"),
             labels   = {
-                action  = string.format(_lc("Arrange %s"), M.name),
                 empty   = _lc("No items selected."),
-                too_few = _lc("Add at least 2 actions to arrange."),
                 full    = function(max)
                     return string.format(N_("The maximum of %d action per module has been reached. Remove one first.",
                         "The maximum of %d actions per module has been reached. Remove one first.", max), max)
@@ -326,59 +307,37 @@ function M.getMenuItems(ctx_menu)
             setIds = function(ids) SUISettings:saveSetting(pfx .. ITEMS_KEY, ids) end,
         },
     }
-
-    items[#items + 1] = {
-        text_func      = function() return _lc("Size") end,
-        sub_item_table = {
-            Config.makeScaleItem({
-                text_func    = function() return _lc("Scale") end,
-                enabled_func = function() return not Config.isScaleLinked() end,
-                title        = _lc("Scale"),
-                info         = _lc("Scale for this module.\n100% is the default size."),
-                get          = function() return Config.getModuleScalePct(MOD_ID, pfx) end,
-                set          = function(v) Config.setModuleScale(v, MOD_ID, pfx) end,
-                refresh      = refresh,
-            }),
+    local size_rows = {
+        Config.makeScaleItem({
+            text_func    = function() return _lc("Scale") end,
+            enabled_func = function() return not Config.isScaleLinked() end,
+            title        = _lc("Scale"),
+            info         = _lc("Scale for this module.\n100% is the default size."),
+            get          = function() return Config.getModuleScalePct(MOD_ID, pfx) end,
+            set          = function(v) Config.setModuleScale(v, MOD_ID, pfx) end,
+            refresh      = refresh,
+        }),
+    }
+    local extra_rows = {
+        {
+            text           = _lc("Show Icon"),
+            checked_func   = function() return not isIconHidden(pfx, MOD_SUFFIX) end,
+            keep_menu_open = true,
+            callback       = function()
+                SUISettings:saveSetting(pfx .. HIDE_ICON_KEY, not isIconHidden(pfx, MOD_SUFFIX))
+                refresh()
+            end,
+        },
+        Config.makeAlignmentItem{
+            key     = alignKey(pfx, MOD_SUFFIX),
+            refresh = refresh,
+            _lc     = _lc,
         },
     }
-
-    items[#items + 1] = {
-        text           = _lc("Show Icon"),
-        checked_func   = function() return not isIconHidden(pfx, MOD_SUFFIX) end,
-        keep_menu_open = true,
-        callback       = function()
-            SUISettings:saveSetting(pfx .. HIDE_ICON_KEY, not isIconHidden(pfx, MOD_SUFFIX))
-            refresh()
-        end,
-    }
-    items[#items + 1] = Config.makeAlignmentItem{
-        key     = alignKey(pfx, MOD_SUFFIX),
-        refresh = refresh,
-        _lc     = _lc,
-    }
-
-    -- Partition into canonical sections (Items already first in `items`).
-    local item_rows, size_rows, extra_rows = {}, {}, {}
-    for _, row in ipairs(items) do
-        local label = row.text or (row.text_func and row.text_func()) or ""
-        if label == _lc("Size") or (row.text_func and row.text_func() == _lc("Size")) then
-            if row.sub_item_table then
-                for _, s in ipairs(row.sub_item_table) do size_rows[#size_rows+1] = s end
-            else
-                size_rows[#size_rows+1] = row
-            end
-        elseif label == _lc("Label") then
-            -- Typography lives in appearance.text (not duplicated here).
-        elseif label == _lc("Show Icon") or label == _lc("Alignment") or (row.text_func and row.text_func() == _lc("Alignment")) then
-            extra_rows[#extra_rows+1] = row
-        else
-            item_rows[#item_rows+1] = row
-        end
-    end
     return Config.buildModuleMenu({
         items = item_rows,
         appearance = {
-            size  = #size_rows > 0 and size_rows or nil,
+            size  = size_rows,
             text  = {
                 mod_id  = MOD_ID,
                 elems   = M.text_elems,

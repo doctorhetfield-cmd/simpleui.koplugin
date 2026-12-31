@@ -348,30 +348,14 @@ local function makeInstance(inst_id)
 
     local function maxQA(pfx) return _maxItems(inst_id, pfx) end
 
-    local _has_fl = nil
-    local function actionAvailable(id)
-        if id == "frontlight" then
-            if _has_fl == nil then
-                local ok, v = pcall(function() return Device:hasFrontlight() end)
-                _has_fl = ok and v == true
-            end
-            return _has_fl
-        end
-        if QA.getBrowseMode(id) then
-            local ok_bm, BM = pcall(require, "features/library/sui_library_browse")
-            return ok_bm and BM and BM.isEnabled()
-        end
-        return true
-    end
 
     local function getQAPool()
         local available = {}
-        -- QA.allIds() — NOT QA.iterBuiltin() — so externally registered
+        -- QA.allIds() covers the built-in list and externally registered
         -- actions (e.g. a Custom Screen's "open_custom_screen:<id>" QA, see
-        -- infra/sui_custom_screens.lua) show up here too, as in the Quick
-        -- Settings bar. iterBuiltin() only covers the fixed built-in list.
+        -- infra/sui_custom_screens.lua).
         for _, id in ipairs(QA.allIds()) do
-            if actionAvailable(id) then
+            if QA.isAvailable(id) then
                 available[#available + 1] = {
                     id    = id,
                     label = id == "home" and Config.homeLabel() or QA.getMenuLabel(id),
@@ -385,53 +369,9 @@ local function makeInstance(inst_id)
         return available
     end
 
-    local function makeQAMenuFallback(ctx_menu, slot_n)
-        local items_key  = ctx_menu.pfx_qa .. slot_n .. "_items"
-        local labels_key = ctx_menu.pfx_qa .. slot_n .. "_labels"
-        local slot_label = _("Quick Actions Row")
-        return {
-            {
-                text           = _("Hide Label"),
-                checked_func   = function() return not SUISettings:nilOrTrue(labels_key) end,
-                keep_menu_open = true,
-                separator      = true,
-                callback       = function()
-                    SUISettings:saveSetting(labels_key, not SUISettings:nilOrTrue(labels_key))
-                    ctx_menu.refresh()
-                end,
-            },
-            Arrange.makeListItem{
-                ctx_menu = ctx_menu,
-                title    = _("Quick Actions"),
-                labels   = {
-                    action  = string.format(_("Arrange %s"), slot_label),
-                    empty   = _("No items selected."),
-                    too_few = _("Add at least 2 actions to arrange."),
-                    full    = function(max)
-                        return string.format(N_("The maximum of %d action per module has been reached. Remove one first.",
-                            "The maximum of %d actions per module has been reached. Remove one first.", max), max)
-                    end,
-                },
-                max    = maxQA(ctx_menu.pfx),
-                pool   = getQAPool,
-                getIds = function() return SUISettings:readSetting(items_key) or {} end,
-                setIds = function(ids) SUISettings:saveSetting(items_key, ids) end,
-            },
-        }
-    end
-
-    function S.getCountLabel(pfx)
-        local n   = #(SUISettings:readSetting(pfx .. slot_suffix .. "_items") or {})
-        local max = maxQA(pfx)
-        local rem = max - n
-        if n == 0   then return nil end
-        if rem <= 0 then return string.format(_("(%d/%d — at limit)"), n, max) end
-        return string.format(N_("(%d/%d — %d left)", "(%d/%d — %d left)", rem), n, max, rem)
-    end
-
     -- Valid action ids of this instance. Items and labels are stored under
-    -- pfx_qa (the short QA prefix) so that the menu writers (makeQAMenu /
-    -- makeQAMenuFallback) and the widget builder read/write the same key.
+    -- pfx_qa (the short QA prefix) so that the settings and the widget builder
+    -- read/write the same key.
     local function validIds(ctx)
         local qa_pfx = ctx.pfx_qa or ctx.pfx
         return QA.filterValidIds(SUISettings:readSetting(qa_pfx .. slot_suffix .. "_items") or {})
@@ -496,17 +436,26 @@ local function makeInstance(inst_id)
         local pfx     = ctx_menu.pfx
         local refresh = ctx_menu.refresh
         local _lc     = ctx_menu._
-        local fn = (type(ctx_menu.makeQAMenu) == "function") and ctx_menu.makeQAMenu or makeQAMenuFallback
-        local qa = fn(ctx_menu, inst_id) or {}
+        local items_key  = ctx_menu.pfx_qa .. slot_suffix .. "_items"
+        local labels_key = ctx_menu.pfx_qa .. slot_suffix .. "_labels"
 
-        local items_node, hide_text_node = nil, nil
-        for _, v in ipairs(qa) do
-            if v.text == _lc("Quick Actions") then items_node = v end
-            if v.text == _lc("Hide Label") then hide_text_node = v end
-        end
-
-        local item_rows = {}
-        if items_node then item_rows[#item_rows + 1] = items_node end
+        local item_rows = {
+            Arrange.makeListItem{
+                ctx_menu = ctx_menu,
+                title    = _lc("Quick Actions"),
+                labels   = {
+                    empty = _lc("No items selected."),
+                    full  = function(max)
+                        return string.format(N_("The maximum of %d action per module has been reached. Remove one first.",
+                            "The maximum of %d actions per module has been reached. Remove one first.", max), max)
+                    end,
+                },
+                max    = maxQA(pfx),
+                pool   = getQAPool,
+                getIds = function() return SUISettings:readSetting(items_key) or {} end,
+                setIds = function(ids) SUISettings:saveSetting(items_key, ids) end,
+            },
+        }
 
         local function gridValue()
             local grid = _readGrid(inst_id, pfx)
@@ -515,7 +464,6 @@ local function makeInstance(inst_id)
         local grid_item = Config.makeDoubleStepperItem{
             text_func      = function() return _lc("Grid size") end,
             value_func     = gridValue,
-            mandatory_func = gridValue,
             title          = _lc("Grid size"),
             left = {
                 text          = _lc("Columns"),
@@ -559,11 +507,17 @@ local function makeInstance(inst_id)
             _lc     = _lc,
         }
 
-        local appearance_extra = {}
-        if hide_text_node then
-            hide_text_node.separator = nil
-            appearance_extra[#appearance_extra + 1] = hide_text_node
-        end
+        local appearance_extra = {
+            {
+                text           = _lc("Hide Label"),
+                checked_func   = function() return not SUISettings:nilOrTrue(labels_key) end,
+                keep_menu_open = true,
+                callback       = function()
+                    SUISettings:saveSetting(labels_key, not SUISettings:nilOrTrue(labels_key))
+                    refresh()
+                end,
+            },
+        }
 
         appearance_extra[#appearance_extra + 1] = Config.makeRadioSubmenuItem{
             text    = _lc("Layout"),
@@ -628,12 +582,8 @@ M.name         = _("Quick Actions Row")
 M.category     = "shortcuts"
 M.instanciable = true
 M.makeInstance = makeInstance
-M.menu_group   = "quick_actions"
 -- Settings of an instance's buttons: opacity, tone and frame of their surface.
 M.setting_suffixes = { "_btn_strength", "_btn_tone", "_btn_show_frame", "_layout" }
-
--- Most actions the instance `inst_id` holds under settings prefix `pfx`.
-M.maxItems = _maxItems
 
 -- Layout-editor summary of an instance: the labels of its configured actions.
 function M.getSummary(inst_id, _pfx, pfx_qa)

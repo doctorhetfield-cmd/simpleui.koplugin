@@ -10,9 +10,8 @@
 --   infra/sui_router   — QA.isInPlace, QA.getBrowseMode, QA.execute
 --   sui_bottombar      — QA.isInPlace, QA.resolveSimpleUIPlugin, QARenderer
 --   module_quick_actions / module_action_list — QA.allIds, QA.filterValidIds,
---                         QA.getBrowseMode, QA.getMenuLabel, QA.iterBuiltin
---   sui_menu           — QA.makeMenuItems, QA.makeIconsMenuItems,
---                         QA.getMenuLabel, QA.allIds
+--                         QA.getBrowseMode, QA.getMenuLabel
+--   screens/settings   — QA.getMenuLabel, QA.allIds
 --
 -- Widget construction for an entry (icon resolution, dim state, frame/
 -- border, per-layout assembly) is centralized in
@@ -114,8 +113,6 @@ local ON_DEMAND = {
     showQuickActionDialog           = "sui_qa_editor",
     performResetAllQAIcons          = "sui_qa_settings",
     hasCustomIcons                  = "sui_qa_settings",
-    makeIconsMenuItems              = "sui_qa_settings",
-    makeMenuItems                   = "sui_qa_settings",
     sui_show_qa_list                = "sui_qa_settings",
     sui_show_custom_qa_list         = "sui_qa_settings",
     sui_build_qa_icons              = "sui_qa_settings",
@@ -252,16 +249,14 @@ local function _goHome(target_fm)
         target_fm._sui_show_folder_pending = nil
         return true
     end
-    -- isInSeriesView/exitSeriesView live in sui_series_grouping.lua. A
+    -- isInSeriesView lives in sui_series_grouping.lua. A
     -- series-group view sitting directly in the home dir must take the
     -- changeToPath(home) branch below, not onGotoPage(1): only changeToPath
     -- replaces the FileChooser's item_table (the series listing).
     local ok_sg_mod, SG_mod = pcall(require, "features/library/sui_series_grouping")
     local in_virtual = ok_sg_mod and SG_mod.isInSeriesView and SG_mod.isInSeriesView(fc)
-    -- No need to call SG_mod.exitSeriesView(fc) here: it would just do its
-    -- own changeToPath(parent), immediately overridden by the
-    -- changeToPath(home) below — changeToPath() already exits series view
-    -- on its own via the patched switchItemTable (sui_series_grouping.lua).
+    -- changeToPath() exits the series view on its own, via the patched
+    -- switchItemTable (sui_series_grouping.lua).
     if fc.path == home and not in_virtual then
         target_fm._navbar_suppress_path_change = true
         pcall(function() fc:onGotoPage(1) end)
@@ -773,16 +768,6 @@ function QA.isRegistered(id)
     return id ~= nil and _registry[id] ~= nil
 end
 
--- Returns an ordered iterator over built-in descriptors.
--- Usage: for desc in QA.iterBuiltin() do ... end
-function QA.iterBuiltin()
-    local i = 0
-    return function()
-        i = i + 1
-        return _builtin_descriptors[i]
-    end
-end
-
 -- Returns an ordered list of all registered action ids (built-ins + externals).
 -- Custom QAs (custom_qa_N) are NOT included — use QA.getCustomQAList() for those.
 function QA.allIds()
@@ -809,6 +794,17 @@ end
 -- In-place: runs without changing screen or active tab.
 function QA.isInPlace(id)
     return QA.getKind(id) ~= "navigate"
+end
+
+-- Whether menus offer this action on this device: the frontlight one needs a
+-- frontlight, and the browse ones the library browsing feature.
+function QA.isAvailable(id)
+    if id == "frontlight" then return require("device"):hasFrontlight() and true or false end
+    if QA.getBrowseMode(id) then
+        local ok, BM = pcall(require, "features/library/sui_library_browse")
+        return ok and BM and BM.isEnabled() or false
+    end
+    return true
 end
 
 -- Async in-place: leaves a widget open after execute() returns.
@@ -1123,10 +1119,6 @@ function QA.nextCustomQAId()
     local n = max_n + 1
     while SUISettings:get("simpleui_qa_custom_qa_" .. n) do n = n + 1 end
     return "custom_qa_" .. n
-end
-
-function QA.clearQAKeyCache()
-    for k in pairs(_qa_key_cache) do _qa_key_cache[k] = nil end
 end
 
 -- ---------------------------------------------------------------------------

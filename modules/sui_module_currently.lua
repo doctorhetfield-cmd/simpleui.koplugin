@@ -9,18 +9,15 @@ local _ = require("infra/sui_i18n").translate
 local BD      = require("ui/bidi")
 local logger  = require("logger")
 
-local Blitbuffer      = require("ffi/blitbuffer")
 local Font            = require("ui/font")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local Geom            = require("ui/geometry")
 local GestureRange    = require("ui/gesturerange")
-local UIManager       = require("ui/uimanager")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputContainer  = require("ui/widget/container/inputcontainer")
 local OverlapGroup    = require("infra/sui_overlap_group")
-local TextWidget      = require("ui/widget/textwidget")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
 local Size            = require("ui/size")
@@ -74,7 +71,6 @@ local _BASE_PCT_GAP    = Screen:scaleBySize(3)   -- before percent / stats rows
 -- Progress bar dimensions
 local _BASE_BAR_H       = SUIStyle.PROGRESS_BAR_H
 local _BASE_BAR_PCT_GAP = Screen:scaleBySize(6)   -- horizontal gap between bar and inline pct label
-local _BASE_STATS_SEP_W = Screen:scaleBySize(8)   -- horizontal gap between inline stats items
 local _BASE_PCT_W       = Screen:scaleBySize(32)  -- width reserved for inline pct label (e.g. "100%")
 
 -- Font sizes — derived from the central SUIStyle typographic scale.
@@ -1335,7 +1331,6 @@ local function _makeLayoutItem(ctx_menu)
             {
                 value     = "dynamic",
                 label     = _lc("Dynamic"),
-                help_text = _lc("Grows or shrinks the cover so its height always matches the text column, keeping the cover's proportions.\nThe spacing between cover and text stays as set above.\nThe Cover size setting still applies on top of this, and the cover never shrinks below its 100% size."),
             },
         },
         get       = function() return getLayout(pfx) end,
@@ -1369,7 +1364,6 @@ function M.getMenuItems(ctx_menu)
         label        = BookStats.statLabel,
         is_available = function(id) return _statAvailable(id, getBarStyle(pfx)) end,
         title        = _lc("Statistics"),
-        text         = _lc("Arrange Statistics"),
         empty_text   = _lc("No statistics selected."),
     }
     local main_list = itemList{
@@ -1377,19 +1371,8 @@ function M.getMenuItems(ctx_menu)
         order_key = pfx .. MAIN_ORDER_KEY,
         label     = itemLabel,
         title     = _lc("Items"),
-        text      = _lc("Arrange Items"),
         nested    = { stats = stats_list },
     }
-
-    -- The SUI menu reaches the statistics from the Items screen; the classic
-    -- menu lists them in a submenu of their own.
-    local rows = main_list.rows()
-    local items_entry = rows[1]
-    if not ctx_menu.is_sui then
-        rows[1].separator = true
-        rows[#rows + 1] = { text = _lc("Statistics"), sub_item_table = stats_list.rows() }
-        items_entry = { text = _lc("Items"), sub_item_table = rows }
-    end
 
     local size_items = {
         _makeScaleItem(ctx_menu),
@@ -1531,7 +1514,7 @@ function M.getMenuItems(ctx_menu)
     }
 
     return Config.buildModuleMenu({
-        items   = { items_entry },
+        items   = { main_list.row },
         content = { _makeLayoutItem(ctx_menu) },
         appearance = {
             size  = size_items,

@@ -369,69 +369,6 @@ function SUIPresets.buildListRows(opts)
     return rows
 end
 
--- Asks for the name of a preset of `opts.store` (any preset store: it needs
--- exists()). `on_submit(name)` runs once the name is accepted, after the sheet
--- closed; submitting the unchanged `value` does nothing.
---   store      table     the preset store the name is checked against
---   title, hint, value, ok_text   as in Dialogs.prompt
---   reserved   function  name -> true when the name may not be used
---   overwrite  bool      an existing name is allowed once the user confirms
---                        replacing that preset, on a page of the same sheet;
---                        otherwise it is refused
-local function promptName(opts)
-    local Dialogs = require("features/dialogs/sui_dialogs")
-    local store   = opts.store
-    Dialogs.prompt{
-        title       = opts.title,
-        value       = opts.value,
-        hint        = opts.hint,
-        ok_text     = opts.ok_text,
-        empty_error = _("Please enter a name for the preset."),
-        validate    = function(name)
-            if name == opts.value then return nil end
-            if opts.reserved and opts.reserved(name) then
-                return _("This name is reserved by a built-in preset.")
-            end
-            if not opts.overwrite and store.exists(name) then
-                return string.format(_("A preset named \"%s\" already exists."), name)
-            end
-        end,
-        confirm     = opts.overwrite and function(texts)
-            local name = texts[1]
-            if name ~= opts.value and store.exists(name) then
-                return {
-                    title   = _("Overwrite preset"),
-                    text    = string.format(
-                        _("A preset named \"%s\" already exists.\nOverwrite it?"), name),
-                    ok_text = _("Overwrite"),
-                }
-            end
-        end or nil,
-        on_submit   = function(name)
-            if name ~= opts.value then opts.on_submit(name) end
-        end,
-    }
-end
-
--- Renames the homescreen preset `name` after asking for the new name;
--- `on_done` runs once the rename is applied. The active-preset pointer follows.
-local function promptRenameHS(name, on_done)
-    promptName{
-        store    = SUIPresets,
-        title    = string.format(_("Rename \"%s\""), name),
-        value    = name,
-        ok_text  = _("Rename"),
-        reserved = isBuiltinName,
-        on_submit = function(new_name)
-            SUIPresets.rename(name, new_name)
-            if SUISettings:get("simpleui_hs_active_preset") == name then
-                SUISettings:set("simpleui_hs_active_preset", new_name)
-            end
-            on_done()
-        end,
-    }
-end
-
 function SUIPresets.getAll()
     local v = SUISettings:get(HS_PRESET_KEY)
     return type(v) == "table" and v or {}
@@ -807,369 +744,77 @@ SUIPresets.getImportDir = _getImportDir
 SUIPresets.listImportFiles = function() return _listImportFiles("_sui_hs.lua") end
 
 -- ============================================================================
--- § 1b  HOMESCREEN PRESETS — KOReader menu item list
+-- § 1b  HOMESCREEN PRESETS — rows of the Presets page
 -- ============================================================================
--- Returns the canonical list of KOReader menu items for the Homescreen Presets
--- sub-menu.  Both sui_menu.lua (native KOReader menu) and sui_layout_editor.lua
--- (SUIWindow via C.MenuTable) call this function so the two surfaces are always
--- identical and never drift apart.
---
--- opts (all optional):
---   on_apply  function()  — called after a preset is successfully applied
---                           (sui_menu passes _applyFullLayoutRefresh;
---                            sui_layout_editor passes ctx.repaint)
---   on_save   function()  — called after save / update / rename / delete
---                           (useful for a SUIWindow to repaint its list)
---   in_window bool       — the menu is shown inside a SUIWindow: the preset
---                           pickers and manager use SUIWindow rows
---
--- Usage from a SUIWindow screen builder:
---
---   local SUIPresets = require("features/sui_presets")
---   local function buildPresets(ctx)
---       return C.MenuTable{
---           inner_w    = ctx.inner_w,
---           items      = SUIPresets.makeMenuItems{
---                            on_apply = function() ctx.repaint() end,
---                            on_save  = function() ctx.repaint() end,
---                        },
---           repaint    = function() ctx.repaint() end,
---           push_stack = function(_, params)
---               table.insert(st.settings_stack, params)
---               ctx.repaint()
---           end,
---           on_close   = function() ctx.pop() end,
---       }
---   end
---
-function SUIPresets.makeMenuItems(opts)
-    opts = opts or {}
-    local on_apply       = opts.on_apply       or function() end
-    local on_save        = opts.on_save        or function() end
 
-    local UIManager   = require("ui/uimanager")
-    local UI          = require("infra/sui_core")
-    local function Dialogs() return require("features/dialogs/sui_dialogs") end
-    local T = require("ffi/util").template
+local HS_ACTIVE_KEY = "simpleui_hs_active_preset"
 
-    -- Applies a homescreen preset with visible feedback for the blocking
-    -- window: shows an "Applying preset…" notice, flushed to the e-ink
-    -- screen immediately so it's visible before apply_fn (the settings-
-    -- snapshot swap) runs, then closes it once the deferred homescreen
-    -- rebuild (on_apply, scheduled via nextTick like every call site
-    -- already does) has actually finished. Mirrors
-    -- the loading notice of screens/sui_stats_launcher.lua for the same
-    -- "otherwise the screen just sits frozen for a few seconds" problem.
-    --
-    -- Thin wrapper around infra/sui_core.lua's applyPresetWithNotice(),
-    -- the single shared implementation used by every preset-apply flow
-    -- in the plugin (Homescreen presets here, Icon presets in
-    -- screens/sui_menu.lua).
-    local function _applyPresetWithNotice(apply_fn, sync_repaint)
-        return require("infra/sui_core").applyPresetWithNotice(apply_fn, on_apply, sync_repaint)
+-- "Select Preset": a page with the built-in presets and the user's.
+-- `on_apply()` runs once the settings of the chosen preset are in place.
+local function selectItem(on_apply)
+    local UI    = require("infra/sui_core")
+    local title = _("Select Preset")
+
+    -- Applying blocks for a moment, so it runs under a notice.
+    local function applyPreset(id, apply, repaint)
+        return UI.applyPresetWithNotice(function()
+            if not apply(id) then return false end
+            SUISettings:set(HS_ACTIVE_KEY, id)
+            -- The preset may bring another wallpaper.
+            require("features/sui_wallpaper").freeCache()
+            return true
+        end, on_apply, repaint)
     end
 
-    local items = {}
-    local names = SUIPresets.listNames()
-
-    -- ── Select Preset ─────────────────────────────────────────────────
-    local select_items = {}
-    
-    for _, bp in ipairs(BUILTIN_PRESETS) do
-        local _bp = bp
-        select_items[#select_items + 1] = {
-            text_func    = function() return _bp.name .. "\n" .. _bp.desc end,
-            radio        = true,
-            checked_func = function() return SUISettings:get("simpleui_hs_active_preset") == _bp.id end,
-            callback = function()
-                _applyPresetWithNotice(function()
-                    SUIPresets.applyBuiltin(_bp.id)
-                    SUISettings:set("simpleui_hs_active_preset", _bp.id)
-                    return true
-                end)
+    local function presetRows(ctx)
+        return SUIPresets.buildListRows{
+            inner_w    = ctx.inner_w,
+            user       = true,
+            is_checked = function(id) return SUISettings:get(HS_ACTIVE_KEY) == id end,
+            on_builtin = function(bp)
+                applyPreset(bp.id, function(id) SUIPresets.applyBuiltin(id); return true end, ctx.repaint)
             end,
-        }
-    end
-
-    if #BUILTIN_PRESETS > 0 and #names > 0 then
-        select_items[#select_items].separator = true
-    end
-
-    for _i, name in ipairs(names) do
-        local _name = name
-        select_items[#select_items + 1] = {
-            text_func    = function() return _name end,
-            radio        = true,
-            checked_func = function()
-                return SUISettings:get("simpleui_hs_active_preset") == _name
-            end,
-            callback = function()
-                local ok = _applyPresetWithNotice(function()
-                    if not SUIPresets.apply(_name) then return false end
-                    SUISettings:set("simpleui_hs_active_preset", _name)
-                    return true
-                end)
-                if not ok then
-                    UI.Notify.toast(string.format(_("Preset \"%s\" not found."), _name), 2)
+            on_user    = function(name)
+                if not applyPreset(name, SUIPresets.apply, ctx.repaint) then
+                    UI.Notify.toast(string.format(_("Preset \"%s\" not found."), name), 2)
                 end
             end,
         }
     end
 
-    items[#items + 1] = {
-        text           = _("Select Preset"),
-        enabled        = #names > 0 or #BUILTIN_PRESETS > 0,
-        dim            = #names == 0 and #BUILTIN_PRESETS == 0,
-        sub_item_table = select_items,
-        separator      = true,
-        sui_build      = opts.in_window and function(ctx, _item)
-            local SUIWindow = require("engines/sui_window")
-            return SUIWindow.ListRow{
-                title        = _("Select Preset"),
+    return {
+        text      = title,
+        sui_build = function(ctx)
+            return require("engines/sui_window").ListRow{
+                title        = title,
                 inner_w      = ctx.inner_w,
                 show_chevron = true,
                 on_tap       = function()
                     ctx.push("nested_menu", {
-                        title = _("Select Preset"),
-                        items_func = function()
-                            return {
-                                {
-                                    text = "Items List",
-                                    sui_build = function(ctx2)
-                                        return SUIPresets.buildListRows{
-                                            inner_w    = ctx2.inner_w,
-                                            user       = true,
-                                            is_checked = function(id)
-                                                return SUISettings:get("simpleui_hs_active_preset") == id
-                                            end,
-                                            on_builtin = function(bp)
-                                                _applyPresetWithNotice(function()
-                                                    SUIPresets.applyBuiltin(bp.id)
-                                                    SUISettings:set("simpleui_hs_active_preset", bp.id)
-                                                    return true
-                                                end, ctx2.repaint)
-                                            end,
-                                            on_user    = function(name)
-                                                local ok = _applyPresetWithNotice(function()
-                                                    if not SUIPresets.apply(name) then return false end
-                                                    SUISettings:set("simpleui_hs_active_preset", name)
-                                                    return true
-                                                end, ctx2.repaint)
-                                                if not ok then
-                                                    UI.Notify.toast(string.format(_("Preset \"%s\" not found."), name), 2)
-                                                end
-                                            end,
-                                        }
-                                    end
-                                }
-                            }
-                        end
+                        title      = title,
+                        items_func = function() return { { text = title, sui_build = presetRows } } end,
                     })
-                end
-            }
-        end or nil,
-    }
-
-    -- ── Save as new preset ────────────────────────────────────────────
-    items[#items + 1] = {
-        text            = _("Save as new preset"),
-        keep_menu_open  = true,
-        callback = function()
-            promptName{
-                store     = SUIPresets,
-                title     = _("Save preset"),
-                hint      = _("Preset name"),
-                ok_text   = _("Save"),
-                reserved  = isBuiltinName,
-                overwrite = true,
-                on_submit = function(name)
-                    SUIPresets.save(name)
-                    SUISettings:set("simpleui_hs_active_preset", name)
-                    UI.Notify.toast(string.format(_("Preset \"%s\" saved."), name), 2)
-                    UIManager:nextTick(on_save)
                 end,
             }
         end,
     }
+end
 
-    -- ── Manage presets ────────────────────────────────────────────────
-    if #names > 0 then
-        items[#items + 1] = {
-            text = _("Manage presets"),
-            sub_item_table_func = function()
-                local sub = {}
-                for _i, name in ipairs(SUIPresets.listNames()) do
-                    local _name = name
-                    sub[#sub + 1] = {
-                        text = _name,
-                        sub_item_table = {
-                            { text = _("Update with current settings"), callback = function()
-                                Dialogs().confirm{
-                                    text = string.format(_("Overwrite preset \"%s\" with the current homescreen settings?"), _name),
-                                    ok_text     = _("Overwrite"),
-                                    cancel_text = _("Cancel"),
-                                    ok_callback = function()
-                                        SUIPresets.save(_name)
-                                        SUISettings:set("simpleui_hs_active_preset", _name)
-                                        UI.Notify.toast(string.format(_("Preset \"%s\" updated."), _name), 2)
-                                        UIManager:nextTick(on_save)
-                                    end,
-                                }
-                            end },
-                            { text = _("Rename"), callback = function()
-                                promptRenameHS(_name, function() UIManager:nextTick(on_save) end)
-                            end },
-                            { text = _("Delete"), callback = function()
-                                Dialogs().confirm{
-                                    text        = string.format(_("Delete preset \"%s\"?"), _name),
-                                    ok_text     = _("Delete"),
-                                    cancel_text = _("Cancel"),
-                                    ok_callback = function()
-                                        SUIPresets.delete(_name)
-                                        local active = SUISettings:get("simpleui_hs_active_preset")
-                                        if active == _name then SUISettings:del("simpleui_hs_active_preset") end
-                                        UIManager:nextTick(on_save)
-                                    end,
-                                }
-                            end },
-                        }
-                    }
-                end
-                return sub
-            end,
-            sui_build = opts.in_window and function(ctx, _item)
-                local SUIWindow = require("engines/sui_window")
-                return SUIWindow.ListRow{
-                    title        = _("Manage presets"),
-                    inner_w      = ctx.inner_w,
-                    show_chevron = true,
-                    on_tap       = function()
-                        ctx.push("nested_menu", {
-                            title = _("Manage presets"),
-                            items_func = function()
-                                return {
-                                    {
-                                        text = "Items List",
-                                        sui_build = function(ctx2)
-                                            local SUIWindow2 = require("engines/sui_window")
-                                            local rows = {}
-                                            for _k, _name in ipairs(SUIPresets.listNames()) do
-                                                rows[#rows + 1] = SUIWindow2.ListRow{
-                                                    title     = _name,
-                                                    inner_w   = ctx2.inner_w,
-                                                    on_delete = function()
-                                                        Dialogs().confirm{
-                                                            text        = string.format(_("Delete preset \"%s\"?"), _name),
-                                                            ok_text     = _("Delete"),
-                                                            cancel_text = _("Cancel"),
-                                                            ok_callback = function()
-                                                                SUIPresets.delete(_name)
-                                                                local active = SUISettings:get("simpleui_hs_active_preset")
-                                                                if active == _name then SUISettings:del("simpleui_hs_active_preset") end
-                                                                ctx2.repaint()
-                                                                UIManager:nextTick(on_save)
-                                                            end,
-                                                        }
-                                                    end,
-                                                    on_edit = function()
-                                                        promptRenameHS(_name, function()
-                                                            ctx2.repaint()
-                                                            UIManager:nextTick(on_save)
-                                                        end)
-                                                    end,
-                                                    on_update = function()
-                                                        Dialogs().confirm{
-                                                            text = string.format(_("Overwrite preset \"%s\" with the current homescreen settings?"), _name),
-                                                            ok_text     = _("Overwrite"),
-                                                            cancel_text = _("Cancel"),
-                                                            ok_callback = function()
-                                                                SUIPresets.save(_name)
-                                                                SUISettings:set("simpleui_hs_active_preset", _name)
-                                                                UI.Notify.toast(string.format(_("Preset \"%s\" updated."), _name), 2)
-                                                                ctx2.repaint()
-                                                                UIManager:nextTick(on_save)
-                                                            end,
-                                                        }
-                                                    end,
-                                                }
-                                            end
-                                            if #rows == 0 then
-                                                rows[#rows + 1] = SUIWindow2.ListRow{ title = _("No presets found."), inner_w = ctx2.inner_w }
-                                            end
-                                            return rows
-                                        end
-                                    }
-                                }
-                            end
-                        })
-                    end
-                }
-            end or nil,
-        }
-    end
-
-    -- ── Import ────────────────────────────────────────────────────────
-    items[#items + 1] = {
-        text = _("Import preset"),
-        sub_item_table_func = function()
-            local sub   = {}
-            local files = SUIPresets.listImportFiles()
-
-            if #files == 0 then
-                sub[#sub + 1] = {
-                    text    = T(_("No preset files found.\nPlace .lua files in:\n%1"),
-                                SUIPresets.getImportDir() or ""),
-                    enabled = false,
-                }
-            else
-                for _i, f in ipairs(files) do
-                    local _f = f
-                    sub[#sub + 1] = {
-                        text            = _f.name,
-                        keep_menu_open  = true,
-                        callback = function()
-                            local imported_name, err = SUIPresets.import(_f.path)
-                            if imported_name then
-                                UI.Notify.toast(string.format(_("Preset \"%s\" imported."), imported_name))
-                                UIManager:nextTick(on_save)
-                            else
-                                UI.Notify.toast(_("Error importing preset: ") .. tostring(err), 4)
-                            end
-                        end,
-                    }
-                end
-            end
-            return sub
+-- Rows of the Presets page of the settings window.
+--   on_apply  function()   runs after a preset is applied
+--   on_save   function()   runs after a save, update, rename, delete or import
+function SUIPresets.makeMenuItems(opts)
+    return require("features/sui_preset_menu").makeItems{
+        store          = SUIPresets,
+        active_key     = HS_ACTIVE_KEY,
+        select_item    = selectItem(opts.on_apply),
+        save_title     = _("Save preset"),
+        overwrite_text = function(name)
+            return string.format(_("Overwrite preset \"%s\" with the current homescreen settings?"), name)
         end,
-        separator = true,
+        reserved       = isBuiltinName,
+        on_change      = opts.on_save,
     }
-
-    -- ── Export ────────────────────────────────────────────────────────
-    if #names > 0 then
-        items[#items + 1] = {
-            text = _("Export preset"),
-            sub_item_table_func = function()
-                local sub = {}
-                for _i, name in ipairs(SUIPresets.listNames()) do
-                    local _name = name
-                    sub[#sub + 1] = {
-                        text     = _name,
-                        callback = function()
-                            local filepath, err = SUIPresets.export(_name)
-                            if filepath then
-                                UI.Notify.toast(string.format(_("Preset exported to:\n%s"), filepath), 4)
-                            else
-                                UI.Notify.toast(_("Error exporting preset: ") .. tostring(err), 4)
-                            end
-                        end,
-                    }
-                end
-                return sub
-            end,
-        }
-    end
-
-    return items
 end
 
 SUIIconPresets.getExportDir = _getExportDir
@@ -1198,11 +843,8 @@ return {
     getBuiltinPresets = SUIPresets.getBuiltinPresets,
         applyBuiltin = SUIPresets.applyBuiltin,
 
-    -- Homescreen preset menu items (shared between sui_menu and sui_layout_editor)
+    -- Rows of the Presets page of the settings window
     makeMenuItems = SUIPresets.makeMenuItems,
     buildListRows = SUIPresets.buildListRows,
     icons = SUIIconPresets,
-
-    -- Shared name prompt for any preset store (see promptName)
-    promptName = promptName,
 }

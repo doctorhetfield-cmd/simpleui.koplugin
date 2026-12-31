@@ -32,14 +32,14 @@
 --
 --   SUIStyle.SLOTS                        — ordered list of slot descriptors
 --   SUIStyle.getIcon(id) / .setIcon(id, path) — read/write one override
---   SUIStyle.resetAll() / .performResetAllSystemIcons(plugin) — clear overrides
+--   SUIStyle.resetAll()                    — clear overrides
+--   SUIStyle.reapplyIcons(plugin)          — redraw everything that shows an icon
 --   SUIStyle.applyTabIcons(fm_or_ui_or_table)  — push overrides into a live
 --                                                 FM/Reader tab_item_table
 --   SUIStyle.installTabIconPatch()         — persistent FM/Reader menu step
 --   SUIStyle.refreshLiveTabBars()          — reapply + repaint any open
 --                                             FM/Reader tab bar right now
---   SUIStyle.makeMenuItems(plugin)         — sub_item_table for the settings menu
---   SUIStyle.sui_build_system_icons(...)   — native RowPage renderer for the same menu
+--   SUIStyle.sui_build_system_icons(...)   — settings page of the system icons
 --   SUIStyle.applyIconToBtn(id, btn)       — overwrite a live button's icon
 --   SUIStyle.restoreDefaultIcon(btn, ...)  — revert a live button to its default
 --   SUIStyle.applyPaginationIcons(widget)  — apply pg_icons overrides to a
@@ -398,10 +398,6 @@ function M.getFolderStackStyle()
     return M.FOLDER_STACK_DEFAULT
 end
 
-function M.setFolderStackStyle(style)
-    SUISettings:saveSetting(_FOLDER_STACK_STYLE_KEY, style)
-end
-
 -- ---------------------------------------------------------------------------
 -- Icon path guard
 -- ---------------------------------------------------------------------------
@@ -490,40 +486,37 @@ function M.resetAll()
     end
 end
 
---- Clears every system icon override and triggers all runtime updates.
-function M.performResetAllSystemIcons(plugin)
-    M.resetAll()
-    
-    local fm = package.loaded["apps/filemanager/filemanager"] and package.loaded["apps/filemanager/filemanager"].instance
-    local ok_tb, TB = pcall(require, "screens/sui_titlebar")
-    if ok_tb and TB then
-        local UIManager = require("ui/uimanager")
-        pcall(TB.reapplyAll, fm, UIManager._window_stack)
-        if TB.refreshBrowseIcons and fm then TB.refreshBrowseIcons(fm) end
-    end
-    
+--- Redraws everything on screen that shows an icon the user can change: title
+--- bars, pagination, library, menu tabs, navigation bars and the live screens.
+function M.reapplyIcons(plugin)
     local UIManager = require("ui/uimanager")
-    if fm and fm.file_chooser then pcall(M.applyPaginationIcons, fm.file_chooser) end
-    if UIManager then
-        for _, entry in ipairs(UIManager._window_stack or {}) do
-            local w = entry.widget
-            if w and w.page_info_left_chev then pcall(M.applyPaginationIcons, w) end
-            if w and (w.name == "collections" or w.name == "coll_list") then pcall(M.applyCollBackIcon, w) end
-        end
+    local FM        = package.loaded["apps/filemanager/filemanager"]
+    local fm        = FM and FM.instance
+    local chooser   = fm and fm.file_chooser
+
+    local Titlebar = require("screens/sui_titlebar")
+    pcall(Titlebar.reapplyAll, fm, UIManager._window_stack)
+    Titlebar.refreshBrowseIcons(fm)
+
+    if chooser then pcall(M.applyPaginationIcons, chooser) end
+    for _i, entry in ipairs(UIManager._window_stack or {}) do
+        local w = entry.widget
+        if w and w.page_info_left_chev then pcall(M.applyPaginationIcons, w) end
+        if w and (w.name == "collections" or w.name == "coll_list") then pcall(M.applyCollBackIcon, w) end
     end
-    
-    local ok_qa, QA2 = pcall(require, "features/sui_quickactions")
-    if ok_qa and QA2 and QA2.invalidateCustomQACache then QA2.invalidateCustomQACache() end
+
+    require("features/sui_quickactions").invalidateCustomQACache()
     local ok_fc, FC = pcall(require, "features/library/sui_foldercovers")
-    if ok_fc and FC and FC.invalidateCache then FC.invalidateCache() end
+    if ok_fc and FC then FC.invalidateCache() end
     pcall(M.refreshLiveTabBars)
-    
-    if fm and fm.file_chooser then
+
+    if chooser then
         fm._navbar_suppress_path_change = true
-        fm.file_chooser:refreshPath()
+        chooser:refreshPath()
         fm._navbar_suppress_path_change = nil
+        UIManager:setDirty(fm, "ui")
     end
-    if plugin then plugin:_rebuildAllNavbars() end
+    plugin:_rebuildAllNavbars()
     local ScreenEngine = package.loaded["engines/sui_screen_engine"]
     if ScreenEngine then ScreenEngine.refreshAllLiveImmediate(false) end
 end
@@ -970,186 +963,6 @@ end
 -- Menu builder
 -- ---------------------------------------------------------------------------
 
---- Returns the sub_item_table for Style ▸ Icons ▸ System Icons.
-function M.makeMenuItems(plugin)
-    local QA = require("features/sui_quickactions")
-
-    -- Helper: get the current FM instance (may be nil).
-    local function _fm()
-        local FM = package.loaded["apps/filemanager/filemanager"]
-        return FM and FM.instance
-    end
-
-    -- Helper: reapply titlebar icons to the live FM and all injected widgets.
-    local function _reapplyTitlebar()
-        local ok_tb, TB = pcall(require, "screens/sui_titlebar")
-        if not ok_tb or not TB then return end
-        local fm = _fm()
-        local ok_ui, UIManager = pcall(require, "ui/uimanager")
-        pcall(TB.reapplyAll, fm, ok_ui and UIManager._window_stack or nil)
-    end
-
-    -- Helper: reapply pagination icons on all live fullscreen menus and FM.
-    local function _reapplyPaginationIcons()
-        local ok_ui, UIManager = pcall(require, "ui/uimanager")
-        if not ok_ui then return end
-
-        -- Collect every widget that has pagination buttons and apply icons now.
-        -- We must apply before nextTick so the widgets hold the new icon data
-        -- when the deferred setDirty fires.
-        local dirty_widgets = {}
-
-        local fm = _fm()
-        if fm and fm.file_chooser then
-            if M.applyPaginationIcons(fm.file_chooser) then
-                dirty_widgets[#dirty_widgets + 1] = fm.file_chooser
-            end
-        end
-
-        -- Apply to any fullscreen menu currently on the stack (History, etc.).
-        for _, entry in ipairs(UIManager._window_stack or {}) do
-            local w = entry.widget
-            if w and w.page_info_left_chev then
-                if M.applyPaginationIcons(w) then
-                    dirty_widgets[#dirty_widgets + 1] = w
-                end
-            end
-        end
-
-        if #dirty_widgets == 0 then return end
-
-        -- Defer setDirty to the next tick so it runs *after* UIManager:close()
-        -- has already finished its own _refresh() for the icon-picker dialog.
-        -- Without this, the picker's close-repaint races with ours and the
-        -- pagination bar may not reflect the new icon on screen.
-        -- This is the same pattern used by sui_titlebar for deferred repaints.
-        UIManager:nextTick(function()
-            for _, w in ipairs(dirty_widgets) do
-                UIManager:setDirty(w, "ui")
-            end
-        end)
-    end
-
-    -- Helper: reapply collections back icon on live collections widgets.
-    local function _reapplyCollBackIcon()
-        local ok_ui, UIManager = pcall(require, "ui/uimanager")
-        if not ok_ui then return end
-        for _, entry in ipairs(UIManager._window_stack or {}) do
-            local w = entry.widget
-            if w and (w.name == "collections" or w.name == "coll_list") then
-                M.applyCollBackIcon(w)
-            end
-        end
-    end
-
-    -- Helper: after a change, reapply everything that is affected.
-    local function _refresh(group)
-        if group == "sui_titlebar" then
-            _reapplyTitlebar()
-        elseif group == "pg_icons" or group == "sui_pager_icons" then
-            _reapplyPaginationIcons()
-        elseif group == "coll_icons" then
-            _reapplyCollBackIcon()
-        elseif group == "sui_navpager_icons" then
-            if plugin then plugin:_rebuildAllNavbars() end
-        elseif group == "sui_qa_defaults" then
-            local ok_qa, QA = pcall(require, "features/sui_quickactions")
-            if ok_qa and QA.invalidateCustomQACache then QA.invalidateCustomQACache() end
-            if plugin then plugin:_rebuildAllNavbars() end
-            local ok_se, ScreenEngine = pcall(require, "engines/sui_screen_engine")
-            if ok_se and ScreenEngine then ScreenEngine.refreshAllLiveImmediate(false) end
-        elseif group == "sui_tabbar_icons" then
-            M.refreshLiveTabBars()
-        end
-    end
-
-    -- ── One row per slot ─────────────────────────────────────────────────
-    local function _makeRow(slot)
-        return {
-            text_func = function()
-                local path = M.getIcon(slot.id)
-                local label = type(slot.label) == "function" and slot.label() or slot.label
-                if path then
-                    return label .. "  \u{270E}"
-                end
-                return label
-            end,
-            keep_menu_open = true,
-            callback = function()
-                QA.showIconPicker{
-                    icon          = M.getIcon(slot.id),
-                    default_label = type(slot.label) == "function" and slot.label() or slot.label,
-                    allow_nerd    = true,
-                    on_select     = function(new_path)
-                        -- Guard: validate format/existence before persisting.
-                        -- nil = "reset to default", always valid.
-                        if new_path == nil then
-                            M.setIcon(slot.id, nil)
-                            _refresh(slot.group)
-                            return
-                        end
-                        local safe = M.safeIconPath(new_path, nil)
-                        if safe then
-                            M.setIcon(slot.id, safe)
-                            _refresh(slot.group)
-                        else
-                            require("infra/sui_core").Notify.toast(_("Unsupported icon format.\nPlease use a PNG or SVG file."))
-                        end
-                    end,
-                }
-            end,
-        }
-    end
-
-    -- ── Group the slots ───────────────────────────────────────────────────
-    local items = {}
-
-    -- Reset all item at the top.
-    items[#items + 1] = {
-        text           = _("Reset All System Icons"),
-        keep_menu_open = true,
-        callback       = function()
-            M.performResetAllSystemIcons(plugin)
-        end,
-        separator      = true,
-    }
-
-    -- Appends one row per slot in `group_id`, in M.SLOTS order.
-    local function _addGroupRows(group_id)
-        for _, slot in ipairs(M.SLOTS) do
-            if slot.group == group_id then
-                items[#items + 1] = _makeRow(slot)
-            end
-        end
-    end
-
-    _addGroupRows("sui_titlebar")
-
-    -- Browse icons additionally need the live browse button refreshed after
-    -- a change, so wrap the row's callback instead of using _addGroupRows.
-    for _, slot in ipairs(M.SLOTS) do
-        if slot.group == "sui_browse_icons" then
-            local row = _makeRow(slot)
-            local orig_cb = row.callback
-            row.callback = function()
-                orig_cb()
-                local ok_tb, TB = pcall(require, "screens/sui_titlebar")
-                if ok_tb and TB and TB.refreshBrowseIcons then
-                    TB.refreshBrowseIcons(_fm())
-                end
-            end
-            items[#items + 1] = row
-        end
-    end
-
-    _addGroupRows("sui_pager_icons")
-    _addGroupRows("sui_navpager_icons")
-    _addGroupRows("sui_qs_icons")
-    _addGroupRows("sui_tabbar_icons")
-
-    return items
-end
-
 function M.sui_build_system_icons(plugin, ctx_menu, ctx)
     local preview_size = Screen:scaleBySize(36)
 
@@ -1222,28 +1035,7 @@ function M.sui_build_system_icons(plugin, ctx_menu, ctx)
                                 end
                                 _guardedSetIcon(new_path, function(safe_path)
                                     M.setIcon(slot.id, safe_path)
-                                    QA.invalidateCustomQACache()
-                                    plugin:_rebuildAllNavbars()
-                                    if slot.group == "sui_tabbar_icons" then
-                                        pcall(M.refreshLiveTabBars)
-                                    end
-                                    local ScreenEngine = package.loaded["engines/sui_screen_engine"]
-                                    if ScreenEngine then ScreenEngine.refreshAllLiveImmediate(false) end
-                                    -- Reapply titlebar icons and dirty the root widget so the
-                                    -- titlebar repaints in the same paint cycle as the bottombar.
-                                    -- Using setDirty on plugin.ui (the FM root) mirrors what
-                                    -- _rebuildAllNavbars does — no tick scheduling needed because
-                                    -- the SUIWindow is a child of this widget and is composited
-                                    -- together with it by the UIManager.
-                                    local ok_tb, TB = pcall(require, "screens/sui_titlebar")
-                                    if ok_tb and TB then
-                                        local ok_ui, UIManager = pcall(require, "ui/uimanager")
-                                        pcall(TB.reapplyAll, plugin.ui,
-                                              ok_ui and UIManager._window_stack or nil)
-                                        if ok_ui and UIManager and plugin.ui then
-                                            UIManager:setDirty(plugin.ui, "ui")
-                                        end
-                                    end
+                                    M.reapplyIcons(plugin)
                                     ctx.repaint()
                                 end)
                             end }
@@ -1274,7 +1066,8 @@ function M.sui_build_system_icons(plugin, ctx_menu, ctx)
                 ok_text = _("Reset"),
                 cancel_text = _("Cancel"),
                 ok_callback = function()
-                    M.performResetAllSystemIcons(plugin)
+                    M.resetAll()
+                    M.reapplyIcons(plugin)
                     ctx2.repaint()
                 end,
             }

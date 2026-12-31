@@ -12,11 +12,9 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local InputContainer  = require("ui/widget/container/inputcontainer")
 local LeftContainer   = require("ui/widget/container/leftcontainer")
-local LineWidget      = require("ui/widget/linewidget")
 local OverlapGroup    = require("infra/sui_overlap_group")
 local RightContainer  = require("ui/widget/container/rightcontainer")
 local TextWidget      = require("ui/widget/textwidget")
-local UIManager       = require("ui/uimanager")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -68,9 +66,7 @@ local function _openFinishedBooks()
     require("screens/sui_stats_launcher").open("finished_books")
 end
 
--- Rounds a fraction to a whole percentage. Mirrors SH.pctStr from
--- module_books_shared; duplicated here to avoid loading that module just
--- for formatting.
+-- Rounds a fraction to a whole percentage.
 local function _pctStr(pct)
     return string.format("%.0f%%", (pct or 0) * 100)
 end
@@ -1293,19 +1289,6 @@ local function getMenuItems(id, ctx_menu)
         return string.format(_lc("%d min/day"), math.floor(value / 60))
     end
 
-    -- Classic-menu checklist entry that shows/hides one goal.
-    local function goalCheckItem(kind)
-        return {
-            text           = Goals.label(kind),
-            checked_func   = function() return isGoalShown(id, pfx, kind) end,
-            keep_menu_open = true,
-            callback       = function()
-                setGoalShown(id, pfx, kind, not isGoalShown(id, pfx, kind))
-                refresh()
-            end,
-        }
-    end
-
     -- Arrange-screen row for one goal: tapping the row or "Set Goal" opens the
     -- value dialog; the eye icon shows/hides the goal without moving it.
     local function goalArrangeItem(kind, repaint)
@@ -1328,50 +1311,10 @@ local function getMenuItems(id, ctx_menu)
         })
     end
 
-    -- Classic-menu "Set Goal" row text of each goal.
-    local SET_GOAL_TEXT = {
-        annual = function()
-            local g = Goals.get("annual")
-            return g > 0
-                and string.format(N_lc("  Set Goal  (%d book in %s)", "  Set Goal  (%d books in %s)", g), g, _getYearStr())
-                or  string.format(_lc("  Set Goal  (%s)"), _getYearStr())
-        end,
-        monthly = function()
-            local secs = Goals.get("monthly")
-            if secs <= 0 then return _lc("  Set Goal  (disabled)") end
-            return string.format(_lc("  Set Goal  (%d hr/month)"), math.floor(secs / 3600))
-        end,
-        daily = function()
-            local secs = Goals.get("daily")
-            if secs <= 0 then return _lc("  Set Goal  (disabled)") end
-            return string.format(_lc("  Set Goal  (%d min/day)"), math.floor(secs / 60))
-        end,
-        pages_daily = function()
-            local g = Goals.get("pages_daily")
-            if g <= 0 then return _lc("  Set Goal  (disabled)") end
-            return string.format(N_lc("  Set Goal  (%d page/day)", "  Set Goal  (%d pages/day)", g), g)
-        end,
-        days_weekly = function()
-            local g = Goals.get("days_weekly")
-            if g <= 0 then return _lc("  Set Goal  (disabled)") end
-            return string.format(N_lc("  Set Goal  (%d day/week)", "  Set Goal  (%d days/week)", g), g)
-        end,
-    }
-    local goal_items = {}
-    for _i, kind in ipairs(Goals.IDS) do
-        goal_items[#goal_items + 1] = goalCheckItem(kind)
-        goal_items[#goal_items + 1] = {
-            text_func      = SET_GOAL_TEXT[kind],
-            keep_menu_open = true,
-            callback       = function() Goals.showDialog(kind, refresh) end,
-        }
-    end
-
-    local rows = {
+    local content_rows = {
         {
-            text = _lc("Goals"),
-            sub_item_table = goal_items,
-            sui_build = ctx_menu.is_sui and function(ctx, _item)
+            text      = _lc("Goals"),
+            sui_build = function(ctx)
                 local SUIWindow = require("engines/sui_window")
                 return SUIWindow.ListRow{
                     title        = _lc("Goals"),
@@ -1399,11 +1342,10 @@ local function getMenuItems(id, ctx_menu)
                         })
                     end,
                 }
-            end or nil,
+            end,
         },
         {
             text           = _lc("Show pace"),
-            help_text      = _lc("Marks on each bar or ring where you should be by now, and tells in the detail how you stand against it."),
             checked_func   = function() return getShowPace(id, pfx) end,
             keep_menu_open = true,
             callback       = function()
@@ -1412,45 +1354,43 @@ local function getMenuItems(id, ctx_menu)
             end,
         },
         ManualBooks.makeMenuItem(refresh),
-        {
-            text_func      = function() return _lc("Appearance") end,
-            sub_item_table = {
-                Config.makeRadioSubmenuItem{
-                    text    = _lc("Layout"),
-                    options = {
-                        { value = "default", label = _lc("Default") },
-                        { value = "compact", label = _lc("Compact") },
-                        { value = "rings",   label = _lc("Rings") },
-                    },
-                    get     = function() return getLayout(id, pfx) end,
-                    set     = function(v) _saveShared(id, pfx, LAYOUT_SUFFIX, v) end,
-                    refresh = refresh,
-                },
-                Config.makeRadioSubmenuItem{
-                    text         = _lc("Ring Style"),
-                    enabled_func = function() return getLayout(id, pfx) == "rings" end,
-                    options      = {
-                        { value = "inside",  label = _lc("Detail Inside Ring") },
-                        { value = "outside", label = _lc("Detail Below Ring") },
-                    },
-                    get          = function() return getRingContent(id, pfx) end,
-                    set          = function(v) SUISettings:saveSetting(pfx .. id .. RING_CONTENT_SUFFIX, v) end,
-                    refresh      = refresh,
-                },
-                Config.makeAlignmentItem{
-                    key          = pfx .. id .. RING_ALIGN_SUFFIX,
-                    text         = _lc("Ring Alignment"),
-                    enabled_func = function() return getLayout(id, pfx) == "rings" end,
-                    refresh      = refresh,
-                    _lc          = _lc,
-                },
-                Config.makeLabelToggleItem(id, refresh, _lc),
-                Config.makeLabelPlacementItem(id, refresh, _lc),
-                                            },
+    }
+    local appearance_rows = {
+        Config.makeRadioSubmenuItem{
+            text    = _lc("Layout"),
+            options = {
+                { value = "default", label = _lc("Default") },
+                { value = "compact", label = _lc("Compact") },
+                { value = "rings",   label = _lc("Rings") },
+            },
+            get     = function() return getLayout(id, pfx) end,
+            set     = function(v) _saveShared(id, pfx, LAYOUT_SUFFIX, v) end,
+            refresh = refresh,
         },
+        Config.makeRadioSubmenuItem{
+            text         = _lc("Ring Style"),
+            enabled_func = function() return getLayout(id, pfx) == "rings" end,
+            options      = {
+                { value = "inside",  label = _lc("Detail Inside Ring") },
+                { value = "outside", label = _lc("Detail Below Ring") },
+            },
+            get          = function() return getRingContent(id, pfx) end,
+            set          = function(v) SUISettings:saveSetting(pfx .. id .. RING_CONTENT_SUFFIX, v) end,
+            refresh      = refresh,
+        },
+        Config.makeAlignmentItem{
+            key          = pfx .. id .. RING_ALIGN_SUFFIX,
+            text         = _lc("Ring Alignment"),
+            enabled_func = function() return getLayout(id, pfx) == "rings" end,
+            refresh      = refresh,
+            _lc          = _lc,
+        },
+        Config.makeLabelToggleItem(id, refresh, _lc),
+        Config.makeLabelPlacementItem(id, refresh, _lc),
+    }
+    local behaviour_rows = {
         {
             text           = _lc("Update Stats Now"),
-            separator      = true,
             keep_menu_open = true,
             callback       = function()
                 local SP = package.loaded["infra/stats/sui_stats_provider"]
@@ -1461,44 +1401,24 @@ local function getMenuItems(id, ctx_menu)
                 if MC and MC.invalidateCache then MC.invalidateCache() end
                 local MCD = package.loaded["modules/sui_module_coverdeck"]
                 if MCD and MCD.invalidateCache then MCD.invalidateCache() end
-                
+
                 local ScreenEngine = package.loaded["engines/sui_screen_engine"]
                 if ScreenEngine and ScreenEngine.invalidateAllCfgAndRefresh then
                     ScreenEngine.invalidateAllCfgAndRefresh(true)
                 end
-                if ctx_menu and type(ctx_menu.refresh) == "function" then ctx_menu.refresh() elseif refresh then refresh() end
+                refresh()
                 UI.Notify.toast(_lc("Stats updated successfully."), 2)
             end,
         },
     }
-    local content_rows, appearance_extra, behaviour_rows = {}, {}, {}
-    for _, row in ipairs(rows) do
-        local label = row.text
-        if type(label) ~= "string" and row.text_func then
-            local ok, v = pcall(row.text_func)
-            if ok then label = v end
-        end
-        label = label or ""
-        if label == _lc("Appearance") then
-            if row.sub_item_table then
-                for _, sub in ipairs(row.sub_item_table) do
-                    appearance_extra[#appearance_extra + 1] = sub
-                end
-            end
-        elseif label == _lc("Update Stats Now") then
-            behaviour_rows[#behaviour_rows + 1] = row
-        else
-            content_rows[#content_rows + 1] = row
-        end
-    end
     return Config.buildModuleMenu({
         content = content_rows,
         appearance = {
             size  = { _makeScaleItem(id, ctx_menu) },
             text  = text_opts,
-            extra = #appearance_extra > 0 and appearance_extra or nil,
+            extra = appearance_rows,
         },
-        behaviour = #behaviour_rows > 0 and behaviour_rows or nil,
+        behaviour = behaviour_rows,
     }, ctx_menu)
 end
 

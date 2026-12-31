@@ -2060,12 +2060,7 @@ local function getMenuItems(id, ctx_menu)
         Arrange.makeListItem{
             ctx_menu = ctx_menu,
             title    = _lc("Items"),
-            labels   = {
-                action  = _lc("Arrange Reading Stats"),
-                empty   = _lc("No items selected."),
-                too_few = _lc("Add at least 2 stats to arrange."),
-                settings = _lc("Edit card"),
-            },
+            labels   = { empty = _lc("No items selected.") },
             pool   = function() return _stat_pool end,
             getIds = function() return _getItems(id, pfx) end,
             setIds = function(ids) SUISettings:saveSetting(items_key, ids) end,
@@ -2092,7 +2087,6 @@ local function getMenuItems(id, ctx_menu)
         Config.makeDoubleStepperItem{
             text_func      = function() return _lc("Grid size") end,
             value_func     = gridValue,
-            mandatory_func = gridValue,
             title          = _lc("Grid size"),
             left = {
                 text          = _lc("Columns"),

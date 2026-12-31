@@ -17,7 +17,6 @@
 --   Accent.normalizeHex(text)   -> "#RRGGBB" | nil  typed text: optional "#", 3 or 6 hex digits
 --   Accent.setHex(hex | nil)    stores the colour; nil clears it
 --   Accent.toColor(hex)         -> Blitbuffer colour showing `hex` (night-aware) | nil
---   Accent.toHex(color)         -> "#RRGGBB" that toColor shows as `color` (night-aware)
 --   Accent.color()              -> Blitbuffer colour | nil    (nil: not enabled)
 --   Accent.foreground([strength]) -> Blitbuffer colour | nil  black/white text on color() painted at
 --                               `strength` (0..100, default 100) over white paper
@@ -173,14 +172,6 @@ function Accent.toColor(hex)
     if not r then return nil end
     local color = Blitbuffer.ColorRGB32(r, g, b, 0xFF)
     return Screen.night_mode and color:invert() or color
-end
-
--- "#RRGGBB" that Accent.toColor shows as `color`.
-function Accent.toHex(color)
-    local rgb = color:getColorRGB32()
-    local r, g, b = rgb.r, rgb.g, rgb.b
-    if Screen.night_mode then r, g, b = 255 - r, 255 - g, 255 - b end
-    return string.format("#%02X%02X%02X", r, g, b)
 end
 
 local function luminance(color)

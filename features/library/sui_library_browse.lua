@@ -37,7 +37,6 @@
 --   M.MODES / M.getModeLabel(mode)           — ordered mode ids and their display labels
 --   M.SERIES_GROUPING_MODES                  — modes whose lists can be grouped by series
 --   M.getPathLabel(path)                     — display name of the innermost virtual level
---   M.isAtVirtualRoot(fc, mode)
 --   M.getSavedMode() / M.setSavedMode(mode)
 --   M.openVirtualCoverPicker(vpath, fc)
 --   M.getAuthorBookCount(fc, author)    — count books by author in current base_dir (cached)
@@ -62,7 +61,6 @@ local SUISettings = require("infra/sui_store")
 local FilterState     = require("features/library/sui_filter_state")
 local VirtualPath      = require("features/library/sui_virtual_path")
 local MetadataSource   = require("features/library/sui_metadata_source")
-local CoverOverrides   = require("features/library/sui_cover_overrides")
 local GroupActions     = require("features/library/sui_group_actions")
 local RuleCollections  = require("features/library/sui_rule_collections")
 local CoverFinder      = require("features/library/sui_cover_finder")
@@ -390,17 +388,6 @@ function M.activateMode(fm, mode, already_active)
     else
         M.navigateTo(fm, mode)
     end
-end
-
--- isAtVirtualRoot(fc, mode)
--- Returns true when the file chooser is currently showing the dim_list root
--- for the given mode. Used by the bottom bar to decide whether a re-tap
--- should go to page 1 in place, or navigate up.
-function M.isAtVirtualRoot(fc, mode)
-    if not fc or not mode then return false end
-    local base   = VirtualPath.getBaseDir(fc.path)
-    local target = VirtualPath.buildDimList(base, nil, mode)
-    return fc.path == target
 end
 
 -- ---------------------------------------------------------------------------

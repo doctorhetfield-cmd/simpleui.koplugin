@@ -7,7 +7,7 @@
 -- Each accessor caches its result in a module-local upvalue; subsequent calls
 -- are a single nil-check + table field read, with zero I/O.
 local _FrameContainer, _CenterContainer, _HorizontalGroup, _VerticalGroup
-local _VerticalSpan, _LineWidget, _OverlapGroup, _ImageWidget, _HorizontalSpan
+local _VerticalSpan, _LineWidget, _OverlapGroup, _HorizontalSpan
 local _Geom
 local function FrameContainer()  _FrameContainer  = _FrameContainer  or require("ui/widget/container/framecontainer");  return _FrameContainer  end
 local function CenterContainer() _CenterContainer = _CenterContainer or require("ui/widget/container/centercontainer"); return _CenterContainer end
@@ -16,10 +16,8 @@ local function VerticalGroup()   _VerticalGroup   = _VerticalGroup   or require(
 local function VerticalSpan()    _VerticalSpan    = _VerticalSpan    or require("ui/widget/verticalspan");              return _VerticalSpan    end
 local function LineWidget()      _LineWidget      = _LineWidget      or require("ui/widget/linewidget");                return _LineWidget      end
 local function OverlapGroup()    _OverlapGroup    = _OverlapGroup    or require("infra/sui_overlap_group");              return _OverlapGroup    end
-local function ImageWidget()     _ImageWidget     = _ImageWidget     or require("ui/widget/imagewidget");               return _ImageWidget     end
 local function HorizontalSpan() _HorizontalSpan  = _HorizontalSpan  or require("ui/widget/horizontalspan");            return _HorizontalSpan  end
 local function Geom()            _Geom            = _Geom            or require("ui/geometry");                         return _Geom            end
-local Blitbuffer      = require("ffi/blitbuffer")
 local UIManager       = require("ui/uimanager")
 local Device          = require("device")
 local Screen          = Device.screen
@@ -31,31 +29,9 @@ local Config = require("infra/sui_config")
 local SUISettings = require("infra/sui_store")
 local Backdrop = require("infra/sui_backdrop")
 
--- Lazy reference to sui_style — used by _safeIconFile() to validate icon paths
--- before passing them to ImageWidget. Loaded on first use to avoid a circular
--- require at startup (sui_style requires sui_store, not sui_bottombar).
+-- Lazy reference to sui_style, loaded on first use.
 local function _SUIStyle()
     return package.loaded["features/sui_style"] or require("features/sui_style")
-end
-
--- Guard helper: validates an icon file path before it reaches ImageWidget.
--- Returns `path` when valid, `fallback` otherwise (nil = no icon rendered).
--- When `fallback` is nil and the path is bad, the caller must handle the nil
--- return (e.g. skip ImageWidget construction entirely).
-local function _safeIconFile(path, fallback)
-    local ok, style = pcall(_SUIStyle)
-    if ok and style and style.safeIconPath then
-        return style.safeIconPath(path, fallback)
-    end
-    -- sui_style unavailable: minimal inline check (extension only, no lfs).
-    if type(path) ~= "string" or path == "" then return fallback end
-    local ext = path:match("%.([^.]+)$")
-    local supported = { png = true, svg = true, jpg = true, jpeg = true }
-    if not ext or not supported[ext:lower()] then
-        logger.warn("simpleui/bottombar: unsupported icon format in: " .. path)
-        return fallback
-    end
-    return path
 end
 
 -- Lazy reference to sui_quickactions — single source of truth for QA resolution
@@ -75,12 +51,6 @@ end
 -- other QA consumer does. Loaded on first use to avoid a circular require.
 local function _UI()
     return package.loaded["infra/sui_core"] or require("infra/sui_core")
-end
-
--- Lazy reference to sui_browsemeta — avoids loading the module at startup when
--- the Browse by Authors/Series feature may not be in use.
-local function _BM()
-    return package.loaded["features/library/sui_library_browse"] or require("features/library/sui_library_browse")
 end
 
 local M = {}
@@ -750,17 +720,8 @@ local function _showNavbarSettingsWindow(plugin)
     local SUIWindow = require("engines/sui_window")
 
     local function buildRoot(ctx)
-        plugin:_ensureMenus()
         local ctx_menu = SUIWindow.makeCtxMenu(ctx)
-        return SUIWindow.MenuTable{
-            items          = plugin._makeNavbarMenu(ctx_menu),
-            inner_w        = ctx.inner_w,
-            repaint        = function() ctx.repaint() end,
-            push_stack     = function(id, params)
-                if type(id) == "string" then ctx.push(id, params) else ctx.push("nested_menu", params) end
-            end,
-            on_close       = function() end,
-        }
+        return SUIWindow.makeMenuScreen(ctx, require("screens/settings/sui_navbar_menu").items(plugin, ctx_menu))
     end
 
     local win = SUIWindow:new{

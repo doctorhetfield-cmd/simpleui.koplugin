@@ -19,7 +19,6 @@ local CenterContainer = require("ui/widget/container/centercontainer")
 local Font            = require("ui/font")
 local Geom            = require("ui/geometry")
 local _  = require("infra/sui_i18n").translate
-local N_ = require("infra/sui_i18n").ngettext
 
 local Config         = require("infra/sui_config")
 local GridRenderer   = require("engines/sui_book_grid")
@@ -278,16 +277,6 @@ local function pickerBooks(files)
     return books
 end
 
-local function openCoverPicker(coll_name, files, on_change)
-    GroupActions.openCoverPicker{
-        title         = string.format(_("Cover for \"%s\""), coll_name),
-        override_key  = coverKey(coll_name),
-        items         = pickerBooks(files),
-        on_change     = on_change,
-        empty_message = _("Collection is empty."),
-    }
-end
-
 local function describeCollection(coll_name)
     local files = getCollectionFiles(coll_name)
     return {
@@ -313,36 +302,12 @@ local cell = GroupCell.new{
 
 -- Collections row: selection and arrangement, with no limit on the items.
 local function extraMenuItemsBefore(ctx_menu)
-    local _UIManager = ctx_menu.UIManager
-    local SortWidget = ctx_menu.SortWidget
-    local refresh    = ctx_menu.refresh
-    local _lc        = ctx_menu._
+    local refresh = ctx_menu.refresh
+    local _lc     = ctx_menu._
 
     return {{
-        text = _lc("Collections"), keep_menu_open = true,
-        callback = function()
-            local visible = getVisibleCollections()
-            if #visible < 2 then
-                UI.Notify.toast(_lc("Select at least 2 collections to arrange."), 2)
-                return
-            end
-            local sort_items = {}
-            for _i, n in ipairs(visible) do
-                sort_items[#sort_items + 1] = { text = displayNameFor(n), orig_item = n }
-            end
-            _UIManager:show(SortWidget:new{
-                title             = _lc("Collections"),
-                item_table        = sort_items,
-                covers_fullscreen = true,
-                callback          = function()
-                    local order = {}
-                    for _i, item in ipairs(sort_items) do order[#order + 1] = item.orig_item end
-                    saveManualOrder(order)
-                    refresh()
-                end,
-            })
-        end,
-        sui_build = ctx_menu.is_sui and function(ctx, _item)
+        text      = _lc("Collections"),
+        sui_build = function(ctx)
             local SUIWindow = require("engines/sui_window")
             return SUIWindow.ListRow{
                 title        = _lc("Collections"),
@@ -391,54 +356,27 @@ local function extraMenuItemsBefore(ctx_menu)
                     })
                 end
             }
-        end or nil,
+        end,
     }}
 end
 
--- Sort, cover style, badge and the checklist of available collections.
+-- Sort, cover style and badge.
 local function extraMenuItemsAfter(ctx_menu)
-    local refresh = ctx_menu.refresh
-    local _lc     = ctx_menu._
-    local pfx     = ctx_menu.pfx
-
-    local items = {}
-
     local sort_options = {}
     for _i, mode in ipairs(SORT_MODE_ORDER) do
         sort_options[#sort_options + 1] = { value = mode, label = SORT_MODE_LABELS[mode] }
     end
-    items[#items + 1] = Config.makeRadioSubmenuItem{
-        text      = _lc("Sort"),
-        options   = sort_options,
-        get       = getSortMode,
-        set       = saveSortMode,
-        refresh   = refresh,
-        separator = true,
+    local items = {
+        Config.makeRadioSubmenuItem{
+            text    = ctx_menu._("Sort"),
+            options = sort_options,
+            get     = getSortMode,
+            set     = saveSortMode,
+            refresh = ctx_menu.refresh,
+        },
     }
-
     for _i, item in ipairs(GroupCell.makeMenuItems(ctx_menu, settings)) do
         items[#items + 1] = item
-    end
-
-    local all_colls = listAllCollectionNames()
-    if #all_colls == 0 then
-        items[#items + 1] = { text = _lc("No collections found."), enabled = false }
-        return items
-    end
-    for _i, coll_name in ipairs(all_colls) do
-        local files = getCollectionFiles(coll_name)
-        local single = GroupCell.resolveStyle(settings.coverStyle(pfx), #files) == "single"
-        items[#items + 1] = {
-            text           = displayNameFor(coll_name),
-            checked_func   = function() return not isExcluded(coll_name) end,
-            keep_menu_open = true,
-            callback       = function()
-                if isExcluded(coll_name) then unhideCollection(coll_name) else hideCollection(coll_name) end
-                refresh()
-            end,
-            hold_callback  = single and function() openCoverPicker(coll_name, files, refresh) end or nil,
-            sui_hidden     = ctx_menu.is_sui or nil,
-        }
     end
     return items
 end
@@ -509,12 +447,6 @@ function mod.saveSelected(list)
         if not keep[n] then excluded[#excluded + 1] = n end
     end
     saveExcludedCollections(excluded)
-end
-
-function mod.getCountLabel(_pfx)
-    local n = #mod.getSelected()
-    if n == 0 then return nil end
-    return string.format(N_("(%d collection)", "(%d collections)", n), n)
 end
 
 return mod

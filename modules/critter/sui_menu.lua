@@ -84,7 +84,7 @@ local function makeCritterItem(refresh)
             })
             rows[#rows + 1] = {
                 text    = T(_("Add your own critters in %1"), Assets.userDir()),
-                enabled = false,
+                is_note = true,
             }
             return rows
         end,
@@ -120,18 +120,14 @@ local function makeNameItem(refresh)
 end
 
 -- Arrange row for the decorations of both sides, in one list: those of the left
--- side, then those of the right, each as they stand on the screen. The arrange
--- screen needs a menu context, which the native menu does not have.
+-- side, then those of the right, each as they stand on the screen.
 local function makeDecorItem(ctx_menu, refresh)
     local arrange_ctx = setmetatable({ _ = _, refresh = refresh }, { __index = ctx_menu })
-    local title = _("Decorations")
     return Arrange.makeSectionedItem{
         ctx_menu = arrange_ctx,
-        title    = title,
+        title    = _("Decorations"),
         labels   = {
-            action  = string.format(_("Arrange %s"), title),
             empty   = _("No decorations selected."),
-            too_few = _("Add at least 2 decorations to arrange."),
             full    = function(max)
                 return string.format(N_("The maximum of %d decoration per side has been reached. Remove one first.",
                     "The maximum of %d decorations per side has been reached. Remove one first.", max), max)
@@ -229,7 +225,7 @@ function M.getItems(ctx_menu, rebuild)
         makeDecorItem(ctx_menu, refresh),
         {
             text    = T(_("Add your own decorations in %1"), Assets.userDecorDir()),
-            enabled = false,
+            is_note = true,
         },
         makeStyleItem(refresh),
         makeNameItem(refresh),

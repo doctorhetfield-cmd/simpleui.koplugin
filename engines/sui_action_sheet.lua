@@ -187,7 +187,6 @@
 
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Font            = require("ui/font")
-local FrameContainer  = require("ui/widget/container/framecontainer")
 local RoundedFrame    = require("infra/sui_backdrop").RoundedFrame
 local Geom            = require("ui/geometry")
 local InputContainer  = require("ui/widget/container/inputcontainer")

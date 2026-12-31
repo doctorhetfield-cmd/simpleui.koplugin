@@ -38,7 +38,6 @@ local AAPaint  = require("infra/sui_aa_paint")
 local Bubble   = require("modules/critter/sui_bubble")
 local Shapes   = require("modules/critter/sui_pixel_shapes")
 local SUIStyle = require("features/sui_style")
-local UI       = require("infra/sui_core")
 
 local Screen = Device.screen
 

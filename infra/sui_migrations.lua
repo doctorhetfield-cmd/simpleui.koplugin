@@ -9,6 +9,30 @@ local SUISettings = require("infra/sui_store")
 
 local M = {}
 
+-- Deletes plugin files an update left behind: it unzips over the old install.
+-- `groups` lists { folder, { names without ".lua" } }. Acts only inside a
+-- resolved plugin folder that holds `marker`, one of the files replacing them.
+local function removePluginFiles(marker, groups)
+    pcall(function()
+        local lfs  = require("libs/libkoreader-lfs")
+        local root = require("infra/sui_paths").getPluginDir()
+        if not root:match("%.koplugin/$") or lfs.attributes(root .. marker, "mode") ~= "file" then
+            return
+        end
+        for _i, group in ipairs(groups) do
+            for _j, name in ipairs(group[2]) do
+                local path = root .. group[1] .. "/" .. name .. ".lua"
+                if lfs.attributes(path, "mode") == "file" then
+                    local ok, err = os.remove(path)
+                    if not ok then
+                        logger.warn("simpleui: could not remove old plugin file", path, err)
+                    end
+                end
+            end
+        end
+    end)
+end
+
 function M.run()
     -- -------------------------------------------------------------------
     -- User-data migration (runs once per install / once after upgrade).
@@ -781,58 +805,37 @@ function M.run()
 
     -- Plugin files migration v15:
     -- Removes the plugin files renamed with the sui_ prefix, and the statistics
-    -- windows file split into screens/stats and screens/insights. An update
-    -- unzips over the old install, so the old files stay on disk.
+    -- windows file split into screens/stats and screens/insights.
     -- modules/moduleregistry.lua is not listed: it is the public shim.
     if not SUISettings:isTrue("simpleui_settings_migrated_v15") then
-        pcall(function()
-            local lfs = require("libs/libkoreader-lfs")
-            local root = require("infra/sui_paths").getPluginDir()
-            -- Only inside a resolved plugin folder that holds the renamed files.
-            if not root:match("%.koplugin/$")
-                    or lfs.attributes(root .. "modules/sui_moduleregistry.lua", "mode") ~= "file" then
-                return
-            end
-            local OLD_FILES = {
-        { "infra/patches", {
-            "bounds_debug", "filemanager", "menus", "nav_state", "reader_return",
-            "window_steps",
-        } },
-        { "modules/critter", {
-            "assets", "book", "bubble", "challenge", "dialog", "game_lines",
-            "games", "menu", "module_critter", "mood", "panel_row", "phrases",
-            "pixel_shapes", "reaction_lines", "reactions", "recommend", "settings",
-            "sprite", "state", "talk", "talk_window", "voice_lines",
-            "voice_phrases",
-        } },
-        { "modules", {
-            "module_action_list", "module_books_shared", "module_clock",
-            "module_collections", "module_coverdeck", "module_currently",
-            "module_feat_coll", "module_heatmap", "module_library",
-            "module_new_books", "module_quick_actions", "module_quote",
-            "module_reading_goals", "module_recent", "module_spacer",
-            "module_stats_provider", "module_tab_grid", "module_tbr", "quotes",
-            "sui_module_stats_provider",
-        } },
-        { "modules/reading_stats", {
-            "catalog", "module_reading_stats", "width_sheet",
-        } },
-        { "screens", { "sui_stats_windows" } },
-        { "engines", { "sui_heatmap_data" } },
-        { "infra", { "sui_stats_ledger", "sui_book_stats", "sui_streak" } },
-            }
-            for _, group in ipairs(OLD_FILES) do
-                for _, name in ipairs(group[2]) do
-                    local path = root .. group[1] .. "/" .. name .. ".lua"
-                    if lfs.attributes(path, "mode") == "file" then
-                        local ok, err = os.remove(path)
-                        if not ok then
-                            logger.warn("simpleui: could not remove old plugin file", path, err)
-                        end
-                    end
-                end
-            end
-        end)
+        removePluginFiles("modules/sui_moduleregistry.lua", {
+            { "infra/patches", {
+                "bounds_debug", "filemanager", "menus", "nav_state", "reader_return",
+                "window_steps",
+            } },
+            { "modules/critter", {
+                "assets", "book", "bubble", "challenge", "dialog", "game_lines",
+                "games", "menu", "module_critter", "mood", "panel_row", "phrases",
+                "pixel_shapes", "reaction_lines", "reactions", "recommend", "settings",
+                "sprite", "state", "talk", "talk_window", "voice_lines",
+                "voice_phrases",
+            } },
+            { "modules", {
+                "module_action_list", "module_books_shared", "module_clock",
+                "module_collections", "module_coverdeck", "module_currently",
+                "module_feat_coll", "module_heatmap", "module_library",
+                "module_new_books", "module_quick_actions", "module_quote",
+                "module_reading_goals", "module_recent", "module_spacer",
+                "module_stats_provider", "module_tab_grid", "module_tbr", "quotes",
+                "sui_module_stats_provider",
+            } },
+            { "modules/reading_stats", {
+                "catalog", "module_reading_stats", "width_sheet",
+            } },
+            { "screens", { "sui_stats_windows" } },
+            { "engines", { "sui_heatmap_data" } },
+            { "infra", { "sui_stats_ledger", "sui_book_stats", "sui_streak" } },
+        })
         SUISettings:set("simpleui_settings_migrated_v15", true)
         SUISettings:flush()
     end
@@ -855,6 +858,22 @@ function M.run()
             G_reader_settings:saveSetting("collection_show_mark", false)
         end
         SUISettings:set("simpleui_settings_migrated_v17", true)
+    end
+    -- -------------------------------------------------------------------
+
+    -- Settings migration v18:
+    -- Drops the on/off switch: the plugin is on whenever KOReader loads it.
+    if not SUISettings:isTrue("simpleui_settings_migrated_v18") then
+        SUISettings:delNoFlush("simpleui_enabled")
+        SUISettings:set("simpleui_settings_migrated_v18", true)
+    end
+    -- -------------------------------------------------------------------
+
+    -- Plugin files migration v19:
+    -- Removes the settings menu file split into screens/settings.
+    if not SUISettings:isTrue("simpleui_settings_migrated_v19") then
+        removePluginFiles("screens/settings/sui_library_menu.lua", { { "screens", { "sui_menu" } } })
+        SUISettings:set("simpleui_settings_migrated_v19", true)
     end
     -- -------------------------------------------------------------------
 end

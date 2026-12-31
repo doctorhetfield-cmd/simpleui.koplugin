@@ -1,7 +1,6 @@
 -- sui_qa_editor.lua — Simple UI
 -- Editor of a custom quick action: its name, action, icon and group members.
 
-local Device    = require("device")
 local UIManager = require("ui/uimanager")
 local Config    = require("infra/sui_config")
 local QA        = require("features/sui_quickactions")
@@ -301,28 +300,13 @@ function M.showQuickActionDialog(plugin, qa_id, on_done)
         ActionSheet.pick{ parent = form, levels = 2, title = _("System Actions"), icon = "settings", items = items }
     end
 
-    -- Availability filter mirroring sui_menu.lua's actionAvailable(), duplicated
-    -- here (deliberately, not shared) since sui_menu's version is a private
-    -- local inside its own plugin-installer closure.
-    local function _groupMemberAvailable(id)
-        if id == "frontlight" then
-            local ok, v = pcall(function() return Device:hasFrontlight() end)
-            return ok and v == true
-        end
-        if QA.getBrowseMode(id) then
-            local ok_bm, BM = pcall(require, "features/library/sui_library_browse")
-            return ok_bm and BM and BM.isEnabled()
-        end
-        return true
-    end
-
     -- Group member picker: a page of checked rows, redrawn in place on every
     -- toggle. Tap order sets the group's display order; nesting (a group inside a group) is blocked
     -- by excluding other qa_folder entries from the pool.
     local function openGroupMemberPicker()
         local pool = {}
         for _i, a in ipairs(Config.ALL_ACTIONS) do
-            if _groupMemberAvailable(a.id) then
+            if QA.isAvailable(a.id) then
                 pool[#pool + 1] = { id = a.id, label = a.id == "home" and Config.homeLabel() or a.label }
             end
         end

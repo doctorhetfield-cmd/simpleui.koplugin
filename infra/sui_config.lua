@@ -28,40 +28,6 @@ local M = {}
 -- Resolve absolute plugin directory for cross-platform compatibility.
 local _plugin_dir = require("infra/sui_paths").getPluginDir()
 local _P  = _plugin_dir .. "icons/"
-local _ko_root = ""
-if DataStorage and type(DataStorage.getDataDir) == "function" then
-    local _d = DataStorage.getDataDir():gsub("/$", "")
-    local lfs_ok, lfs_m = pcall(require, "libs/libkoreader-lfs")
-    if lfs_ok and lfs_m then
-        local function _is_root(dir)
-            return lfs_m.attributes(dir .. "/resources/icons/mdlight", "mode") == "directory"
-        end
-        if _is_root(_d) then
-            _ko_root = _d .. "/"
-        else
-            local parent = _d:match("^(.+)/[^/]+$")
-            if parent and _is_root(parent) then
-                _ko_root = parent .. "/"
-            end
-        end
-    end
-end
-if _ko_root == "" then
-    local lfs_ok, lfs_m = pcall(require, "libs/libkoreader-lfs")
-    if lfs_ok and lfs_m then
-        local p = (_plugin_dir:gsub("/$", ""))
-        for _i = 1, 8 do
-            if lfs_m.attributes(p .. "/resources/icons/mdlight", "mode") == "directory" then
-                _ko_root = p .. "/"
-                break
-            end
-            local parent = p:match("^(.+)/[^/]+$")
-            if not parent or parent == p then break end
-            p = parent
-        end
-    end
-end
-local _KO = _ko_root .. "resources/icons/mdlight/"
 
 -- Icon registry (Nerd Font glyphs via "nerd:XXXX"; custom_dir remains a path).
 -- Codepoints match SUIStyle.ICON (outline set used in SUI windows) so QA
@@ -476,10 +442,6 @@ function M.homeLabel()
     return _("Library")
 end
 
-function M.homeIcon()
-    return M.ICON.library
-end
-
 local _Device     = nil
 local _NetworkMgr = nil
 local function getDevice()
@@ -524,20 +486,6 @@ end
 -- "off" asset.
 function M.wifiOn()
     return require("infra/sui_wifi").isOn()
-end
-
-function M.getActionById(id)
-    local QA = package.loaded["features/sui_quickactions"]
-        or require("features/sui_quickactions")
-    local entry = QA.getEntry(id)
-    if entry and not entry.id then
-        -- entry.dim carries the resolved on/off state for actions with an
-        -- is_active hook (e.g. wifi_toggle) — keep it so callers
-        -- can dim the icon, same as every other QA
-        -- consumer (see features/sui_quickactions.lua header comment).
-        return { id = id, label = entry.label, icon = entry.icon, dim = entry.dim }
-    end
-    return entry or M.ALL_ACTIONS[1]
 end
 
 function M.getDefaultActionLabel(id)
@@ -821,16 +769,8 @@ local function _elemKey(mod_id, elem, pfx)
     return (pfx or "simpleui_hs_") .. (mod_id or "") .. "_" .. (elem or "") .. ELEM_SCALE_KEY_SUFFIX
 end
 
-function M.getElemScale(mod_id, elem, pfx)
-    return _readPct(_elemKey(mod_id, elem, pfx)) / 100
-end
-
 function M.getElemScalePct(mod_id, elem, pfx)
     return _readPct(_elemKey(mod_id, elem, pfx))
-end
-
-function M.setElemScale(pct, mod_id, elem, pfx)
-    _writePct(pct, _elemKey(mod_id, elem, pfx))
 end
 
 -- Label Scale
@@ -874,10 +814,6 @@ end
 
 function M.getItemLabelScalePct(mod_id, pfx)
     return _readPct(_itemLabelKey(mod_id, pfx))
-end
-
-function M.setItemLabelScale(pct, mod_id, pfx)
-    _writePct(pct, _itemLabelKey(mod_id, pfx))
 end
 
 -- Per-element text style: a font family, a size scale, a variant (regular,
@@ -1213,9 +1149,8 @@ function M.buildModuleMenu(spec, ctx)
         end
     end
 
-    -- Items: a single pre-built entry (sub_item_table and/or sui_build) is
-    -- already the "Items" row — push it as-is so SUI keeps sui_build and the
-    -- classic submenu is not unwrapped into the section.
+    -- Items: a single entry that draws itself or opens a submenu already is the
+    -- "Items" row, so it is not wrapped in a section.
     do
         local rows = _resolveRows(spec.items)
         if rows then
@@ -1635,7 +1570,6 @@ function M.makeDoubleStepperItem(opts)
     return {
         text_func      = opts.text_func,
         value_func     = opts.value_func,
-        mandatory_func = opts.mandatory_func,
         separator      = opts.separator or nil,
         -- No keep_menu_open: Apply closes the sheet (same as single spin).
         callback       = function()
@@ -1909,7 +1843,6 @@ function M.appendModuleChromeItems(items, opts)
         items[#items + 1] = {
             text           = _("Width and Position"),
             value_func     = currentWidth,
-            mandatory_func = currentWidth,
             keep_menu_open = true,
             callback       = opts.layout_sheet,
         }
@@ -1983,9 +1916,6 @@ function M.makeCoverHoldModeItem(opts)
         value_func = function()
             return M.getCoverHoldMode(mod_id, pfx) == "book_dialog" and dialog_label or settings_label
         end,
-        mandatory_func = function()
-            return M.getCoverHoldMode(mod_id, pfx) == "book_dialog" and dialog_label or settings_label
-        end,
         sub_item_table_func = function()
             return {
                 {
@@ -2021,7 +1951,6 @@ end
 -- Option fields:
 --   value               any        stored value the option represents
 --   label               string     entry text
---   help_text           string?    long-press help for the entry
 --   enabled_func        function?  disables the entry
 --   separator           bool?      separator below the entry
 --   selected            function?  (current) -> bool; replaces the default
@@ -2049,18 +1978,17 @@ end
 --   get         function()      current value (required)
 --   set         function(value) (required)
 --   refresh     function?       called after set()
---   empty_text  string?         disabled entry shown when there are no options
+--   empty_text  string?         note shown when there are no options
 function M.appendRadioItems(items, opts)
     local get, set, refresh = opts.get, opts.set, opts.refresh
     local options = _resolveOptions(opts.options)
     if #options == 0 and opts.empty_text then
-        items[#items + 1] = { text = opts.empty_text, enabled = false }
+        items[#items + 1] = { text = opts.empty_text, is_note = true }
         return items
     end
     for _i, option in ipairs(options) do
         local item = {
             text         = option.label,
-            help_text    = option.help_text,
             enabled_func = option.enabled_func,
             separator    = option.separator,
             radio        = true,
@@ -2086,12 +2014,11 @@ end
 -- hand-rolling its own sub_item_table_func.
 --
 -- The label never embeds the current choice (no "Type: X"); the choice is
--- exposed only through value_func / mandatory_func.
+-- exposed only through value_func.
 --
 -- opts: the appendRadioItems fields, plus
 --   text          string    static row label (ignored if text_func given)
 --   text_func     function? () -> string, overrides `text`
---   help_text     string?   long-press help for the row
 --   current_label function? () -> string, the text shown for the current
 --                           choice. Required when `options` is a function or
 --                           a nested option stands for several values, so the
@@ -2099,8 +2026,6 @@ end
 --   enabled_func  function? disables the whole row (e.g. "Color" greyed out
 --                           while the parent "Type" is "None")
 --   separator     bool?
--- Both value_func and mandatory_func show the current choice, matching the
--- convention used for "Long Press" above and for native radio rows.
 function M.makeRadioSubmenuItem(opts)
     local get = opts.get
     local function currentLabel()
@@ -2114,8 +2039,6 @@ function M.makeRadioSubmenuItem(opts)
     return {
         text_func      = opts.text_func or function() return opts.text end,
         value_func     = currentLabel,
-        mandatory_func = currentLabel,
-        help_text      = opts.help_text,
         enabled_func   = opts.enabled_func,
         separator      = opts.separator,
         sub_item_table_func = function() return M.appendRadioItems({}, opts) end,
@@ -2231,11 +2154,9 @@ function M.applyVisibilityToggle(item, opts)
 end
 
 -- A fixed set of items the user can hide and reorder. Returns a list with:
---   list.rows()       menu rows: an entry opening the arrange screen (an eye
---                     toggle per item in the SUI menu, a reorder-only
---                     SortWidget in the classic menu) plus, in the classic
---                     menu, one checklist row per item for visibility.
---   list.arrange(ctx) pushes the arrange screen onto a SUI settings window.
+--   list.row          menu row opening the arrange page, with an eye toggle per
+--                     item
+--   list.arrange(ctx) pushes that page onto a settings window
 -- Options:
 --   opts.ids           default order of every item id
 --   opts.order_key     setting key holding the saved order
@@ -2243,24 +2164,20 @@ end
 --   opts.is_visible    function(id) -> boolean
 --   opts.set_visible   function(id, visible)
 --   opts.refresh       function run after every change
---   opts.ctx           menu context (is_sui, UIManager, SortWidget, translate)
---   opts.title         title of the arrange screen (default "Items")
---   opts.text          label of the classic row (default "Arrange")
---   opts.toggle_label  function(id) -> classic checklist text (default: label)
+--   opts.ctx           menu context (translate)
+--   opts.title         title of the row and of the page (default "Items")
 --   opts.empty_text    text shown when no item is visible
---   opts.enabled_func  function() -> boolean (default: always enabled)
---   opts.nested        { [id] = list }: tapping that item on the arrange
---                      screen opens the arrange screen of another list
+--   opts.enabled_func  function() -> boolean; the row is left out while false
+--   opts.nested        { [id] = list }: tapping that item on the page opens the
+--                      page of another list
 --   opts.is_available  function(id) -> boolean: items reporting false are left
---                      out of the menus and keep their slot in the saved order
+--                      out of the page and keep their slot in the saved order
 --   opts.anchors       { [id] = true }: fixed items that are always shown. They
 --                      can be moved but not hidden, and appear as a divider
 function M.makeOrderedItems(opts)
-    local ctx        = opts.ctx or {}
-    local _lc        = ctx._ or _
+    local _lc        = opts.ctx and opts.ctx._ or _
     local title      = opts.title or _lc("Items")
     local empty_text = opts.empty_text or _lc("No items selected.")
-    local enabled    = opts.enabled_func or function() return true end
     local nested     = opts.nested or {}
     local anchors    = opts.anchors or {}
     local available  = opts.is_available or function() return true end
@@ -2285,22 +2202,6 @@ function M.makeOrderedItems(opts)
         return out
     end
 
-    -- Sort entries in saved order; `decorate(entry, id)` may extend each one.
-    local function sortItems(decorate)
-        local items = {}
-        for _i, id in ipairs(order()) do
-            local entry = { text = opts.label(id), orig_item = id }
-            if anchors[id] then
-                entry.text       = Text.upper(entry.text)
-                entry.is_divider = true
-            elseif decorate then
-                entry = decorate(entry, id)
-            end
-            items[#items + 1] = entry
-        end
-        return items
-    end
-
     -- Saves the arranged available items; the others keep their slot.
     local function saveOrder(items)
         local arranged, n, ids = {}, 0, {}
@@ -2319,83 +2220,54 @@ function M.makeOrderedItems(opts)
 
     local list = {}
 
-    function list.arrange(ctx2)
-        ctx2.push("arrange", {
+    -- One entry of the page.
+    local function pageItem(id, ctx)
+        if anchors[id] then
+            return { text = Text.upper(opts.label(id)), orig_item = id, is_divider = true }
+        end
+        local item = M.applyVisibilityToggle({ text = opts.label(id), orig_item = id }, {
+            is_visible  = function() return opts.is_visible(id) end,
+            set_visible = function(visible) opts.set_visible(id, visible) end,
+            on_change   = opts.refresh,
+            repaint     = ctx.repaint,
+        })
+        local child = nested[id]
+        if child then
+            item.show_chevron = true
+            item.on_tap       = function() child.arrange(ctx) end
+        end
+        return item
+    end
+
+    function list.arrange(ctx)
+        local items = {}
+        for _i, id in ipairs(order()) do items[#items + 1] = pageItem(id, ctx) end
+        ctx.push("arrange", {
             title      = title,
-            items      = sortItems(function(entry, id)
-                M.applyVisibilityToggle(entry, {
-                    is_visible  = function() return opts.is_visible(id) end,
-                    set_visible = function(visible) opts.set_visible(id, visible) end,
-                    on_change   = opts.refresh,
-                    repaint     = ctx2.repaint,
-                })
-                local child = nested[id]
-                if child then
-                    entry.show_chevron = true
-                    entry.on_tap       = function() child.arrange(ctx2) end
-                end
-                return entry
-            end),
+            items      = items,
             empty_text = empty_text,
             on_change  = saveOrder,
         })
     end
 
-    function list.rows()
-        local row = {
-            text           = opts.text or _lc("Arrange"),
-            keep_menu_open = true,
-            enabled_func   = enabled,
-            callback       = function()
-                local items = sortItems()
-                if #items < 2 then return end
-                local SortWidget = ctx.SortWidget or require("ui/widget/sortwidget")
-                local uim        = ctx.UIManager or require("ui/uimanager")
-                uim:show(SortWidget:new{
-                    title             = title,
-                    item_table        = items,
-                    covers_fullscreen = true,
-                    callback          = function() saveOrder(items) end,
-                })
-            end,
-            sui_build = ctx.is_sui and function(ctx2, _item)
-                local SUIWindow = require("engines/sui_window")
-                return SUIWindow.ListRow{
-                    title        = title,
-                    subtitle     = function()
-                        local names = {}
-                        for _i, id in ipairs(visibleIds()) do names[#names + 1] = opts.label(id) end
-                        return #names > 0 and table.concat(names, "  ·  ") or empty_text
-                    end,
-                    inner_w      = ctx2.inner_w,
-                    item_count   = function() return #visibleIds() end,
-                    enabled      = enabled(),
-                    show_chevron = true,
-                    on_tap       = function() list.arrange(ctx2) end,
-                }
-            end or nil,
-        }
-
-        local rows = { row }
-        if not ctx.is_sui then
-            local toggle_label = opts.toggle_label or opts.label
-            for _i, id in ipairs(opts.ids) do
-                if available(id) and not anchors[id] then
-                    rows[#rows + 1] = {
-                        text           = toggle_label(id),
-                        checked_func   = function() return opts.is_visible(id) end,
-                        enabled_func   = enabled,
-                        keep_menu_open = true,
-                        callback       = function()
-                            opts.set_visible(id, not opts.is_visible(id))
-                            opts.refresh()
-                        end,
-                    }
-                end
-            end
-        end
-        return rows
-    end
+    list.row = {
+        text         = title,
+        enabled_func = opts.enabled_func,
+        sui_build    = function(ctx)
+            return require("engines/sui_window").ListRow{
+                title        = title,
+                subtitle     = function()
+                    local names = {}
+                    for _i, id in ipairs(visibleIds()) do names[#names + 1] = opts.label(id) end
+                    return #names > 0 and table.concat(names, "  ·  ") or empty_text
+                end,
+                inner_w      = ctx.inner_w,
+                item_count   = function() return #visibleIds() end,
+                show_chevron = true,
+                on_tap       = function() list.arrange(ctx) end,
+            }
+        end,
+    }
 
     return list
 end
@@ -2861,17 +2733,6 @@ function M.getCroppedCoverBB(filepath, w, h, align)
     return cropped
 end
 
-function M.clearCoverCache()
-    -- Every cover cache drops its references and reports the released bytes
-    -- to infra/sui_memory.lua; widgets may still hold some of these buffers,
-    -- so none is freed explicitly.
-    SUICoverCache:clear()
-    _crop_cache:clear()
-    _ref_cache:clear()
-    _no_cover:clear()
-    _RenderImage = nil
-end
-
 function M.flushCoverQueue()
     local queue = M._cover_extract_queue
     if not queue or #queue == 0 then return end
@@ -2994,10 +2855,6 @@ end
 
 function M.endStatsSyncGuard()
     _stats_sync_guard = false
-end
-
-function M.isStatsSyncGuarded()
-    return _stats_sync_guard
 end
 
 -- Opens statistics.sqlite3 for read queries. Returns nil when a cloud sync
@@ -3174,10 +3031,6 @@ function M.migrateOldCustomSlots()
         end
     end
     SUISettings:set("simpleui_qa_migrated_v1", true)
-    local legacy_enabled = SUISettings:get("simpleui_bar_enabled")
-    if legacy_enabled ~= nil and SUISettings:get("simpleui_enabled") == nil then
-        SUISettings:set("simpleui_enabled", legacy_enabled)
-    end
 end
 
 -- First-run defaults. Idempotent: each setting is only written when absent,

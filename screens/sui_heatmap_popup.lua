@@ -5,13 +5,11 @@
 -- (modules/sui_module_heatmap.lua) — this file has no homescreen ties of its
 -- own, so it can be opened from anywhere (e.g. a future menu entry) too.
 
-local Blitbuffer      = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
 local Font            = require("ui/font")
 local Geom            = require("ui/geometry")
 local TextWidget      = require("ui/widget/textwidget")
-local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
 local Screen          = Device.screen
 local _ = require("infra/sui_i18n").translate

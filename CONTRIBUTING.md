@@ -152,7 +152,7 @@ msgfmt --statistics -c -o /dev/null locale/<lang>.po
 - If a string is shown to the user, it must be wrapped in `_()`
 - Add a short comment when the reason for a decision is not obvious from the code
 - All settings keys written to `G_reader_settings` must use either the `simpleui_` or `navbar_` prefix — never bare unprefixed keys
-- Settings rows keep a static label; the current choice is shown only as the right-side value (`value_func`, plus `mandatory_func` for the native menu) — never concatenated into the label (`"Sort: Title"`). Use `Config.makeRadioSubmenuItem` for N-way choices (`Config.appendRadioItems` when the radio entries belong in an existing list); the convention is described in `engines/sui_window.lua`
+- Settings rows keep a static label; the current choice is shown only as the right-side value (`value_func`) — never concatenated into the label (`"Sort: Title"`). Use `Config.makeRadioSubmenuItem` for N-way choices (`Config.appendRadioItems` when the radio entries belong in an existing list); the convention is described in `engines/sui_window.lua`
 
 ### Patching KOReader classes
 
@@ -259,8 +259,9 @@ simpleui.koplugin/
 │   ├── sui_quotes.lua        — built-in quote database
 │   ├── critter/              — Tiny Critter module
 │   └── reading_stats/        — Reading Stats module
-├── screens/                  — screens and windows (home screen, bars, quick settings, settings menu, stats)
+├── screens/                  — screens and windows (home screen, bars, quick settings, settings window, stats)
 │   ├── sui_topbar_registry.lua — top bar items of third-party plugins (public path, contract at the top)
+│   ├── settings/             — one file per settings section, loaded when it opens, and the redraws they share
 │   ├── insights/             — Reading Insights and Streak windows, their data and frames
 │   └── stats/                — finished books and book statistics windows
 ├── icons/                    — built-in SVG icons

@@ -56,42 +56,13 @@
 --   ArrangeCard / ArrangeList — reorder-only mode, move up/down arrows
 --   BentoMap  — rows of a bento page as blocks proportional to the module widths
 --
--- ── Reproducing a KOReader menu inside a SUIWindow ───────────────────────────
+-- ── Settings rows ─────────────────────────────────────────────────────────────
 --
--- The canonical way to surface any existing KOReader menu section inside a
--- SUIWindow is via SUI.MenuTable.  The pattern has two parts:
---
--- 1. The module that OWNS the menu exports a function that returns a plain table
---    of KOReader menu items (text/text_func, callback, sub_item_table_func, …).
---    Callbacks that need to refresh UI accept an opts table with hooks:
---
---      function MyModule.makeMenuItems(opts)
---          opts = opts or {}
---          local on_change = opts.on_change or function() end
---          local items = {}
---          items[#items+1] = {
---              text     = _("Do something"),
---              callback = function() doSomething(); on_change() end,
---          }
---          return items
---      end
---
--- 2. The SUIWindow screen builder calls that function and wraps the result
---    with SUI.MenuTable, passing push_stack and on_close for sub-menu navigation:
+-- A settings menu is a function that takes the menu context and returns a list
+-- of rows (fields: see SUIWindow.MenuTable). A screen builder shows it with:
 --
 --      local function buildMyScreen(ctx)
---          local items = MyModule.makeMenuItems{
---              on_change = function() ctx.repaint() end,
---          }
---          return SUI.MenuTable{
---              inner_w    = ctx.inner_w,
---              items      = items,
---              repaint    = function() ctx.repaint() end,
---              push_stack = function(_, params)
---                  ctx.push("nested_menu", params)
---              end,
---              on_close   = function() end,
---          }
+--          return SUI.makeMenuScreen(ctx, MyModule.makeMenuItems(SUI.makeCtxMenu(ctx)))
 --      end
 --
 -- Icon reference: SUIStyle.icon("name") — never raw codepoints.
@@ -101,8 +72,6 @@
 -- take the accent too, and a glyph inside one is drawn in it as well. Use UI.makeAccentText for text and
 -- glyphs, and _clrFrame / _clrSeparator for frames and rules.
 
-local Blitbuffer      = require("ffi/blitbuffer")
-local BottomContainer = require("ui/widget/container/bottomcontainer")
 local ButtonDialog    = require("ui/widget/buttondialog")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
@@ -2534,6 +2503,34 @@ function SUIWindow.ListRow(opts)
 end
 
 -- ===========================================================================
+-- SUIWindow.NoteRow
+-- ===========================================================================
+
+--- Text to read among the rows of a list, such as where to put files: wrapped
+--- over as many lines as it needs, not tappable.
+---
+--- @param opts table
+---   inner_w    number      — required
+---   text       string
+---
+--- @return FrameContainer
+function SUIWindow.NoteRow(opts)
+    assert(opts.inner_w, "SUIWindow.NoteRow: inner_w is required")
+    return FrameContainer:new{
+        bordersize     = 0,
+        padding        = 0,
+        padding_top    = _ITEM_VPAD(),
+        padding_bottom = _ITEM_VPAD(),
+        UI.makeAlphaTextBox{
+            text    = opts.text,
+            face    = _faceSecondary(),
+            fgcolor = _clrPrimary(),
+            width   = opts.inner_w,
+        },
+    }
+end
+
+-- ===========================================================================
 -- SUIWindow.Button
 -- ===========================================================================
 
@@ -3132,198 +3129,39 @@ end
 -- SUIWindow.MenuTable
 -- ===========================================================================
 
---- Converts KOReader-style menu items into SUIWindow ListRow widgets.
+--- Builds the widgets of a settings menu, one ListRow per item.
 ---
---- ── Standard KOReader item fields consumed ──────────────────────────────────
----   text / text_func        string | () → string   — row label
----   enabled / enabled_func  bool   | () → bool     — false = hide row completely in SUIWindow
----   sui_hidden              bool   | () → bool     — dynamic hide (re-evaluated on each build)
----   font_func               (size) → Face | nil    — custom font face for the title (e.g. font-picker rows)
+--- ── Item fields ─────────────────────────────────────────────────────────────
+---   text / text_func        string | () → string   — row label; no label, no row
+---   enabled / enabled_func  bool   | () → bool     — false = no row
+---   sui_hidden              bool   | () → bool     — true = no row
+---   dim                     bool                   — grayed out, not tappable
+---   font_func               (size) → Face | nil    — font of the label
 ---   checked_func            () → bool              — checkbox state
----   dim                     bool                   — true = show row but grayed out (inactive)
----   value_func              () → string            — right-side value label
----   sub_item_table          table[]                — static sub-menu
----   sub_item_table_func     () → table[]           — dynamic sub-menu
----   callback                function               — tap action
----   keep_menu_open          bool                   — don't close after callback
----   separator               bool                   — visual separator hint
----                                                    (ignored here, KOReader only)
+---   radio                   bool                   — draws the checkbox as a radio
+---   value_func              () → string            — value on the right side
+---   sub_item_table          table[]                — rows of a submenu
+---   sub_item_table_func     () → table[]           — the same, built when opened
+---   callback                () → ()                — tap action, then a repaint
+---   is_title / is_divider   bool                   — section header
+---   is_note                 bool                   — wrapped text, not tappable
+---   sui_build               (ctx, item) → widget | widget[]
+---                           draws the row instead of the default ListRow; ctx
+---                           has inner_w, SZ, push(id, params) and repaint()
+--- Other fields are ignored, so the items of a KOReader menu can be shown too.
 ---
---- ── Row title vs. right-side value ───────────────────────────────────────────
---- A row's text/text_func is its LABEL and must stay static (e.g. "Sort",
---- "Grid size", "Long Press") — it must never be built by concatenating the
---- current choice into it (e.g. "Sort: Title (A–Z)", "Grid: 4 × 1"). A
---- dynamic choice belongs only on the right side of the row, via:
----
----   1. value_func        () → string   — SUIWindow's right-side value.
----                                        ALWAYS wins when present, no
----                                        matter what the row's
----                                        sub_item_table(_func) looks like
----                                        (plain radios, plain callbacks, or
----                                        none at all). Prior to a fix, this
----                                        was silently ignored whenever the
----                                        row had a sub-menu that wasn't
----                                        made of direct `radio = true`
----                                        children (e.g.
----                                        Config.makeCoverHoldModeItem's
----                                        "Long Press" row, whose two-option
----                                        sub-menu uses plain checked_func
----                                        without radio=true) — always set
----                                        value_func explicitly rather than
----                                        relying on inference (2) whenever
----                                        the sub-menu isn't literally a flat
----                                        radio list.
----
----   2. Automatic inference (SUIWindow only, no code needed) — if a row has
----                                        no value_func and its
----                                        sub_item_table(_func) is made of
----                                        plain `radio = true` children with
----                                        `checked_func`, SUIWindow reads the
----                                        checked child's label and shows it
----                                        on the right automatically.
----
----   3. mandatory_func    () → string   — the native (non-SUIWindow)
----                                        KOReader Menu's right-side value.
----                                        SUIWindow does not read this field
----                                        at all — set it alongside
----                                        value_func (same computation) on
----                                        any row that must also look right
----                                        outside a SUIWindow context.
----
---- This applies everywhere a settings row shows a persisted/selected value
---- — sort modes, styles, sizes, etc. — in every place items built this way
---- are rendered: the native KOReader settings menu (screens/sui_menu.lua),
---- the SUI Settings Window screens (screens/sui_settings_window.lua), and a
---- module's long-press settings (ScreenWidget:_openModuleSettingsFor, which
---- builds from the exact same mod.getMenuItems() and renders through this
---- same SUIWindow.MenuTable) — since all three share one item table, fixing
---- a row here fixes it in all three places at once.
----
---- ── SUIWindow extension fields ───────────────────────────────────────────────
---- These two fields are only meaningful when the item is being rendered inside
---- a SUIWindow.  They are invisible to the native KOReader menu system, which
---- simply ignores unknown keys.
----
----   sui_hidden   bool | () → bool
----       When true (or when the function returns true) the item is completely
----       omitted from the SUIWindow list.  It still appears in the native menu.
----       Use this to hide items that are redundant, not yet adapted, or that
----       only make sense in the full KOReader menu context.
----
----       Example — hide a "Restart KOReader" shortcut that is redundant inside
----       the settings window:
----
----           {
----               text     = _("Restart"),
----               callback = function() UIManager:restartKOReader() end,
----               sui_hidden = true,   -- shown in native menu, hidden in SUIWindow
----           }
----
----       Example — hide conditionally:
----
----           {
----               text       = _("Advanced option"),
----               callback   = function() ... end,
----               sui_hidden = function() return not developer_mode end,
----           }
----
----   sui_build   (ctx, item) → widget | widget[]
----       Custom renderer for this item inside a SUIWindow.  Receives the
----       SUIWindow build context (ctx.inner_w, ctx.push, ctx.repaint, …) and
----       the raw item table, and must return either a single widget or an array
----       of widgets.  When present, the default ListRow rendering is completely
----       bypassed.  The native KOReader menu is unaffected.
----
----       The ctx argument is the MenuTable build context table, which contains:
----           ctx.inner_w        number   — available width in px
----           ctx.push(id,params)         — navigate to a named screen
----           ctx.repaint()               — redraw the window
----
----       Example — replace a boring sub-menu of radio items with an inline
----       toggle row, without touching the native menu:
----
----           {
----               text           = _("Font weight"),
----               sub_item_table = { ... radio items ... },   -- native menu
----               sui_build = function(ctx, item)
----                   return SUIWindow.ListRow{
----                       inner_w     = ctx.inner_w,
----                       title       = _("Font weight"),
----                       right_value = Config.getFontWeight(),
----                       on_tap      = function()
----                           Config.cycleFontWeight()
----                           ctx.repaint()
----                       end,
----                   }
----               end,
----           }
----
----       Example — replace a sub-menu with an inline arrange list:
----
----           {
----               text                = _("Tab order"),
----               sub_item_table_func = function() return buildTabItems() end,
----               sui_build = function(ctx, item)
----                   local items = buildTabItems()
----                   return SUIWindow.ArrangeList{
----                       inner_w   = ctx.inner_w,
----                       items     = items,
----                       on_change = function() saveTabOrder(items) ctx.repaint() end,
----                   }
----               end,
----           }
----
----       Example — flatten a sub-menu directly into the parent list (no push):
----
----           {
----               text           = _("Quick toggles"),   -- native: opens sub-menu
----               sub_item_table = { toggle_a, toggle_b, toggle_c },
----               sui_build = function(ctx, item)
----                   -- render the children inline, no navigation needed
----                   return SUIWindow.MenuTable{
----                       inner_w    = ctx.inner_w,
----                       items      = item.sub_item_table,
----                       push_stack = ctx.push_stack,
----                       repaint    = ctx.repaint,
----                   }
----               end,
----           }
----
---- ── How to use the extension fields in practice ───────────────────────────
---- Menu-builder functions (makeNavbarMenu, makeTopbarMenu, …) already receive
---- a ctx_menu table.  When called from a SUIWindow, ctx_menu.is_sui == true.
---- Branch on that flag to attach sui_build / sui_hidden only when needed:
----
----   local function makeNavbarMenu(ctx_menu)
----       return {
----           {
----               text     = _("Size"),
----               value_func = function() return Config.getBarSizePct().."%"  end,
----               callback = function() showSpinDialog() end,
----               -- in SUIWindow, show an inline slider row instead:
----               sui_build = ctx_menu.is_sui and function(ctx, item)
----                   return SUIWindow.ListRow{
----                       inner_w     = ctx.inner_w,
----                       title       = _("Size"),
----                       right_value = Config.getBarSizePct().."%",
----                       on_tap      = function() showSpinDialog(); ctx.repaint() end,
----                   }
----               end or nil,
----           },
----           {
----               text       = _("Advanced"),
----               sub_item_table = { ... },
----               -- too complex for SUIWindow, hide it there:
----               sui_hidden = ctx_menu.is_sui or nil,
----           },
----       }
----   end
+--- ── Label and value ─────────────────────────────────────────────────────────
+--- text/text_func is the row's LABEL and stays static ("Sort", "Grid size").
+--- The current choice is never part of it ("Sort: Title"): it goes on the
+--- right side, through value_func. Without value_func, a row whose submenu
+--- holds plain `radio = true` children with checked_func shows the label of
+--- the checked one. Set value_func whenever the submenu is anything else.
 ---
 --- @param opts table
 ---   inner_w        number
 ---   items          table[]
----   on_close       function|nil
----   push_stack     function|nil   — (_, {title, items, items_func}) for sub-menu nav
+---   push_stack     function|nil   — (id|nil, params): opens a named screen, or
+---                                   the submenu {title, items, items_func}
 ---   repaint        function|nil
 ---
 --- @return widget[]
@@ -3333,7 +3171,6 @@ function SUIWindow.MenuTable(opts)
     local inner_w  = opts.inner_w
     local push     = opts.push_stack
     local repaint  = opts.repaint  or function() end
-    local on_close = opts.on_close or function() end
     local result   = {}
 
     -- Build context passed to sui_build callbacks so they have everything
@@ -3348,7 +3185,7 @@ function SUIWindow.MenuTable(opts)
 
     for _, item in ipairs(opts.items or {}) do
 
-        -- ── sui_hidden: skip this item entirely in SUIWindow ──────────────
+        -- ── sui_hidden ────────────────────────────────────────────────────
         local hidden = item.sui_hidden
         if type(hidden) == "function" then
             local ok, v = pcall(hidden)
@@ -3392,8 +3229,11 @@ function SUIWindow.MenuTable(opts)
             goto continue
         end
 
-        -- In SUIWindow, items that are explicitly disabled (`enabled = false`)
-        -- are hidden completely. To show an inactive/grayed-out item, use `dim = true`.
+        if item.is_note then
+            table.insert(result, SUIWindow.NoteRow{ text = title, inner_w = inner_w })
+            goto continue
+        end
+
         if item.enabled == false then
             goto continue
         end
@@ -3473,9 +3313,6 @@ function SUIWindow.MenuTable(opts)
                     end
                 elseif _item.callback then
                     pcall(_item.callback)
-                    if not _item.keep_menu_open then
-                        on_close()
-                    end
                     repaint()
                 end
             end
@@ -3514,6 +3351,20 @@ function SUIWindow.MenuTable(opts)
     end
 
     return result
+end
+
+--- Shows settings rows in a window made with SUIWindow.makeSettingsScreens:
+--- submenus open as nested menus and named screens by their id.
+--- @param ctx   table    — SUIWindow screen context
+--- @param items table[]  — see SUIWindow.MenuTable
+--- @return widget[]
+function SUIWindow.makeMenuScreen(ctx, items)
+    return SUIWindow.MenuTable{
+        items      = items,
+        inner_w    = ctx.inner_w,
+        repaint    = function() ctx.repaint() end,
+        push_stack = function(id, params) ctx.push(id or "nested_menu", params) end,
+    }
 end
 
 -- ===========================================================================
@@ -4540,18 +4391,6 @@ end
 --- @param buildRoot function(ctx)→widget  — the entry screen builder
 --- @return table           — screens map ready for SUIWindow:new
 function SUIWindow.makeSettingsScreens(buildRoot)
-    local function makeMenuTable(ctx, items)
-        return SUIWindow.MenuTable{
-            items          = items,
-            inner_w        = ctx.inner_w,
-            repaint        = function() ctx.repaint() end,
-            push_stack = function(id, params)
-                if type(id) == "string" then ctx.push(id, params) else ctx.push("nested_menu", params) end
-            end,
-            on_close = function() end,
-        }
-    end
-
     local function buildNestedMenu(ctx)
         local cur    = ctx.current()
         local params = cur and cur.params or {}
@@ -4559,7 +4398,7 @@ function SUIWindow.makeSettingsScreens(buildRoot)
         if type(params.items_func) == "function" then
             items = params.items_func()
         end
-        return makeMenuTable(ctx, items)
+        return SUIWindow.makeMenuScreen(ctx, items)
     end
 
     local function buildArrange(ctx)
@@ -4657,24 +4496,17 @@ function SUIWindow.withRepaint(ctx, fn)
     end
 end
 
---- Builds the standard ctx_menu table passed to plugin menu-builder functions.
---- Centralises the repeated construction of UIManager, i18n, and overlay refs.
----
---- Callers inside SUIWindow always receive is_sui = true so that menu-builder
---- functions can branch on it to return SUIWindow-optimised items (sui_build,
---- sui_hidden) without affecting the native KOReader menu.
----
---- This is the single shape every SUIWindow hands to a plugin/module's menu
---- builder — windows should extend or override individual fields (pfx,
---- refresh, ...) rather than constructing their own ctx_menu table from
---- scratch, so a menu builder sees the same fields regardless of which
---- window opened it.
+--- Builds the menu context every settings menu receives, whichever window opens
+--- it. A window overrides single fields (pfx, refresh, ...) instead of building
+--- its own table. The fields are part of the module contract (see
+--- M.getMenuItems in modules/sui_moduleregistry.lua): modules outside the plugin
+--- read them, so none is dropped even when nothing here uses it.
 ---
 --- @param ctx table   — SUIWindow screen context
 --- @return table
 function SUIWindow.makeCtxMenu(ctx)
     return {
-        is_sui           = true,          -- signals that we are inside a SUIWindow
+        is_sui           = true,
         pfx              = "simpleui_hs_",
         pfx_qa           = "simpleui_hs_qa_",
         refresh          = SUIWindow.withRepaint(ctx),
@@ -4732,15 +4564,7 @@ function SUIWindow.buildModuleSettingsScreen(ctx, mod, opts)
         layout_sheet = opts.layout_sheet,
     })
 
-    return SUIWindow.MenuTable{
-        items          = items,
-        inner_w        = ctx.inner_w,
-        repaint        = function() ctx.repaint() end,
-        push_stack     = function(id, params)
-            if type(id) == "string" then ctx.push(id, params) else ctx.push("nested_menu", params) end
-        end,
-        on_close       = function() end,
-    }
+    return SUIWindow.makeMenuScreen(ctx, items)
 end
 
 -- ===========================================================================

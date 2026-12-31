@@ -764,19 +764,4 @@ function M._doManualCheck(current)
     end
 end
 
---- Returns a menu item when an update is available; nil otherwise.
---- Called when building the About menu — uses in-memory cache (zero I/O).
-function M.build_update_banner_item()
-    _load_persisted_state()
-    if not _has_update then return nil end
-    local label = _latest_ver and ("v" .. _latest_ver) or _("latest")
-    return {
-        text           = string.format(_("⬆ Update available: %s"), label),
-        keep_menu_open = true,
-        callback       = function()
-            M.checkForUpdates()
-        end,
-    }
-end
-
 return M

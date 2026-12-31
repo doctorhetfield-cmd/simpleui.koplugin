@@ -298,7 +298,7 @@ function M.patchWallpaperFM()
         local orig_iw_init = IconWidget.init
         installed[#installed + 1] = { IconWidget, "init", orig_iw_init }
         -- Expose the unwrapped init so that the icon-registration upvalue scan in
-        -- sui_menu.lua and sui_quicksettings_bar.lua can find ICONS_PATH / ICONS_DIRS
+        -- sui_quicksettings_bar.lua can find ICONS_PATH / ICONS_DIRS
         -- even after this patch replaces IconWidget.init.  Without this, rawget(iw,"init")
         -- returns our wrapper, whose upvalues don't include ICONS_PATH/ICONS_DIRS, causing
         -- Strategy 3 / Layer 3 to fire on every normal build and double-wrap init again.
@@ -453,7 +453,6 @@ end
                     uc_self.dimen.x = x
                     uc_self.dimen.y = y
                 end
-                local content_size = uc_self[1]:getSize()
                 uc_self[1]:paintTo(bb, x, y)
             else
                 orig_uc_pt(uc_self, bb, x, y)

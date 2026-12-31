@@ -32,9 +32,8 @@
 --   * features/library/sui_foldercovers.lua — checks styleGetWallpaperShowInFM
 --     / styleGetBgWidget directly to decide whether to paint its title strip
 --     over the wallpaper, and reads the strip's backdrop strength.
---   * screens/sui_menu.lua — builds the "Wallpaper" TouchMenu / MenuTable
---     entries, consumed both from the native KOReader menu and from the
---     SUIWindow-based Settings window (screens/sui_settings_window.lua).
+--   * screens/settings/sui_wallpaper_menu.lua — builds the "Wallpaper" MenuTable
+--     entries of the Settings window (screens/sui_settings_window.lua).
 --   * bars, title bar, pagination and module chrome — read their strength
 --     from here and paint it through infra/sui_backdrop.lua.
 --
@@ -201,7 +200,7 @@ local function _notifyLayoutChanged()
 end
 
 -- ---------------------------------------------------------------------------
--- Public API — wallpaper options (consumed by sui_menu.lua and friends)
+-- Public API — wallpaper options (consumed by the settings menus)
 -- ---------------------------------------------------------------------------
 
 function M.styleGetWallpaper()
@@ -227,8 +226,8 @@ end
 
 -- Raster formats accepted for wallpapers. Exported (not local) so callers
 -- offering a file browser over the wallpapers directory — e.g. the
--- "Browse…" entry in screens/sui_menu.lua's Select Wallpaper submenu — stay
--- in sync with this list instead of duplicating it.
+-- "Browse…" entry of Select Wallpaper (screens/settings/sui_wallpaper_menu.lua) —
+-- stay in sync with this list instead of duplicating it.
 M.SUPPORTED_WALLPAPER_EXTS = { jpg=true, jpeg=true, png=true, bmp=true, gif=true, webp=true }
 
 function M.styleScanWallpapers()

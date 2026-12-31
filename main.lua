@@ -27,7 +27,7 @@ local MIN_KOREADER_VERSION = 202603000000
 
 -- Flag set by the last migration in infra/sui_migrations.lua; the migrations
 -- module is loaded while it is missing (see migrations_gate_spec.lua).
-local LAST_MIGRATION_FLAG = "simpleui_settings_migrated_v17"
+local LAST_MIGRATION_FLAG = "simpleui_settings_migrated_v19"
 
 -- On an older KOReader the plugin loads as an inert stub that only says so:
 -- the rest of the plugin depends on APIs those releases lack. An unknown
@@ -64,16 +64,10 @@ local TopbarRegistry = require("screens/sui_topbar_registry")
 local QSBar        = require("screens/sui_quicksettings_bar")
 local Patches      = require("infra/sui_patches")
 local ReaderReturn = require("infra/patches/sui_reader_return_patches")
-local FMPatches    = require("infra/patches/sui_filemanager_patches")
 local CoverTransition = require("features/sui_cover_transition")
 local HookState    = require("infra/sui_hook_state")
 local WindowHooks  = require("infra/sui_window_hooks")
-local Text         = require("infra/sui_text")
 local SUISettings  = require("infra/sui_store")
-
--- Installer of the settings menu builders, loaded on first use by
--- _ensureMenus.
-local _menu_installer
 
 -- Hook state of the statistics sync patch on ReaderStatistics.
 local STATS_SYNC_STATE = "_simpleui_stats_sync"
@@ -99,10 +93,6 @@ local SimpleUIPlugin = WidgetContainer:new{
     _rebuild_scheduled        = false,
     _topbar_timer             = nil,
     _power_dialog             = nil,
-
-    _makeNavbarMenu           = nil,
-    _makeTopbarMenu           = nil,
-    _makeQuickActionsMenu     = nil,
 }
 
 -- Tap on the Reading Goals widget of a screen: sets the annual goal.
@@ -311,239 +301,51 @@ function SimpleUIPlugin:init()
             Config.applyFirstRunLibraryDefaults()
         end
 
-        if SUISettings:nilOrTrue("simpleui_enabled") then
-            Patches.installAll(self)
+        Patches.installAll(self)
 
-            pcall(function() QSBar.install() end)
-            -- Register the TBR button in the Library hold dialog (single book).
-            -- addFileDialogButtons is the official KOReader API for this.
-            -- The multi-selection button is injected via patchGetPlusDialogButtons
-            -- in sui_patches.lua → patchFileManagerClass.
-            UIManager:scheduleIn(0, function()
-                local ok_fm, FM = pcall(require, "apps/filemanager/filemanager")
-                if not (ok_fm and FM and FM.instance) then return end
-                local ok_tbr, TBR = pcall(require, "modules/sui_module_tbr")
-                if not (ok_tbr and TBR) then return end
+        pcall(function() QSBar.install() end)
+        require("features/library/sui_hold_buttons").install()
 
-                -- Shared button factory: generates the TBR button for a given file.
-                -- Used by both FM's showFileDialog (library browser) and
-                -- FileSearcher's onMenuHold (search results), so both surfaces
-                -- show the same "Add to To Be Read" option on long-press.
-                local function _makeTBRRow(file, is_file, _book_props, close_refresh_fn)
-                    if not is_file then return nil end
-                    local ok_dr, DR = pcall(require, "document/documentregistry")
-                    local ok_bl, BL = pcall(require, "ui/widget/booklist")
-                    local is_book = (ok_dr and DR and DR:hasProvider(file))
-                        or (ok_bl and BL and BL.hasBookBeenOpened(file))
-                    if not is_book then return nil end
-                    return { TBR.genTBRButton(file, close_refresh_fn) }
-                end
-
-                -- 1. Library browser (FileManager.showFileDialog).
-                -- After toggling TBR, close the dialog and refresh the file list,
-                -- matching the same behaviour as "On Hold", "Reading", etc.
-                -- Note: file_dialog is a property of file_chooser, not FM.instance.
-                FM.instance:addFileDialogButtons("sui_tbr", function(file, is_file, book_props, close_cb)
-                    local close_refresh = close_cb or function()
-                        local fc = FM.instance and FM.instance.file_chooser
-                        local dlg = fc and fc.file_dialog
-                        if dlg then UIManager:close(dlg) end
-                        if fc then fc:refreshPath() end
+        if SUISettings:nilOrTrue("simpleui_topbar_enabled") then
+            Topbar.scheduleRefresh(self, 0)
+        end
+        -- Pre-load the modules enabled on any screen during boot idle
+        -- time so the first screen open has no perceptible freeze.
+        -- scheduleIn(2) runs after the FileManager UI is fully painted
+        -- and stable. Modules that are off stay unloaded.
+        UIManager:scheduleIn(2, function()
+            local ok, reg = pcall(require, "modules/sui_moduleregistry")
+            if not (ok and reg) then return end
+            pcall(function()
+                local SE = require("engines/sui_screen_engine")
+                local pfxs = {}
+                for _i, id in ipairs(SE.knownScreenIds()) do pfxs[#pfxs + 1] = SE.getPfx(id) end
+                reg.preloadEnabled(pfxs)
+            end)
+        end)
+        -- Silent automatic update check — 24 h throttle.
+        -- scheduleIn(3) ensures it runs after the first paint is stable
+        -- and does not compete with the module preload above.
+        UIManager:scheduleIn(3, function()
+            local ok, Updater = pcall(require, "infra/sui_updater")
+            if ok and Updater then Updater.scheduleAutoCheck() end
+        end)
+        -- Release statistics.sqlite3 before every cloud sync (Reader
+        -- menu, auto-sync, and paths with no screen on the stack).
+        -- See ScreenEngine.prepareForStatsSync.
+        do
+            local RS = _requireStatistics()
+            local state = RS and RS.onSyncBookStats
+                and HookState.acquire(RS, STATS_SYNC_STATE)
+            if state then
+                local orig_onSyncBookStats = RS.onSyncBookStats
+                HookState.add(state, RS, "onSyncBookStats", function(self_rs, ...)
+                    local SE = package.loaded["engines/sui_screen_engine"]
+                    if SE and SE.prepareForStatsSync then
+                        SE.prepareForStatsSync()
                     end
-                    return _makeTBRRow(file, is_file, book_props, close_refresh)
+                    return orig_onSyncBookStats(self_rs, ...)
                 end)
-
-                -- 2. Search results (FileSearcher.onMenuHold).
-                --
-                -- The problem: file_dialog_added_buttons row_funcs are called as
-                --   row_func(file, is_file, book_props)
-                -- with no reference to the dialog being built.  In the library
-                -- this is fine because close_refresh captures file_chooser by
-                -- closure.  In FileSearcher, self.file_dialog (the ButtonDialog)
-                -- is owned by booklist_menu — the `self` inside onMenuHold — and
-                -- that object is not reachable from a plain row_func closure.
-                --
-                -- Solution: monkey-patch FileSearcher.onMenuHold to wrap each
-                -- added row_func with a closure that captures `self` (booklist_menu)
-                -- and therefore can close `self.file_dialog` correctly, exactly
-                -- mirroring what close_dialog_callback does natively.
-                local ok_fs, FS = pcall(require, "apps/filemanager/filemanagerfilesearcher")
-                if ok_fs and FS then
-                    FMPatches.patchFileSearcherHold()
-
-                    -- Register the TBR row_func on the FileSearcher class.
-                    -- Note: row_func here accepts an optional 4th arg (close_cb)
-                    -- injected by the patched onMenuHold above.
-                    FS.file_dialog_added_buttons = FS.file_dialog_added_buttons or { index = {} }
-                    if FS.file_dialog_added_buttons.index["sui_tbr"] == nil then
-                        local row_func = function(file, is_file, book_props, close_cb)
-                            return _makeTBRRow(file, is_file, book_props, close_cb)
-                        end
-                        table.insert(FS.file_dialog_added_buttons, row_func)
-                        FS.file_dialog_added_buttons.index["sui_tbr"] =
-                            #FS.file_dialog_added_buttons
-                    end
-                end
-            end)
-
-            -- Register the "More by <Author>" button in the Library hold dialog.
-            -- Shown only when:
-            --   • the item is a book file
-            --   • Browse by Author/Series/Tags (BM) is enabled
-            --   • the book has author metadata
-            --   • there are ≥ 2 books by that author in the current folder tree
-            -- Tapping the button closes the dialog and navigates the FM directly
-            -- to the virtual author leaf, skipping the top-level Authors list.
-            UIManager:scheduleIn(0, function()
-                local ok_fm2, FM2 = pcall(require, "apps/filemanager/filemanager")
-                if not (ok_fm2 and FM2 and FM2.instance) then return end
-                local ok_bm, BM = pcall(require, "features/library/sui_library_browse")
-                if not (ok_bm and BM) then return end
-
-                -- Shared factory: returns a button row or nil.
-                -- close_cb is injected by the caller (FM dialog or FS patch).
-                local function _makeAuthorRow(file, is_file, book_props, close_cb)
-                    if not is_file then return nil end
-                    if not BM.isEnabled() then return nil end
-
-                    -- Multi-author: navigates to the first author only.
-                    local author = Text.firstLine(book_props and book_props.authors)
-                    if not author then return nil end
-
-                    local fc2 = FM2.instance and FM2.instance.file_chooser
-                    local count = BM.getAuthorBookCount(fc2, author)
-                    if count < 2 then return nil end
-
-                    return {{
-                        text     = string.format(_("More by %s (%d)"), author, count),
-                        sui_icon = "author",
-                        callback = function()
-                            if close_cb then close_cb() end
-                            local fm2 = FM2.instance
-                            if fm2 then BM.navigateToLeaf(fm2, "author", author, { origin_file = file }) end
-                        end,
-                    }}
-                end
-
-                -- 1. Library browser (FileManager.showFileDialog).
-                FM2.instance:addFileDialogButtons("sui_browse_author", function(file, is_file, book_props, close_cb)
-                    local close_nav = close_cb or function()
-                        local fc2 = FM2.instance and FM2.instance.file_chooser
-                        local dlg = fc2 and fc2.file_dialog
-                        if dlg then UIManager:close(dlg) end
-                    end
-                    return _makeAuthorRow(file, is_file, book_props, close_nav)
-                end)
-
-                -- 2. Search results (FileSearcher.onMenuHold).
-                -- The existing TBR monkey-patch on FS.onMenuHold already wraps
-                -- every row_func with a close_cb as the 4th argument, so our
-                -- factory receives it without any further patching needed.
-                local ok_fs2, FS2 = pcall(require, "apps/filemanager/filemanagerfilesearcher")
-                if ok_fs2 and FS2 then
-                    FS2.file_dialog_added_buttons = FS2.file_dialog_added_buttons or { index = {} }
-                    if FS2.file_dialog_added_buttons.index["sui_browse_author"] == nil then
-                        local row_func = function(file, is_file, book_props, close_cb)
-                            return _makeAuthorRow(file, is_file, book_props, close_cb)
-                        end
-                        table.insert(FS2.file_dialog_added_buttons, row_func)
-                        FS2.file_dialog_added_buttons.index["sui_browse_author"] =
-                            #FS2.file_dialog_added_buttons
-                    end
-                end
-            end)
-
-            -- Register the "Book statistics" button in the Library hold dialog.
-            -- Shown only for book files; opens a standalone per-book stats window.
-            UIManager:scheduleIn(0, function()
-                local ok_fm3, FM3 = pcall(require, "apps/filemanager/filemanager")
-                if not (ok_fm3 and FM3 and FM3.instance) then return end
-
-                local function _makeBookStatsRow(file, is_file, _book_props, close_cb)
-                    if not is_file then return nil end
-                    local ok_dr, DR = pcall(require, "document/documentregistry")
-                    local ok_bl, BL = pcall(require, "ui/widget/booklist")
-                    local is_book = (ok_dr and DR and DR:hasProvider(file))
-                        or (ok_bl and BL and BL.hasBookBeenOpened(file))
-                    if not is_book then return nil end
-                    return {{
-                        text     = _("Book statistics"),
-                        sui_icon = "chart",
-                        callback = function()
-                            if close_cb then close_cb() end
-                            require("screens/sui_stats_launcher").open("book", { filepath = file })
-                        end,
-                    }}
-                end
-
-                -- 1. Library browser (FileManager.showFileDialog).
-                FM3.instance:addFileDialogButtons("sui_book_stats", function(file, is_file, book_props, close_cb)
-                    local close_it = close_cb or function()
-                        local fc3 = FM3.instance and FM3.instance.file_chooser
-                        local dlg = fc3 and fc3.file_dialog
-                        if dlg then UIManager:close(dlg) end
-                    end
-                    return _makeBookStatsRow(file, is_file, book_props, close_it)
-                end)
-
-                -- 2. Search results (FileSearcher.onMenuHold).
-                -- The existing TBR monkey-patch on FS.onMenuHold already wraps
-                -- every row_func with a close_cb as the 4th argument, so our
-                -- factory receives it without any further patching needed.
-                local ok_fs3, FS3 = pcall(require, "apps/filemanager/filemanagerfilesearcher")
-                if ok_fs3 and FS3 then
-                    FS3.file_dialog_added_buttons = FS3.file_dialog_added_buttons or { index = {} }
-                    if FS3.file_dialog_added_buttons.index["sui_book_stats"] == nil then
-                        table.insert(FS3.file_dialog_added_buttons, function(file, is_file, book_props, close_cb)
-                            return _makeBookStatsRow(file, is_file, book_props, close_cb)
-                        end)
-                        FS3.file_dialog_added_buttons.index["sui_book_stats"] =
-                            #FS3.file_dialog_added_buttons
-                    end
-                end
-            end)
-
-            if SUISettings:nilOrTrue("simpleui_topbar_enabled") then
-                Topbar.scheduleRefresh(self, 0)
-            end
-            -- Pre-load the modules enabled on any screen during boot idle
-            -- time so the first screen open has no perceptible freeze.
-            -- scheduleIn(2) runs after the FileManager UI is fully painted
-            -- and stable. Modules that are off stay unloaded.
-            UIManager:scheduleIn(2, function()
-                local ok, reg = pcall(require, "modules/sui_moduleregistry")
-                if not (ok and reg) then return end
-                pcall(function()
-                    local SE = require("engines/sui_screen_engine")
-                    local pfxs = {}
-                    for _i, id in ipairs(SE.knownScreenIds()) do pfxs[#pfxs + 1] = SE.getPfx(id) end
-                    reg.preloadEnabled(pfxs)
-                end)
-            end)
-            -- Silent automatic update check — 24 h throttle.
-            -- scheduleIn(3) ensures it runs after the first paint is stable
-            -- and does not compete with the module preload above.
-            UIManager:scheduleIn(3, function()
-                local ok, Updater = pcall(require, "infra/sui_updater")
-                if ok and Updater then Updater.scheduleAutoCheck() end
-            end)
-            -- Release statistics.sqlite3 before every cloud sync (Reader
-            -- menu, auto-sync, and paths with no screen on the stack).
-            -- See ScreenEngine.prepareForStatsSync.
-            do
-                local RS = _requireStatistics()
-                local state = RS and RS.onSyncBookStats
-                    and HookState.acquire(RS, STATS_SYNC_STATE)
-                if state then
-                    local orig_onSyncBookStats = RS.onSyncBookStats
-                    HookState.add(state, RS, "onSyncBookStats", function(self_rs, ...)
-                        local SE = package.loaded["engines/sui_screen_engine"]
-                        if SE and SE.prepareForStatsSync then
-                            SE.prepareForStatsSync()
-                        end
-                        return orig_onSyncBookStats(self_rs, ...)
-                    end)
-                end
             end
         end
     end)
@@ -867,10 +669,7 @@ end
 -- (not the snapshot) so a reader that already tore itself down is not closed
 -- again. True when the reader is being closed.
 function SimpleUIPlugin:_returnToHSOnWakeup()
-    if not (SUISettings:nilOrTrue("simpleui_enabled")
-            and SUISettings:isTrue("simpleui_hs_return_on_wakeup")) then
-        return false
-    end
+    if not SUISettings:isTrue("simpleui_hs_return_on_wakeup") then return false end
     local RUI_live = package.loaded["apps/reader/readerui"]
     if not (RUI_live and RUI_live.instance) then return false end
     ReaderReturn.showHSAfterResume(self, true)
@@ -941,9 +740,7 @@ function SimpleUIPlugin:_resumeScreens(reader_active)
             end
         end
         -- Re-open the Homescreen on wakeup when \"Start with Homescreen\" is set.
-        if SUISettings:nilOrTrue("simpleui_enabled") then
-            ReaderReturn.showHSAfterResume(self)
-        end
+        ReaderReturn.showHSAfterResume(self)
     end
 end
 
@@ -1584,11 +1381,6 @@ function SimpleUIPlugin:_restoreTabInFM(tabs, prev_action)
     Bottombar.restoreTabInFM(self, tabs, prev_action)
 end
 
-function SimpleUIPlugin:_showFrontlightDialog()
-    local QA = package.loaded["features/sui_quickactions"] or require("features/sui_quickactions")
-    QA.showFrontlightDialog(self)
-end
-
 function SimpleUIPlugin:_scheduleRebuild()
     if self._rebuild_scheduled then return end
     self._rebuild_scheduled = true
@@ -1601,7 +1393,7 @@ end
 function SimpleUIPlugin:_updateFMHomeIcon() end
 
 -- ---------------------------------------------------------------------------
--- Main menu entry and settings menus
+-- Main menu entry
 -- ---------------------------------------------------------------------------
 
 -- Tools > Simple UI opens the SUI Settings Window. "tools" sorts the entry in
@@ -1616,22 +1408,6 @@ function SimpleUIPlugin:addToMainMenu(menu_items)
             require("screens/sui_settings_window"):show()
         end,
     }
-end
-
--- Sets the settings menu builders of screens/sui_menu (plugin.make*,
--- _makeNavbarMenu, ...) on this instance, loading the installer on first use.
-function SimpleUIPlugin:_ensureMenus()
-    if self._makeNavbarMenu then return end
-    if not _menu_installer then
-        local ok, result = pcall(require, "screens/sui_menu")
-        if not ok then
-            logger.err("simpleui: sui_menu failed to load: " .. tostring(result))
-            return
-        end
-        _menu_installer = result
-        _menu_installer(SimpleUIPlugin)
-    end
-    self:_buildMenus()
 end
 
 return SimpleUIPlugin

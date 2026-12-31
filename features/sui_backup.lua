@@ -71,8 +71,9 @@ Backup.FORMAT_VERSION = 1
 -- unless they match EXCLUDED.
 
 -- Keys that must never travel: migration flags, runtime caches, debug data,
--- and the backup feature's own bookkeeping.
+-- retired settings, and the backup feature's own bookkeeping.
 local EXCLUDED_EXACT = {
+    ["simpleui_enabled"]                  = true,
     ["simpleui_userdata_migrated_v1"]     = true,
     ["simpleui_loaded_version"]           = true,
     ["simpleui_qa_migrated_v1"]           = true,
@@ -95,9 +96,8 @@ local EXCLUDED_PREFIXES = {
 }
 
 -- Small always-on set that makes a restored backup actually boot into the
--- same shape (enabled state, onboarding already seen).
+-- same shape (onboarding already seen).
 local CORE_ALWAYS = {
-    ["simpleui_enabled"]       = true,
     ["simpleui_onboarding_done"] = true,
 }
 

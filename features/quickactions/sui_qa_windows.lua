@@ -64,7 +64,7 @@ function M.showBookmarkBrowserSourceDialog(bb_ui)
     -- right now, if any, via UI.getOpenScreen() (infra/sui_core.lua, also
     -- used by infra/sui_router.lua); a Custom Screen gets the same
     -- kept-alive/restored treatment as the Homescreen.
-    local open_screen_id, open_screen_inst = UI.getOpenScreen()
+    local _open_screen_id, open_screen_inst = UI.getOpenScreen()
     local hs_was_open = open_screen_inst ~= nil
     local home_dir   = G_reader_settings:readSetting("home_dir")
     local function open_with_source(fetch_fn, subfolders)

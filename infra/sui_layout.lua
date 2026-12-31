@@ -12,7 +12,6 @@
 --   Layout.move(layout, pfx, id, dir)                    -> changed ids
 --   Layout.mode(pfx)                                     -> { classic=, stack= }
 --   Layout.pageSpans(page, pfx)                          -> ids, spans
---   Layout.pageRows(page, pfx)                           -> bento rows, spans
 
 local Registry    = require("modules/sui_moduleregistry")
 local SUISettings = require("infra/sui_store")
@@ -241,13 +240,6 @@ function LayoutService.pageSpans(page, pfx)
         end
     end
     return ids, spans
-end
-
--- Bento rows of a page, as rendered: { { cols = {...}, ids = {...}, sum = n }, ... },
--- and the width of each module.
-function LayoutService.pageRows(page, pfx)
-    local ids, spans = LayoutService.pageSpans(page, pfx)
-    return Bento.packFor(ids, spans, LayoutService.mode(pfx)), spans
 end
 
 -- Stores the width a page change gave a module.

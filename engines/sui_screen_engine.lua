@@ -3395,8 +3395,8 @@ function ScreenWidget:_refreshBookModSlot(mod_id)
     return true
 end
 
--- Immediate full rebuild — bypasses debounce. Used by showSettingsMenu's
--- onCloseWidget to guarantee the HS reflects changes before the next paint.
+-- Immediate full rebuild, bypassing the debounce: the screen reflects the
+-- change before the next paint.
 function ScreenWidget:_refreshImmediate(keep_cache)
     self._pending_refresh_token = {}
     self._refresh_scheduled     = false
@@ -4524,7 +4524,7 @@ end
 ScreenEngine.PAGE_BREAK_ID = PAGE_BREAK_ID
 
 -- ---------------------------------------------------------------------------
--- Look & Feel public API (consumed by sui_menu.lua)
+-- Look & Feel public API (consumed by the settings menus)
 -- ---------------------------------------------------------------------------
 
 -- Rebuild whichever screen `id` currently has an open instance, from scratch
@@ -4585,8 +4585,8 @@ end
 --- then rebuilds each live screen in turn. `opts.keep_wallpaper` skips the
 --- free for changes that leave the wallpaper image untouched.
 ---
---- Its callers (sui_wallpaper, sui_style, sui_onboarding, sui_menu,
---- sui_settings_window) apply something visually global to the app, such as
+--- Its callers (sui_wallpaper, sui_style, sui_onboarding,
+--- screens/settings/sui_settings_refresh) apply something visually global to the app, such as
 --- the wallpaper, bar transparency or style, so they reach every live screen
 --- without needing to know about screen ids.
 function ScreenEngine.rebuildAllLayouts(opts)

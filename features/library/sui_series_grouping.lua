@@ -34,7 +34,6 @@
 --   SeriesGrouping.install()
 --   SeriesGrouping.uninstall()
 --   SeriesGrouping.isInSeriesView(fc)
---   SeriesGrouping.exitSeriesView(fc)
 --   SeriesGrouping.openCoverPicker(vpath, fc, BookInfoManager)
 --   SeriesGrouping.createCollection(vpath, series_name)
 --   SeriesGrouping.hasGroup(vpath)  -- true if vpath is a known series-group path
@@ -43,7 +42,6 @@
 local _             = require("infra/sui_i18n").translate
 local FileChooser    = require("ui/widget/filechooser")
 local HookState      = require("infra/sui_hook_state")
-local CoverOverrides = require("features/library/sui_cover_overrides")
 local GroupActions   = require("features/library/sui_group_actions")
 local FolderCovers   = require("features/library/sui_foldercovers")
 local CoverFinder    = require("features/library/sui_cover_finder")
@@ -513,18 +511,9 @@ function SeriesGrouping.uninstall()
     _sg_last_evicted_path = nil
 end
 
--- Public API for other modules that need to query or exit the series view.
+-- Whether the file chooser shows a series group.
 function SeriesGrouping.isInSeriesView(fc)
     return fc and fc.item_table and fc.item_table._sg_is_series_view == true
-end
-
--- Exits the series view and navigates to the real parent folder.
-function SeriesGrouping.exitSeriesView(fc)
-    if not SeriesGrouping.isInSeriesView(fc) then return end
-    local parent = fc.item_table._sg_parent_path
-    _sg_current = nil
-    fc.item_table._sg_is_series_view = false
-    if parent then fc:changeToPath(parent) end
 end
 
 return SeriesGrouping

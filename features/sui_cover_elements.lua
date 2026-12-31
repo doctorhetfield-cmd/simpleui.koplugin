@@ -138,7 +138,6 @@ ELEMENTS.stack = {
         prop = "style", key = SUIStyle.FOLDER_STACK_STYLE_KEY, default = SUIStyle.FOLDER_STACK_DEFAULT,
         label = function() return _("Style") end,
         independent = true,
-        help = function() return _("Also used by the Collections module on the Home Screen.") end,
         options = function()
             return {
                 { value = SUIStyle.FOLDER_STACK_DEFAULT, label = _("Default") },
@@ -286,7 +285,6 @@ function CE.makeItems(opts)
     if element.variant then
         items[#items + 1] = Config.makeRadioSubmenuItem{
             text         = element.variant.label(),
-            help_text    = element.variant.help and element.variant.help() or nil,
             enabled_func = (not element.variant.independent) and shown or nil,
             options      = element.variant.options,
             get          = function() return CE.getVariant(kind) end,

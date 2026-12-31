@@ -40,7 +40,6 @@ local lfs             = require("libs/libkoreader-lfs")
 local _ = require("infra/sui_i18n").translate
 
 local logger    = require("logger")
-local UIManager = require("ui/uimanager")
 local UI = require("infra/sui_core")
 local BookList  = require("ui/widget/booklist")
 

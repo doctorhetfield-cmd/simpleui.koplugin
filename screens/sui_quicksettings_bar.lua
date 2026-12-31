@@ -1451,15 +1451,7 @@ _showQSBarSettingsWindow = function(touch_menu)
     
     local function buildRoot(ctx)
         local ctx_menu = SUIWindow.makeCtxMenu(ctx)
-        return SUIWindow.MenuTable{
-            items          = QSBar.makeMenuItems(ctx_menu),
-            inner_w        = ctx.inner_w,
-            repaint        = function() ctx.repaint() end,
-            push_stack     = function(id, params)
-                if type(id) == "string" then ctx.push(id, params) else ctx.push("nested_menu", params) end
-            end,
-            on_close       = function() end,
-        }
+        return SUIWindow.makeMenuScreen(ctx, QSBar.makeMenuItems(ctx_menu))
     end
 
     local win = SUIWindow:new{
@@ -1539,9 +1531,7 @@ local function makeQuickActionsItem(ctx_menu)
         ctx_menu = ctx_menu,
         title    = _("Quick Actions"),
         labels   = {
-            action  = _("Arrange Quick Settings"),
             empty   = _("No actions active yet."),
-            too_few = _("Add at least 2 actions to arrange."),
             add     = _("Add Action"),
             full    = function(max)
                 return string.format(N_("Maximum of %d slot reached. Remove one first.",
@@ -1560,7 +1550,7 @@ local function makeQuickActionsItem(ctx_menu)
 end
 
 -- QSBar.makeMenuItems(ctx_menu) → KOReader item table
--- Returned by makeBarsMenuItems in sui_menu.lua.
+-- Shown by Settings > Bars (screens/settings/sui_bars_menu.lua).
 function QSBar.makeMenuItems(ctx_menu)
     local Config = _Config()
 
@@ -1600,9 +1590,7 @@ function QSBar.makeMenuItems(ctx_menu)
         refresh      = refresh,
         ctx          = ctx_menu,
         title        = _("Statistics"),
-        text         = _("Arrange Statistics"),
         empty_text   = _("No statistics selected."),
-        enabled_func = is_book_layout,
     }
     local book_list = Config.makeOrderedItems{
         ids          = BOOK_ITEMS,
@@ -1613,26 +1601,16 @@ function QSBar.makeMenuItems(ctx_menu)
         refresh      = refresh,
         ctx          = ctx_menu,
         title        = _("Book Details"),
-        text         = _("Arrange Book Details"),
         enabled_func = is_book_layout,
         nested       = { stats = stats_list },
     }
 
-    -- The SUI menu reaches the statistics from the Book Details screen.
-    local item_rows = { makeQuickActionsItem(ctx_menu) }
-    local lists = { book_list }
-    if not (ctx_menu and ctx_menu.is_sui) then lists[#lists + 1] = stats_list end
-    for _i, list in ipairs(lists) do
-        for _j, row in ipairs(list.rows()) do
-            item_rows[#item_rows + 1] = row
-        end
-    end
+    local item_rows = { makeQuickActionsItem(ctx_menu), book_list.row }
 
     -- Content: reader layout and the sliders.
     local content_rows = {
         Config.makeRadioSubmenuItem{
             text      = _("Reader Layout"),
-            help_text = _("Layout of the Quick Settings panel in the reader. The file browser always uses the classic layout."),
             options   = {
                 { value = LAYOUT.CLASSIC, label = _("Classic") },
                 { value = LAYOUT.BOOK,    label = _("Book") },
@@ -1643,7 +1621,6 @@ function QSBar.makeMenuItems(ctx_menu)
         },
         Config.makeRadioSubmenuItem{
             text         = _("Slider Style"),
-            help_text    = _("Look of the frontlight and warmth sliders."),
             enabled_func = function() return Device:hasFrontlight() end,
             options      = {
                 { value = SLIDER_STYLE.CLASSIC, label = _("Classic") },
@@ -1658,7 +1635,6 @@ function QSBar.makeMenuItems(ctx_menu)
         toggleRow(_("Warmth Slider"), showWarmth, saveToggle(WARMTH_KEY),
             { enabled_func = function() return Device:hasNaturalLight() end }),
         toggleRow(_("Sliders in Book Layout"), showBookSliders, saveToggle(BOOK_SLIDERS_KEY), {
-            help_text    = _("Show the frontlight and warmth sliders below the book details in the Book layout."),
             enabled_func = function() return is_book_layout() and Device:hasFrontlight() end,
         }),
         {
@@ -1723,11 +1699,9 @@ function QSBar.makeMenuItems(ctx_menu)
     local behaviour_rows = {
         toggleRow(_("Settings on Long Tap"),
             function() return SUISettings:nilOrTrue(SETTINGS_ON_HOLD_KEY) end,
-            saveToggle(SETTINGS_ON_HOLD_KEY),
-            { help_text = _("When enabled, long-pressing the Quick Settings Bar opens its settings menu.\nDisable this to prevent the settings menu from appearing on long tap.") }),
+            saveToggle(SETTINGS_ON_HOLD_KEY)),
         {
             text           = _("Open Menu on Quick Settings"),
-            help_text      = _("Choose the menus that open directly on the Quick Settings tab instead of the last used tab."),
             sub_item_table = open_on_panel_rows,
         },
     }

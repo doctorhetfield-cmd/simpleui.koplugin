@@ -3,8 +3,7 @@
 -- tied to a single module instance: the statistics windows, streak mode,
 -- reading goals and the statistics data options.
 --
--- The menu is built once and consumed by every settings UI through
--- plugin.makeStatsMenuItems. Streak mode and the stats refresh are exposed as
+-- Shown by Settings > Home Screen > Stats. Streak mode and the stats refresh are exposed as
 -- single definitions (makeStreakModeItem, updateNow) so module menus can offer
 -- shortcuts to them without redefining them.
 --
@@ -71,10 +70,9 @@ function StatsMenu.makeStreakModeItem(refresh)
 end
 
 -- Toggle bound to a boolean setting that defaults to on.
-local function _nilOrTrueToggle(text, help_text, key, on_change)
+local function _nilOrTrueToggle(text, key, on_change)
     return {
         text           = text,
-        help_text      = help_text,
         checked_func   = function() return SUISettings:nilOrTrue(key) end,
         keep_menu_open = true,
         callback       = function()
@@ -89,7 +87,6 @@ local function _loadingNoticeItem()
     local key = Launcher.LOADING_NOTICE_KEY
     return {
         text           = _("Statistics Loading Notice"),
-        help_text      = _("Show a brief \"Loading statistics…\" notice when opening a statistics window, preventing accidental double-taps while e-ink refreshes."),
         checked_func   = function() return SUISettings:isTrue(key) end,
         keep_menu_open = true,
         callback       = function() SUISettings:saveSetting(key, not SUISettings:isTrue(key)) end,
@@ -99,7 +96,6 @@ end
 local function _preserveDeletedItem(refresh)
     return _nilOrTrueToggle(
         _("Preserve Deleted Books in Statistics"),
-        _("When a finished book is deleted from the device (file or folder), keep it counted in the Books Read statistics on the Home Screen.\n\nBooks changed back to Reading or Abandoned are automatically removed from this list."),
         "simpleui_preserve_deleted_books_in_stats",
         function()
             local SP = package.loaded["infra/stats/sui_stats_provider"]
@@ -112,7 +108,6 @@ local function _manualInAllTimeItem(refresh)
     local FinishedBooks = SUISettings.FinishedBooks
     return {
         text           = _("Include Manual Books in All Time Total"),
-        help_text      = _("Count manually tracked books in the all-time total of books finished. They always count towards the year they belong to."),
         checked_func   = FinishedBooks.manualInAllTime,
         keep_menu_open = true,
         callback       = function()

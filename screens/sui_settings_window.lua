@@ -33,26 +33,8 @@
 --
 -- Title resolution uses screen_titles (declarative map) so that adding a
 -- new screen requires only a single entry — no separate title function to edit.
---
--- ===========================================================================
--- UNIVERSAL NATIVE MENU INTEGRATION (SortWidget → SUI.ArrangeList)
--- ===========================================================================
--- Any menu generator that would normally show a SortWidget must check for
--- ctx_menu.show_arrange.  If present, call it instead of UIManager:show():
---
---   if ctx_menu and ctx_menu.show_arrange then
---       ctx_menu.show_arrange({
---           title     = _("Arrange Items"),
---           items     = sort_items,
---           on_change = function() end,
---           on_close  = function() end,
---       })
---   else
---       UIManager:show(SortWidget:new{ ... })
---   end
--- ===========================================================================
 
-local UIManager   = require("ui/uimanager")
+local logger      = require("logger")
 local UI         = require("infra/sui_core")
 local _           = require("infra/sui_i18n").translate
 
@@ -61,7 +43,7 @@ local Registry    = require("modules/sui_moduleregistry")
 local Config      = require("infra/sui_config")
 local BentoSheet  = require("features/dialogs/sui_bento_sheet")
 local Bento       = require("infra/sui_bento")
-
+local Refresh     = require("screens/settings/sui_settings_refresh")
 
 local SettingsWindow = {}
 
@@ -91,7 +73,6 @@ local function buildScreens(st)
             local RUI = package.loaded["apps/reader/readerui"]
             plugin = RUI and RUI.instance and RUI.instance.simpleui
         end
-        if plugin then pcall(function() plugin:_ensureMenus() end) end
         return plugin
     end
 
@@ -104,37 +85,23 @@ local function buildScreens(st)
         return ctx_menu
     end
 
-    -- makeMenuTable: wraps a KOReader item list as SUI.MenuTable rows.
-    local function makeMenuTable(ctx, items)
-        return SUI.MenuTable{
-            items          = items,
-            inner_w        = ctx.inner_w,
-            repaint        = function() ctx.repaint() end,
-            push_stack = function(id, params)
-                if type(id) == "string" then
-                    ctx.push(id, params)
-                else
-                    ctx.push("nested_menu", params)
-                end
-            end,
-            on_close = function() end,
-        }
+    -- settingsItems: the rows of a settings section, by its module in
+    -- screens/settings, loaded when the section opens.
+    local function settingsItems(module_name)
+        return function(plugin, ctx_menu)
+            return require("screens/settings/" .. module_name).items(plugin, ctx_menu)
+        end
     end
 
-    -- buildPluginMenuScreen: generic builder for screens that delegate entirely
-    -- to a plugin.makeFooMenuItems(ctx_menu) function.
-    -- Eliminates the ~10-line boilerplate that was repeated for every bar/library/
-    -- style/quick-actions/about screen.
-    local function buildPluginMenuScreen(ctx, make_fn)
-        if type(make_fn) ~= "function" then
-            return { SUI.ListRow{ title = _("Settings not found."), inner_w = ctx.inner_w } }
-        end
-        local ctx_menu = makeCtxMenu(ctx)
-        local ok, items = pcall(make_fn, ctx_menu)
+    -- buildPluginMenuScreen: screen showing the rows that
+    -- make_items(plugin, ctx_menu) returns.
+    local function buildPluginMenuScreen(ctx, make_items)
+        local ok, items = pcall(function() return make_items(getPlugin(), makeCtxMenu(ctx)) end)
         if not ok or not items then
+            logger.err("simpleui: settings menu failed:", tostring(items))
             return { SUI.ListRow{ title = _("Settings not found."), inner_w = ctx.inner_w } }
         end
-        return makeMenuTable(ctx, items)
+        return SUI.makeMenuScreen(ctx, items)
     end
 
     -- ── 2.1. Root ────────────────────────────────────────────────────────────
@@ -234,9 +201,8 @@ local function buildScreens(st)
         return {
             title      = _("Stats"),
             items_func = function(ctx)
-                local plugin = getPlugin()
-                if not (plugin and plugin.makeStatsMenuItems) then return {} end
-                return plugin.makeStatsMenuItems{
+                return require("features/sui_stats_menu").makeMenuItems{
+                    refresh     = Refresh.homeScreen,
                     open_window = function(id)
                         ctx.close()
                         require("screens/sui_stats_launcher").open(id, {
@@ -279,13 +245,10 @@ local function buildScreens(st)
                 inner_w      = iw,
                 show_chevron = true,
                 on_tap       = function()
-                    local plugin = getPlugin()
                     ctx.push("nested_menu", {
                         title      = _("Wallpaper"),
                         items_func = function()
-                            if not (plugin and plugin.makeWallpaperMenuItems) then return {} end
-                            local SUIWindow = require("engines/sui_window")
-                            return plugin.makeWallpaperMenuItems(SUIWindow.makeCtxMenu(ctx))
+                            return settingsItems("sui_wallpaper_menu")(getPlugin(), SUI.makeCtxMenu(ctx))
                         end,
                     })
                 end,
@@ -752,9 +715,7 @@ local function buildScreens(st)
 
     -- ── 2.8. General Settings ────────────────────────────────────────────────
     local function buildGeneralSettings(ctx)
-        local plugin = getPlugin()
-        return buildPluginMenuScreen(ctx,
-            plugin and plugin.makeBehaviourMenuItems)
+        return buildPluginMenuScreen(ctx, settingsItems("sui_behaviour_menu"))
     end
 
     -- ── 2.9. Presets ─────────────────────────────────────────────────────────
@@ -764,40 +725,14 @@ local function buildScreens(st)
             return { SUI.ListRow{ title = _("Presets module unavailable."), inner_w = ctx.inner_w } }
         end
 
-        local function _applyFullLayoutRefresh()
-            local plugin = getPlugin()
-            if plugin then plugin:_rewrapAllWidgets() end
-            local WallpaperPatch = package.loaded["features/sui_wallpaper_patch"]
-            if WallpaperPatch then
-                local core_ok, core = pcall(require, "infra/sui_core")
-                local stack = core_ok and core.getWindowStack and core.getWindowStack()
-                if stack then
-                    for _, entry in ipairs(stack) do
-                        if entry.widget and entry.widget._navbar_injected then
-                            pcall(WallpaperPatch.injectWallpaperIntoFullscreenWidget, entry.widget)
-                        end
-                    end
-                end
-            end
-            local FM = package.loaded["apps/filemanager/filemanager"]
-            if FM and FM.instance then
-                FM.instance._navbar_inner = nil
-                pcall(function() FM.instance:setupLayout() end)
-                UIManager:setDirty(FM.instance, "ui")
-            end
-        end
-
         local items = SUIPresets.makeMenuItems{
             on_apply       = function()
-                local SE = package.loaded["engines/sui_screen_engine"]
-                if SE then SE.rebuildAllLayouts() end
-                _applyFullLayoutRefresh()
+                Refresh.layout(getPlugin())
                 ctx.repaint()
             end,
             on_save        = function() ctx.repaint() end,
-            in_window      = true,
         }
-        return makeMenuTable(ctx, items)
+        return SUI.makeMenuScreen(ctx, items)
     end
 
     -- ── 2.10. Nested Menu ────────────────────────────────────────────────────
@@ -808,7 +743,7 @@ local function buildScreens(st)
         if type(params.items_func) == "function" then
             items = params.items_func(ctx)
         end
-        return makeMenuTable(ctx, items)
+        return SUI.makeMenuScreen(ctx, items)
     end
 
     -- ── 2.11. Arrange ────────────────────────────────────────────────────────
@@ -876,28 +811,25 @@ local function buildScreens(st)
 
     -- ── 2.12–2.16. Plugin-delegated screens ──────────────────────────────────
     local function buildBarsSettings(ctx)
-        local plugin = getPlugin()
-        return buildPluginMenuScreen(ctx, plugin and plugin.makeBarsMenuItems)
+        return buildPluginMenuScreen(ctx, settingsItems("sui_bars_menu"))
     end
 
     local function buildLibrarySettings(ctx)
-        local plugin = getPlugin()
-        return buildPluginMenuScreen(ctx, plugin and plugin.makeLibraryMenuItems)
+        return buildPluginMenuScreen(ctx, settingsItems("sui_library_menu"))
     end
 
     local function buildStyleSettings(ctx)
-        local plugin = getPlugin()
-        return buildPluginMenuScreen(ctx, plugin and plugin.makeStyleMenuItems)
+        return buildPluginMenuScreen(ctx, settingsItems("sui_style_menu"))
     end
 
     local function buildCritterSettings(ctx)
-        local plugin = getPlugin()
-        return buildPluginMenuScreen(ctx, plugin and plugin.makeCritterMenuItems)
+        return buildPluginMenuScreen(ctx, function(_plugin, ctx_menu)
+            return require("modules/critter/sui_menu").getItems(ctx_menu, Refresh.homeScreen)
+        end)
     end
 
     local function buildAboutSettings(ctx)
-        local plugin   = getPlugin()
-        return buildPluginMenuScreen(ctx, plugin and plugin.makeAboutMenuItems)
+        return buildPluginMenuScreen(ctx, settingsItems("sui_about_menu"))
     end
 
     -- ── Screen map ───────────────────────────────────────────────────────────

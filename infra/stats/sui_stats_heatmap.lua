@@ -320,16 +320,6 @@ function HD.weekDelta(current, previous, upto)
     return math.floor((cur - prev) / prev * 100 + 0.5)
 end
 
--- Cheap "did anything change" probe (single MAX(start_time) read) for
--- callers that want to skip a re-query when nothing new was read.
-function HD.getMaxStartTime(shared_conn)
-    local max_t = 0
-    runQuery(shared_conn, "SELECT MAX(start_time) FROM page_stat_data", function(row)
-        max_t = tonumber(row[1]) or 0
-    end)
-    return max_t
-end
-
 -- Epoch seconds of the very first reading row, or 0 if none.
 function HD.getEarliestStartTime(shared_conn)
     local t = 0

@@ -12,7 +12,6 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local TextWidget      = require("ui/widget/textwidget")
 local Geom            = require("ui/geometry")
 local Font            = require("ui/font")
-local Blitbuffer      = require("ffi/blitbuffer")
 local UIManager       = require("ui/uimanager")
 local Device          = require("device")
 local Screen          = Device.screen
@@ -170,24 +169,6 @@ end
 function M.invalidateConfigCache()
     _topbar_cfg_cache = nil
     _layout_gen = _layout_gen + 1
-end
-
--- ---------------------------------------------------------------------------
--- Disk-usage cache helpers
--- ---------------------------------------------------------------------------
-
-function M.invalidateDiskCache()
-    _topbar_disk_text = nil
-    _topbar_disk_time = 0
-end
-
--- ---------------------------------------------------------------------------
--- RAM-usage cache (refreshed every 5 minutes)
--- ---------------------------------------------------------------------------
-
-function M.invalidateRamCache()
-    _topbar_ram_mb   = nil
-    _topbar_ram_time = 0
 end
 
 -- ---------------------------------------------------------------------------
@@ -651,17 +632,8 @@ local function _showTopbarSettingsWindow(plugin)
     local SUIWindow = require("engines/sui_window")
 
     local function buildRoot(ctx)
-        plugin:_ensureMenus()
         local ctx_menu = SUIWindow.makeCtxMenu(ctx)
-        return SUIWindow.MenuTable{
-            items          = plugin._makeTopbarMenu(ctx_menu),
-            inner_w        = ctx.inner_w,
-            repaint        = function() ctx.repaint() end,
-            push_stack     = function(id, params)
-                if type(id) == "string" then ctx.push(id, params) else ctx.push("nested_menu", params) end
-            end,
-            on_close       = function() end,
-        }
+        return SUIWindow.makeMenuScreen(ctx, require("screens/settings/sui_statusbar_menu").items(plugin, ctx_menu))
     end
 
     local win = SUIWindow:new{

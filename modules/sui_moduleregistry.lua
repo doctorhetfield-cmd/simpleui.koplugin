@@ -76,6 +76,15 @@
 --                                            module, build is called again with ctx.grow_h,
 --                                            the extra height in px, to use it)
 --   M.getMenuItems(ctx_menu) → table | nil  (nil = no settings sub-menu)
+--                             Rows as described in SUIWindow.MenuTable. ctx_menu has:
+--                               pfx, pfx_qa   settings key prefixes of the screen
+--                               refresh()     applies a change: updates the screen
+--                                             and redraws the window
+--                               show_arrange(params), show_row_page(params),
+--                               show_item_picker(params)  open a page of the window
+--                               _, N_         translation functions
+--                               UIManager, SortWidget     KOReader classes
+--                               is_sui        always true
 --
 --   -- Refresh contract (optional — how a built module follows data changes
 --   -- without rebuilding the page; see Registry.updatesInPlace):
@@ -111,8 +120,6 @@
 --                                    never pruned or destroyed, and
 --                                    createInstance hands it out again while
 --                                    it sits on no surface
---   M.menu_group = "quick_actions"   groups its instances under that entry of
---                                    the global module settings menu
 --   M.setting_suffixes = { "_tabs" } suffixes of the instance's own settings
 --                                    keys (pfx .. inst_id .. suffix), removed
 --                                    together with the instance
@@ -409,12 +416,6 @@ function Registry.getInstanceIndex(mod_id)
         if iid == mod_id then return idx, #ids end
     end
     return nil
-end
-
--- Menu group declared by the instance's base (see the header), or nil.
-function Registry.getMenuGroup(mod_id)
-    local base = _baseOf(mod_id)
-    return base and base.menu_group
 end
 
 -- Categories of the Add Module picker, in display order. Built per call so the
@@ -717,14 +718,6 @@ function Registry.preloadEnabled(pfxs)
             end
         end
     end
-end
-
-function Registry.countEnabled(pfx)
-    local n = 0
-    for _, mod in ipairs(Registry.list()) do
-        if Registry.isEnabled(mod, pfx) then n = n + 1 end
-    end
-    return n
 end
 
 -- Merges the saved module order for a given settings prefix with the registry

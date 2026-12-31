@@ -249,7 +249,6 @@ local function _ctMakeCoverWidget(cover_bb, ImageWidget)
     end
 
     local ok_fit, fit_widget = pcall(function()
-        local Blitbuffer      = require("ffi/blitbuffer")
         local FrameContainer  = require("ui/widget/container/framecontainer")
         local CenterContainer = require("ui/widget/container/centercontainer")
 

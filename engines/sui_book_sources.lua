@@ -62,10 +62,8 @@
 --                                                 name(params) -> string?
 --                                                 list(params) -> { fp, ... }
 --                                                 remove(fp, params)
---                                                 isMember(fp, params) -> bool?
 --                                                 onReordered(list)?
---                                                 labels() -> { action, header,
---                                                               empty }
+--                                                 labels() -> { empty }
 --
 -- `params` is a plain table of source-specific values (never nil when a
 -- source function runs). Only ids and values are stored in it, never
@@ -389,13 +387,10 @@ Sources.register{
         name        = function() return tbrModule().TBR_COLL_NAME end,
         list        = function() return tbrModule().getTBRList() end,
         remove      = function(fp) tbrModule().removeTBR(fp) end,
-        isMember    = function(fp) return tbrModule().isTBR(fp) end,
         onReordered = function(list) tbrModule().syncSettings(list) end,
         labels      = function()
             return {
-                action = _("Arrange To Be Read List"),
-                header = _("To Be Read Books"),
-                empty  = _("No books in To Be Read list."),
+                empty = _("No books in To Be Read list."),
             }
         end,
     },
@@ -433,9 +428,7 @@ Sources.register{
         end,
         labels = function()
             return {
-                action = _("Arrange Collection"),
-                header = _("Books"),
-                empty  = _("No books in this collection."),
+                empty = _("No books in this collection."),
             }
         end,
     },

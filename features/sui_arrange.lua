@@ -1,9 +1,8 @@
 -- sui_arrange.lua — Simple UI
--- Editable ordered list for the settings menus: reorder entries, remove them
--- and, optionally, add new ones from a picker. One implementation serves the
--- native menu and the SUIWindow settings.
+-- Editable ordered list for the settings menus: a row that opens a page to
+-- reorder the entries, remove them and, optionally, add new ones from a picker.
 --
--- Two entry points:
+-- Entry points:
 --
 --   Arrange.makeMenuItem{ ... }   entries with their own identity and an
 --                                 optional tree of choices to add from
@@ -12,29 +11,21 @@
 --                                 over named sections, in one list
 --
 -- makeMenuItem opts
---   ctx_menu    menu context (`_`, `refresh`, `is_sui`, `UIManager`, `SortWidget`)
+--   ctx_menu    menu context (`_`, `refresh`)
 --   title       translated row and page title (default "Arrange")
---   text_func   optional native row text, evaluated on every draw
 --   labels      already translated
---     action      title of the reorder action and of its widget
---     header      caption above the per-entry removal list
 --     empty       text shown when there are no entries
---     too_few     toast shown when there are fewer than two entries to reorder
 --     add         title of the add button and of the picker (default "Add Item")
 --     full        function(max) -> toast when the list is full
 --     at_min      function(min) -> toast when entries cannot be removed
---     settings    header of the per-entry settings in the native menu
---                 (default "Settings")
 --   getEntries  function() -> { { value = v, title = "...", settings = f,
 --                                  detail = f, on_select = f }, ... }
 --               `settings` is optional: function() -> { menu item, ... }, the
---               settings of that entry. The SUIWindow page opens them when the
---               entry is tapped, the native menu lists them under a header.
+--               settings of that entry, opened when it is tapped.
 --               `on_select` is optional too: function(done), run when the entry
 --               is tapped instead of opening `settings`; `done()` repaints the
 --               lists. `detail` is optional: function() -> the text under the
---               entry (the value of its row in the native menu), evaluated
---               only when the entry is drawn.
+--               entry.
 --   count       optional function() -> number of entries, when cheaper than
 --               building them
 --   saveOrder   function(values)   values of the entries in their new order
@@ -46,36 +37,30 @@
 --                   { title = "...", children = function() -> { node, ... } }
 --                 Branches without any leaf are left out.
 --     onAdd       function(value)
---   isEnabled   function() -> bool, default true
---   isMember    function(value) -> bool; removal rows are shown checked
---               while true
+--   isEnabled   function() -> bool, default true; the row is left out while false
 --
 --   `value` is the stable identity of an entry (never a position): callbacks
 --   receive values, so they stay valid while the list changes under an open
---   widget.
+--   page.
 --   An entry with `divider = true` is a section header ({ value, title,
 --   divider }): it is listed and reordered with the others, but cannot be
 --   removed, counted or opened. `saveOrder` then receives the dividers' values
 --   among the entries', and decides whether the arrangement is valid (see
 --   makeSectionedItem, which builds such lists).
 --
--- makeListItem opts: ctx_menu, title, text_func, labels, max, min, isEnabled
---   as above, plus
+-- makeListItem opts: ctx_menu, title, labels, max, min, isEnabled as above, plus
 --   getIds      function() -> { id, ... }   current ids, in order
 --   setIds      function(ids)               persists the ids; the menu is
 --                                           refreshed after every change
 --   pool        function() -> { { id = id, label = "...", group = "..." }, ... }
 --               `group` is optional. When any entry has one, the pool keeps its
---               own order and is listed under its groups (a header per group
---               in the native menu, one picker level per group in the SUIWindow
---               settings); without groups the pool is listed alphabetically.
+--               own order and the picker has one level per group; without groups
+--               the pool is listed alphabetically.
 --   label       optional function(id) -> string for ids missing from the pool
 --   detail      optional function(id) -> string shown under the entry
 --   onSelect    optional function(id, done): runs when the entry is tapped
 --               instead of opening its settings; call `done()` once what it
 --               showed has closed, so the lists repaint
---   The native menu lists the whole pool as checkable rows next to the
---   reorder action; the SUIWindow settings add from a picker.
 
 local UI = require("infra/sui_core")
 
@@ -86,10 +71,6 @@ local SUMMARY_SEPARATOR = "  ·  "
 local function resolve(value)
     if type(value) == "function" then return value() end
     return value
-end
-
-local function isEnabled(opts)
-    return not opts.isEnabled or opts.isEnabled()
 end
 
 local function translate(opts)
@@ -168,7 +149,7 @@ local function hasChoices(opts)
 end
 
 -- ---------------------------------------------------------------------------
--- Native menu
+-- Row and page
 -- ---------------------------------------------------------------------------
 
 local function valuesOf(items, field)
@@ -176,134 +157,6 @@ local function valuesOf(items, field)
     for _i, item in ipairs(items) do values[#values + 1] = item[field] end
     return values
 end
-
-local function arrangeAction(opts)
-    local ctx_menu = opts.ctx_menu
-    local labels   = opts.labels
-    return {
-        text           = labels.action,
-        enabled_func   = function() return entryCount(opts) > 1 end,
-        keep_menu_open = true,
-        callback       = function()
-            if #realEntries(opts) < 2 then
-                toast(labels.too_few)
-                return
-            end
-            local sort_items = {}
-            for _i, entry in ipairs(opts.getEntries()) do
-                sort_items[#sort_items + 1] = { text = entry.title, value = entry.value, mandatory = "" }
-            end
-            local UIManager  = ctx_menu.UIManager or require("ui/uimanager")
-            local SortWidget = ctx_menu.SortWidget or require("ui/widget/sortwidget")
-            UIManager:show(SortWidget:new{
-                title             = labels.action,
-                item_table        = sort_items,
-                covers_fullscreen = true,
-                callback          = function()
-                    opts.saveOrder(valuesOf(sort_items, "value"))
-                    ctx_menu.refresh()
-                end,
-            })
-        end,
-    }
-end
-
-local function nativeChoiceRows(opts, nodes)
-    local rows = {}
-    for _i, node in ipairs(nodes) do
-        if node.children then
-            rows[#rows + 1] = { text = node.title, sub_item_table = nativeChoiceRows(opts, node.children) }
-        else
-            local value = node.value
-            rows[#rows + 1] = {
-                text           = node.title,
-                keep_menu_open = true,
-                callback       = function()
-                    if addEntry(opts, value) then opts.ctx_menu.refresh() end
-                end,
-            }
-        end
-    end
-    return rows
-end
-
--- One removal row per entry; a tap removes the entry.
-local function removalRows(opts)
-    local rows = {}
-    if #realEntries(opts) == 0 then
-        rows[1] = { text = opts.labels.empty, enabled = false }
-        return rows
-    end
-    for _i, entry in ipairs(opts.getEntries()) do
-        local value = entry.value
-        if entry.divider then
-            rows[#rows + 1] = { text = entry.title, enabled = false, separator = true }
-        else
-            rows[#rows + 1] = {
-                text           = entry.title,
-                checked_func   = opts.isMember and function() return opts.isMember(value) end or nil,
-                keep_menu_open = true,
-                callback       = function()
-                    if removeEntry(opts, value) then opts.ctx_menu.refresh() end
-                end,
-            }
-        end
-    end
-    return rows
-end
-
--- One row per entry that has settings or an action: a submenu of settings, or
--- a row that runs the entry's `on_select`, with its `detail` as value.
-local function settingsRows(opts)
-    local rows = {}
-    for _i, entry in ipairs(opts.getEntries()) do
-        if entry.on_select then
-            rows[#rows + 1] = {
-                text      = entry.title,
-                mandatory = entry.detail and entry.detail(),
-                callback  = function() entry.on_select(opts.ctx_menu.refresh) end,
-            }
-        elseif entry.settings then
-            rows[#rows + 1] = { text = entry.title, sub_item_table_func = entry.settings }
-        end
-    end
-    return rows
-end
-
--- Appends the per-entry settings to the native menu `items`, under a header.
-local function appendSettingsRows(items, opts)
-    local settings_rows = settingsRows(opts)
-    if #settings_rows == 0 then return end
-    if #items > 0 then items[#items].separator = true end
-    items[#items + 1] = {
-        text      = opts.labels.settings or translate(opts)("Settings"),
-        enabled   = false,
-        separator = true,
-    }
-    for _i, row in ipairs(settings_rows) do items[#items + 1] = row end
-end
-
-local function nativeSubItems(opts)
-    local items = {}
-    if opts.add then
-        items[#items + 1] = {
-            text                = opts.labels.add,
-            enabled_func        = function() return hasChoices(opts) end,
-            sub_item_table_func = function()
-                return nativeChoiceRows(opts, liveChoices(opts.add.choices()))
-            end,
-        }
-    end
-    items[#items + 1] = arrangeAction(opts)
-    items[#items + 1] = { text = opts.labels.header, enabled = false, separator = true }
-    for _i, row in ipairs(removalRows(opts)) do items[#items + 1] = row end
-    appendSettingsRows(items, opts)
-    return items
-end
-
--- ---------------------------------------------------------------------------
--- SUIWindow settings
--- ---------------------------------------------------------------------------
 
 -- Opens the picker for `nodes`; a leaf adds its entry and returns to the
 -- arrange page, a branch opens the picker of its children.
@@ -399,7 +252,7 @@ local function pushPage(opts, ctx)
     ctx.push("arrange", page)
 end
 
-local function suiRow(opts, ctx)
+local function makeRow(opts, ctx)
     local SUIWindow = require("engines/sui_window")
     local row = {
         title        = opts.title,
@@ -412,7 +265,6 @@ local function suiRow(opts, ctx)
         end,
         inner_w      = ctx.inner_w,
         show_chevron = true,
-        enabled      = isEnabled(opts),
         on_tap       = function() pushPage(opts, ctx) end,
     }
     if opts.max then
@@ -428,16 +280,13 @@ end
 
 -- Returns the menu item for an editable list (see the header for `opts`).
 function M.makeMenuItem(opts)
-    local ctx_menu = opts.ctx_menu
-    local _lc      = ctx_menu._
-    opts.title            = opts.title or _lc("Arrange")
-    opts.labels.add       = opts.labels.add or _lc("Add Item")
+    local _lc = opts.ctx_menu._
+    opts.title      = opts.title or _lc("Arrange")
+    opts.labels.add = opts.labels.add or _lc("Add Item")
     return {
-        text                = opts.title,
-        text_func           = opts.text_func,
-        enabled_func        = function() return isEnabled(opts) end,
-        sub_item_table_func = function() return nativeSubItems(opts) end,
-        sui_build           = ctx_menu.is_sui and function(ctx) return suiRow(opts, ctx) end or nil,
+        text         = opts.title,
+        enabled_func = opts.isEnabled,
+        sui_build    = function(ctx) return makeRow(opts, ctx) end,
     }
 end
 
@@ -498,48 +347,12 @@ function M.poolChoices(pool, taken)
     return nodes
 end
 
--- Rows of the native submenu of makeListItem: the reorder action followed by
--- every pool entry as a checkable row. Rows of entries not yet added show how
--- many places are left once the list is close to its maximum.
-local function poolToggleRows(opts, list)
-    local N_   = require("infra/sui_i18n").ngettext
-    local rows = { arrangeAction(opts) }
-    rows[1].separator = true
-
-    local function selected(id)
-        for _i, v in ipairs(list.getIds()) do
-            if v == id then return true end
-        end
-        return false
+local function without(ids, id)
+    local kept = {}
+    for _i, v in ipairs(ids) do
+        if v ~= id then kept[#kept + 1] = v end
     end
-
-    local group
-    for _i, entry in ipairs(menuOrder(list.pool())) do
-        local id, label = entry.id, entry.label
-        if entry.group and entry.group ~= group then
-            group = entry.group
-            rows[#rows].separator = true
-            rows[#rows + 1] = { text = group, enabled = false, separator = true }
-        end
-        rows[#rows + 1] = {
-            text_func = function()
-                local max = resolve(opts.max)
-                if not max or selected(id) then return label end
-                local left = max - entryCount(opts)
-                if left > 2 then return label end
-                return label .. string.format(N_("  (%d left)", "  (%d left)", left), left)
-            end,
-            checked_func   = function() return selected(id) end,
-            keep_menu_open = true,
-            callback       = function()
-                local done
-                if selected(id) then done = removeEntry(opts, id) else done = addEntry(opts, id) end
-                if done then opts.ctx_menu.refresh() end
-            end,
-        }
-    end
-    appendSettingsRows(rows, opts)
-    return rows
+    return kept
 end
 
 -- Returns the menu item for an ordered list of ids (see the header for `opts`).
@@ -551,18 +364,9 @@ function M.makeListItem(opts)
         return ids
     end
 
-    local function without(ids, id)
-        local kept = {}
-        for _i, v in ipairs(ids) do
-            if v ~= id then kept[#kept + 1] = v end
-        end
-        return kept
-    end
-
     local core = {
         ctx_menu  = opts.ctx_menu,
         title     = opts.title,
-        text_func = opts.text_func,
         labels    = opts.labels,
         max       = opts.max,
         min       = opts.min,
@@ -598,9 +402,7 @@ function M.makeListItem(opts)
         },
     }
 
-    local item = M.makeMenuItem(core)
-    item.sub_item_table_func = function() return poolToggleRows(core, opts) end
-    return item
+    return M.makeMenuItem(core)
 end
 
 -- ---------------------------------------------------------------------------
@@ -620,8 +422,8 @@ end
 -- section to the next one by passing the header between them. The pool is
 -- offered once, each entry choosing its section (or none). An id belongs to one
 -- section at most.
---   ctx_menu, title, text_func, labels (action, empty, too_few, add, full,
---   invalid), pool and label as in makeListItem, plus
+--   ctx_menu, title, labels (empty, add, full, invalid), pool and label as in
+--   makeListItem, plus
 --   sections   { { id = "...", label = "..." }, ... } in list order
 --   max        most ids a section holds
 --   getIds     function(section_id) -> { id, ... }
@@ -653,22 +455,9 @@ function M.makeSectionedItem(opts)
         return lists, seen
     end
 
-    local function without(ids, id)
-        local kept = {}
-        for _i, v in ipairs(ids) do
-            if v ~= id then kept[#kept + 1] = v end
-        end
-        return kept
-    end
-
-    local function full()
-        toast(opts.labels.full(max))
-    end
-
     local core = {
         ctx_menu  = opts.ctx_menu,
         title     = opts.title,
-        text_func = opts.text_func,
         labels    = opts.labels,
         count     = function()
             local total = 0
@@ -750,7 +539,7 @@ function M.makeSectionedItem(opts)
             return
         end
         for _i, section in ipairs(sections) do
-            if #lists[section.id] > max then full(); return end
+            if #lists[section.id] > max then toast(opts.labels.full(max)); return end
         end
         local before = layout()
         for _i, section in ipairs(sections) do
@@ -770,61 +559,7 @@ function M.makeSectionedItem(opts)
         end
     end
 
-    -- Native menu: the reorder action, then the pool once, each entry choosing
-    -- the section it stands in (or none).
-    local function nativeRows()
-        local Config = require("infra/sui_config")
-        local rows   = { arrangeAction(core) }
-        rows[1].separator = true
-
-        local options = { { value = "", label = _lc("None") } }
-        for _i, section in ipairs(sections) do
-            options[#options + 1] = { value = section.id, label = section.label }
-        end
-
-        for _i, entry in ipairs(menuOrder(opts.pool())) do
-            local id = entry.id
-            rows[#rows + 1] = Config.makeRadioSubmenuItem{
-                text    = entry.label,
-                options = options,
-                get     = function()
-                    for _j, section in ipairs(sections) do
-                        for _k, v in ipairs((layout())[section.id]) do
-                            if v == id then return section.id end
-                        end
-                    end
-                    return ""
-                end,
-                set     = function(target)
-                    local lists = layout()
-                    if target ~= "" then
-                        for _j, v in ipairs(lists[target]) do
-                            if v == id then return end
-                        end
-                        if #lists[target] >= max then full(); return end
-                    end
-                    for _j, section in ipairs(sections) do
-                        if section.id ~= target then
-                            for _k, v in ipairs(lists[section.id]) do
-                                if v == id then opts.setIds(section.id, without(lists[section.id], id)) end
-                            end
-                        end
-                    end
-                    if target ~= "" then
-                        local ids = { unpack(lists[target]) }
-                        ids[#ids + 1] = id
-                        opts.setIds(target, ids)
-                    end
-                end,
-                refresh = opts.ctx_menu.refresh,
-            }
-        end
-        return rows
-    end
-
-    local item = M.makeMenuItem(core)
-    item.sub_item_table_func = nativeRows
-    return item
+    return M.makeMenuItem(core)
 end
 
 return M

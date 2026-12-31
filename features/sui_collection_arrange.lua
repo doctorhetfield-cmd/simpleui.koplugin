@@ -6,11 +6,10 @@
 -- Usage:
 --   CollectionArrange.makeMenuItem{
 --       ctx_menu       = ctx_menu,
---       labels         = { action = ..., header = ..., empty = ... },
+--       labels         = { empty = ... },
 --       getCollName    = function() → collection name | nil end,
 --       getList        = function() → { fp, ... } end,
 --       removeBook     = function(fp) end,
---       isMember       = function(fp) → bool end,        -- optional
 --       onOrderChanged = function(list) end,             -- optional
 --   }
 --
@@ -24,16 +23,9 @@ local GridRenderer = require("engines/sui_book_grid")
 local M = {}
 
 function M.makeMenuItem(opts)
-    local _lc = opts.ctx_menu._
-
     return Arrange.makeMenuItem{
         ctx_menu = opts.ctx_menu,
-        labels   = {
-            action  = opts.labels.action,
-            header  = opts.labels.header,
-            empty   = opts.labels.empty,
-            too_few = _lc("Add at least 2 books to arrange."),
-        },
+        labels   = opts.labels,
         isEnabled  = function() return opts.getCollName() ~= nil end,
         getEntries = function()
             local entries = {}
@@ -48,7 +40,6 @@ function M.makeMenuItem(opts)
             if opts.onOrderChanged then opts.onOrderChanged(list) end
         end,
         removeEntry = opts.removeBook,
-        isMember    = opts.isMember,
     }
 end
 

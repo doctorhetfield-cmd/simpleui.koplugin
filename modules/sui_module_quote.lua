@@ -14,7 +14,6 @@
 
 
 
-local Blitbuffer     = require("ffi/blitbuffer")
 
 local Device         = require("device")
 
@@ -51,37 +50,18 @@ local SUIStyle     = require("features/sui_style")
 local Text         = require("infra/sui_text")
 
 local PAD          = UI.PAD
-
 local PAD2         = UI.PAD2
-
 local CLR_TEXT_SUB = UI.CLR_TEXT_SUB
 local Chrome       = require("features/sui_module_chrome")
 
-
-
-
-
-
 local _BASE_QUOTE_FS      = SUIStyle.FS_BODY    -- 18: quote body text
-
 local _BASE_QUOTE_ATTR_FS = SUIStyle.FS_DETAIL  -- 15: attribution / author text
-
 local _BASE_QUOTE_GAP    = Screen:scaleBySize(4)
-
 local _BASE_QUOTE_ATTR_H = Screen:scaleBySize(20)
 
--- Base height: PAD + approx 4 lines of text + gap + attribution + PAD2
-
-local _BASE_QUOTE_H = PAD + _BASE_QUOTE_FS * 4 + _BASE_QUOTE_GAP + _BASE_QUOTE_ATTR_H + PAD2
-
-
-
 -- Maximum character length for a highlight to be included in the pool.
-
 -- Highlights longer than this are skipped — they would overflow more than
-
 -- ~3 lines at typical screen widths and font sizes.
-
 local MAX_HL_CHARS = 250
 
 -- Sampling limits for _buildPool.
@@ -1146,10 +1126,6 @@ M.text_elems  = { "quote", "author" }
 Config.declareTextVariants(M.id, { author = "bold" })
 Config.declareTextColors(M.id, { "author" }, { author = "accent" })
 
-M.getCountLabel = nil
-
-
-
 -- Every quote of the files in sui_quotes/, as { q, a?, b? } entries.
 function M.customQuotes()
     local all = {}
@@ -1431,7 +1407,7 @@ function M.getMenuItems(ctx_menu)
         })
         items[#items + 1] = {
             text    = _lc("Place .lua files in koreader/settings/simpleui/sui_quotes"),
-            enabled = false,
+            is_note = true,
         }
         return items
     end

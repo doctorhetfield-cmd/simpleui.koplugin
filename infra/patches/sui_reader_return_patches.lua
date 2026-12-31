@@ -3,8 +3,6 @@
 -- close paths, the reader hooks, the wake from suspend and the Dispatcher.
 
 local UIManager = require("ui/uimanager")
-local Device    = require("device")
-local Screen    = Device.screen
 local logger    = require("logger")
 local Config    = require("infra/sui_config")
 local WindowStack = require("infra/sui_window_stack")
@@ -415,7 +413,7 @@ end
 --
 -- Gated on Config.deviceHasHomeKey() (event_map contains "Home"). Devices
 -- without a Home mapping never install the wrapper; the setting is also
--- hidden from their menu (see makeBehaviourMenuItems).
+-- hidden from their menu (see screens/settings/sui_behaviour_menu.lua).
 --
 -- via_gesture=true: a hardware button press behaves like a gesture, not a
 -- menu tap — no TouchMenu forceRePaint() follows it, so the async nextTick

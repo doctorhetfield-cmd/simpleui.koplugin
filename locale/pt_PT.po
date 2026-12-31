@@ -1905,6 +1905,10 @@ msgstr "Livros a ler"
 msgid "Books not started"
 msgstr "Livros por ler"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:652
+msgid "Books on hold"
+msgstr "Livros em pausa"
+
 #: modules/critter/phrases.lua:52
 msgid "Books this year"
 msgstr "Livros este ano"
@@ -10751,6 +10755,10 @@ msgstr "Zzzap. Faz cócegas."
 msgid "abandoned"
 msgstr "abandonado"
 
+#: modules/reading_stats/sui_module_reading_stats.lua:652
+msgid "on hold"
+msgstr "em pausa"
+
 #: screens/sui_stats_windows.lua:314 screens/sui_stats_windows.lua:1316
 msgid "apr"
 msgstr "abr"
@@ -11513,6 +11521,12 @@ msgid "On hold – 1 page"
 msgid_plural "On hold – %1 pages"
 msgstr[0] "Em pausa – 1 página"
 msgstr[1] "Em pausa – %1 páginas"
+
+#: features/library/sui_book_rows.lua:70
+msgid "Abandoned – 1 page"
+msgid_plural "Abandoned – %1 pages"
+msgstr[0] "Abandonado – 1 página"
+msgstr[1] "Abandonado – %1 páginas"
 
 #: modules/critter/dialog.lua:434
 msgid "Our streak is at %d day. No pressure."

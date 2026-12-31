@@ -1597,7 +1597,7 @@ function GridRenderer.makeSortMenuItem(opts)
 
     return {
         text_func           = function() return _lc("Sort") end,
-        mandatory_func      = function() return labels[appliedMode()] or "" end,
+        value_func          = function() return labels[appliedMode()] or "" end,
         enabled_func        = function() return opts.getCount() > 1 end,
         separator           = opts.separator,
         sub_item_table_func = function()
@@ -1943,11 +1943,6 @@ function GridRenderer.makeModule(spec)
             size_group[#size_group + 1] = Config.makeDoubleStepperItem{
                 text_func = function() return _lc("Grid size") end,
                 value_func = function()
-                    return T(_lc("%1 × %2"),
-                              GridRenderer.getGridCols(pfx, id, spec.default_cols or spec.max_items),
-                              GridRenderer.getGridRows(pfx, id, spec.default_rows))
-                end,
-                mandatory_func = function()
                     return T(_lc("%1 × %2"),
                               GridRenderer.getGridCols(pfx, id, spec.default_cols or spec.max_items),
                               GridRenderer.getGridRows(pfx, id, spec.default_rows))

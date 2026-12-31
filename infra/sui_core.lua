@@ -235,47 +235,6 @@ function M.SZ(n)
 end
 
 -- ---------------------------------------------------------------------------
--- Shared menu-item resolver
--- Converts KOReader-style menu item tables (with checked_func / enabled_func /
--- sub_item_table_func) into flat, statically-resolved tables suitable for use
--- in our custom Menu widgets (P2 — eliminates duplication in bottombar/topbar).
--- ---------------------------------------------------------------------------
-
-function M.resolveMenuItems(items)
-    local out = {}
-    for _, item in ipairs(items) do
-        local r = {}
-        for k, v in pairs(item) do r[k] = v end
-        if type(item.sub_item_table_func) == "function" then
-            -- Lazy resolution: keep the original func and resolve only when
-            -- the user actually navigates into this sub-menu. This avoids
-            -- building the entire menu tree upfront — critical on e-readers
-            -- where onMenuSelect is the only code path that reaches sub-menus.
-            -- The resolved table is stored back so repeated opens are free.
-            local orig_fn = item.sub_item_table_func
-            r.sub_item_table_func = nil
-            r._sui_lazy_fn = orig_fn
-            r.sub_item_table = nil   -- will be populated on first navigation
-        elseif type(item.sub_item_table) == "table" then
-            -- Statically-provided sub-tables are resolved eagerly (they are
-            -- already in memory, so there is nothing to defer).
-            r.sub_item_table = M.resolveMenuItems(item.sub_item_table)
-        end
-        if type(item.checked_func) == "function" then
-            local cf = item.checked_func
-            r.mandatory_func = function() return cf() and "\u{2713}" or "" end
-            r.checked_func   = nil
-        end
-        if type(item.enabled_func) == "function" then
-            r.dim        = not item.enabled_func()
-            r.enabled_func = nil
-        end
-        out[#out + 1] = r
-    end
-    return out
-end
-
--- ---------------------------------------------------------------------------
 -- Screen edge margin
 -- ---------------------------------------------------------------------------
 
@@ -587,7 +546,6 @@ end
 function M.applyGesturePriorityHandleEvent(target)
     if not target or target._simpleui_gesture_priority_applied then return end
     local InputContainer  = require("ui/widget/container/inputcontainer")
-    local WidgetContainer = require("ui/widget/container/widgetcontainer")
     local inherit         = _resolveInheritedHandleEvent(target)
     target._simpleui_gesture_priority_applied = true
     target.handleEvent = function(self, event)
@@ -663,95 +621,6 @@ function M.isScreensaverShown()
     local Screensaver = package.loaded["ui/screensaver"]
     return require("device").screen_saver_mode and Screensaver ~= nil
         and Screensaver.screensaver_widget ~= nil
-end
-
--- ---------------------------------------------------------------------------
--- Shared settings menu (#4)
--- Eliminates the near-identical showSettingsMenu closures in bottombar.lua and
--- topbar.lua. Both now delegate here.
---
--- title         : menu title string
--- item_table_fn : zero-arg function returning the raw item table
--- top_offset    : pixels to push the menu down (topbar height, or 0)
--- screen_h      : Screen:getHeight() — passed in to avoid re-querying
--- bottombar_h   : Bottombar.TOTAL_H() — passed in to avoid circular require
--- ---------------------------------------------------------------------------
-
-function M.showSettingsMenu(title, item_table_fn, top_offset, screen_h, bottombar_h)
-    local logger = require("logger")
-    if not item_table_fn then return end
-    top_offset = top_offset or 0
-    local Menu      = require("ui/widget/menu")
-    local UIManager = require("ui/uimanager")
-    local menu_h    = screen_h - bottombar_h - top_offset
-
-    -- Tracks whether any item callback ran while the menu was open.
-    -- Used by onCloseWidget to trigger an immediate screen refresh on close,
-    -- bypassing the 0.15s debounce that would otherwise fire after the paint.
-    local _had_changes = false
-
-    local menu
-    menu = Menu:new{
-        title      = title,
-        item_table = M.resolveMenuItems(item_table_fn()),
-        height     = menu_h,
-        width      = Screen:getWidth(),
-        is_popout  = false,
-        onMenuSelect = function(self_menu, item)
-            if item.sub_item_table or item._sui_lazy_fn then
-                -- Resolve lazy sub-table on first navigation into this item.
-                if item._sui_lazy_fn then
-                    item.sub_item_table = M.resolveMenuItems(item._sui_lazy_fn())
-                    item._sui_lazy_fn   = nil
-                end
-                self_menu.item_table.title = self_menu.title
-                self_menu.item_table_stack[#self_menu.item_table_stack + 1] = self_menu.item_table
-                self_menu:switchItemTable(item.text, M.resolveMenuItems(item.sub_item_table))
-            elseif item.callback then
-                local _suppress = false
-                local function suppress_refresh() _suppress = true end
-                item.callback(self_menu, suppress_refresh)
-                if item.keep_menu_open then
-                    -- Stay open: just redraw the item list to reflect the change.
-                    self_menu:updateItems()
-                else
-                    if not _suppress then _had_changes = true end
-                    -- Close the menu; onCloseWidget will fire the screen refresh.
-                    UIManager:close(self_menu)
-                end
-            end
-            return true
-        end,
-        -- When the menu closes (by any means — back button, item without
-        -- keep_menu_open, or tapping outside), immediately refresh whichever
-        -- screen (Homescreen or Custom Screen) is open, if any item callback
-        -- ran. This fires synchronously in the same UIManager cycle as the
-        -- close, so the screen is rebuilt before the next paint — eliminating
-        -- the stale-state flash that occurred when the 0.15s debounce timer
-        -- fired after the menu had already closed and the screen been painted.
-        onCloseWidget = function()
-            if not _had_changes then return end
-            _had_changes = false
-            -- Call _refreshImmediate directly (synchronous, no scheduleIn).
-            -- scheduleIn(0) was tried but the UIManager processes pending repaints
-            -- before executing scheduled callbacks — so the HS was painted with
-            -- the stale tree before the rebuild ran. The synchronous call ensures
-            -- the widget tree is replaced before any paint is flushed.
-            -- Whichever screen is open (Homescreen or Custom Screen) — both
-            -- have their own bottombar/topbar that can open this menu.
-            local ok, ScreenEngine = pcall(require, "engines/sui_screen_engine")
-            if not (ok and ScreenEngine) then return end
-            ScreenEngine.refreshAllLiveImmediate(false)
-        end,
-    }
-    if top_offset > 0 then
-        local orig_paintTo = menu.paintTo
-        menu.paintTo = function(self_m, bb, x, y)
-            orig_paintTo(self_m, bb, x, y + top_offset)
-        end
-        menu.dimen.y = top_offset
-    end
-    UIManager:show(menu)
 end
 
 -- ---------------------------------------------------------------------------

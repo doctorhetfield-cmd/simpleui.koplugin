@@ -7,7 +7,6 @@ local datetime        = require("datetime")
 local Device          = require("device")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local Geom            = require("ui/geometry")
-local TextBoxWidget   = require("ui/widget/textboxwidget")
 local TextWidget      = require("ui/widget/textwidget")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
@@ -820,8 +819,6 @@ function M.setEnabled(pfx, on)
     end
 end
 
-M.getCountLabel = nil
-
 -- ---------------------------------------------------------------------------
 -- Surgical clock tick — refreshes the clock module without triggering a full
 -- homescreen rebuild. Two paths:
@@ -1125,21 +1122,15 @@ function M.getMenuItems(ctx_menu)
         refresh      = refresh,
     }
     
-    local TOGGLE_LABELS = {
-        clock   = _lc("Show Clock"),
-        date    = _lc("Show Date"),
-        battery = _lc("Show Battery"),
-    }
-    local items = Config.makeOrderedItems{
+    local items_row = Config.makeOrderedItems{
         ids          = DEFAULT_ORDER,
         order_key    = pfx .. SETTING_ORDER,
         label        = function(key) return itemLabel(key, _lc) end,
-        toggle_label = function(key) return TOGGLE_LABELS[key] end,
         is_visible   = function(key) return isItemVisible(pfx, key) end,
         set_visible  = function(key, visible) setItemVisible(pfx, key, visible) end,
         refresh      = refresh,
         ctx          = ctx_menu,
-    }.rows()
+    }.row
 
     local text_opts = {
         mod_id  = M.id,
@@ -1221,10 +1212,8 @@ function M.getMenuItems(ctx_menu)
         }
     end
 
-    -- items[1] is the Items entry; classic show toggles follow when not SUI.
-    local item_rows = items
     return Config.buildModuleMenu({
-        items = item_rows,
+        items = { items_row },
         appearance = {
             size  = size_group,
             text  = text_opts,

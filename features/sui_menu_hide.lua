@@ -437,24 +437,19 @@ local function hiddenLabel(n)
     return string.format(N_("%d hidden", "%d hidden", n), n)
 end
 
--- Greys out `row` and makes it inert while `locked()` is true. The settings
--- window drops rows with `enabled_func` false, so it gets `dim` instead.
-local function applyLock(row, locked, is_sui)
-    if is_sui then
-        row.dim = locked() or nil
-    else
-        row.enabled_func = function() return not locked() end
-    end
+-- Greys out `row` and makes it inert while `locked()` is true.
+local function applyLock(row, locked)
+    row.dim = locked() or nil
     return row
 end
 
 -- Rows for `nodes`; `locked()` tells whether an ancestor submenu is hidden.
-local function makeTreeRows(target, nodes, locked, is_sui)
+local function makeTreeRows(target, nodes, locked)
     local rows = {}
     for _i, node in ipairs(nodes) do
         local protected = treeHoldsProtected(node)
         if node.children then
-            local show = applyLock(makeToggleRow(target, node, _("Show this menu"), protected), locked, is_sui)
+            local show = applyLock(makeToggleRow(target, node, _("Show this menu"), protected), locked)
             show.separator = true
             local function children_locked()
                 return locked() or M.getHidden(target)[node.id] == true
@@ -467,17 +462,16 @@ local function makeTreeRows(target, nodes, locked, is_sui)
             rows[#rows + 1] = applyLock({
                 text                = node.text,
                 value_func          = state,
-                mandatory_func      = state,
                 sub_item_table_func = function()
                     local sub = { show }
-                    for _j, row in ipairs(makeTreeRows(target, node.children, children_locked, is_sui)) do
+                    for _j, row in ipairs(makeTreeRows(target, node.children, children_locked)) do
                         sub[#sub + 1] = row
                     end
                     return sub
                 end,
-            }, locked, is_sui)
+            }, locked)
         else
-            rows[#rows + 1] = applyLock(makeToggleRow(target, node, node.text, protected), locked, is_sui)
+            rows[#rows + 1] = applyLock(makeToggleRow(target, node, node.text, protected), locked)
         end
     end
     return rows
@@ -485,7 +479,7 @@ end
 
 local function notLocked() return false end
 
-local function makeContextRow(target, label, missing, is_sui)
+local function makeContextRow(target, label, missing)
     local function hiddenCount()
         local hidden = M.getHidden(target)
         local tree = M.loadTree(target)
@@ -500,13 +494,12 @@ local function makeContextRow(target, label, missing, is_sui)
     return {
         text           = label,
         value_func     = hiddenCount,
-        mandatory_func = hiddenCount,
         sub_item_table_func = function()
             local tree = M.loadTree(target)
             if not tree then
                 return { { text = missing, callback = function() end } }
             end
-            return makeTreeRows(target, tree, notLocked, is_sui)
+            return makeTreeRows(target, tree, notLocked)
         end,
     }
 end
@@ -577,27 +570,22 @@ local function makeNoteWidget(ctx, text)
 end
 
 --- Menu items of Style > Hide Menu Items. `ctx_menu` is the caller's menu
---- context; inside the settings window it has `is_sui` set.
+--- context.
 function M.makeMenuItems(ctx_menu)
-    local is_sui = ctx_menu and ctx_menu.is_sui or false
     buildLiveMenus()
     local missing_fm    = _("Open the File Manager once to list its menu")
     local missing_reader = _("Open a book once to list the Reader menu")
-    local fm_row = makeContextRow(MenuHooks.TARGET.FM, _("File Manager"), missing_fm, is_sui)
-    local reader_row = makeContextRow(MenuHooks.TARGET.READER, _("Reader"), missing_reader, is_sui)
+    local fm_row = makeContextRow(MenuHooks.TARGET.FM, _("File Manager"), missing_fm)
+    local reader_row = makeContextRow(MenuHooks.TARGET.READER, _("Reader"), missing_reader)
     reader_row.separator = true
     local note = _("Make sure you can still open Simple UI settings, e.g. with a quick action.")
     -- Asks to confirm `action`; the counts shown on the rows are stale once it runs.
-    local function confirmThen(touch_menu, text, action)
+    local function confirmThen(text, action)
         require("features/dialogs/sui_dialogs").confirm{
             text        = text,
             ok_callback = function()
                 action()
-                if is_sui then
-                    if ctx_menu.refresh then ctx_menu.refresh() end
-                elseif touch_menu and touch_menu.updateItems then
-                    touch_menu:updateItems()
-                end
+                ctx_menu.refresh()
             end,
         }
     end
@@ -606,14 +594,14 @@ function M.makeMenuItems(ctx_menu)
         reader_row,
         {
             text     = _("Apply File Manager Layout to Reader"),
-            callback = function(touch_menu)
+            callback = function()
                 local fm_tree     = M.loadTree(MenuHooks.TARGET.FM)
                 local reader_tree = M.loadTree(MenuHooks.TARGET.READER)
                 if not fm_tree or not reader_tree then
                     require("infra/sui_core").Notify.toast(fm_tree and missing_reader or missing_fm)
                     return
                 end
-                confirmThen(touch_menu,
+                confirmThen(
                     _("Hide and show the Reader menu items shared with the File Manager as they are in the File Manager?"),
                     function()
                         local set = M.mirrorHidden(fm_tree, reader_tree,
@@ -624,8 +612,8 @@ function M.makeMenuItems(ctx_menu)
         },
         {
             text     = _("Show All Items"),
-            callback = function(touch_menu)
-                confirmThen(touch_menu, _("Show all hidden menu items again?"), M.clearAll)
+            callback = function()
+                confirmThen(_("Show all hidden menu items again?"), M.clearAll)
             end,
             separator = true,
         },
@@ -633,7 +621,7 @@ function M.makeMenuItems(ctx_menu)
             text           = note,
             keep_menu_open = true,
             callback       = function() end,
-            sui_build      = is_sui and function(ctx) return makeNoteWidget(ctx, note) end or nil,
+            sui_build      = function(ctx) return makeNoteWidget(ctx, note) end,
         },
     }
 end

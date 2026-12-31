@@ -49,15 +49,7 @@ local function openSettings(touch_menu)
     local SUIWindow = require("engines/sui_window")
     local function buildRoot(ctx)
         local ctx_menu = SUIWindow.makeCtxMenu(ctx)
-        return SUIWindow.MenuTable{
-            items      = M.getMenuItems(ctx_menu.refresh, ctx_menu),
-            inner_w    = ctx.inner_w,
-            repaint    = function() ctx.repaint() end,
-            push_stack = function(id, params)
-                if type(id) == "string" then ctx.push(id, params) else ctx.push("nested_menu", params) end
-            end,
-            on_close   = function() end,
-        }
+        return SUIWindow.makeMenuScreen(ctx, M.getMenuItems(ctx_menu.refresh, ctx_menu))
     end
     local win = SUIWindow:new{
         name           = "sui_win_context",

@@ -859,11 +859,8 @@ local function makeInstance(inst_id)
                 ctx_menu = ctx_menu,
                 title    = _lc("Tabs"),
                 labels   = {
-                    action  = _lc("Arrange Tabs"),
-                    header  = _lc("Tabs"),
-                    empty   = _lc("No tabs."),
-                    too_few = _lc("Add at least 2 tabs to arrange."),
-                    add     = _lc("Add Tab"),
+                    empty = _lc("No tabs."),
+                    add   = _lc("Add Tab"),
                 },
                 getEntries = function()
                     local entries = {}

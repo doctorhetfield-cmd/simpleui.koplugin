@@ -69,9 +69,6 @@ function SourceMenu.collectionItems(ctx_menu, source_id, params, opts)
             getCollName    = name,
             getList        = list,
             removeBook     = function(fp) collection.remove(fp, resolve(params)) end,
-            isMember       = collection.isMember and function(fp)
-                return collection.isMember(fp, resolve(params))
-            end,
             onOrderChanged = collection.onReordered,
         },
     }

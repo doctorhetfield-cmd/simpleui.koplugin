@@ -26,8 +26,6 @@
 --   FilterState.new(base_dir)
 --   FilterState.clone(state)
 --   FilterState.addFilter(state, dimension, value)   -- mutates + returns state
---   FilterState.withoutDimension(state, dimension)   -- returns a new state
---   FilterState.isEmpty(state)
 --   FilterState.entryDimension(state)                -- dimension of the view a state belongs to
 --   FilterState.subgroupDimension(state)             -- dimension a leaf is split by
 --   FilterState.selectGroups(sizes, total)           -- group keys shown as folders
@@ -146,10 +144,6 @@ function FilterState.clone(state)
     return clone
 end
 
-function FilterState.isEmpty(state)
-    return not state or #state.trail == 0
-end
-
 -- Adds `value` under `dimension`, honouring repeat_mode:
 --   "once"  — replaces any existing selection for this dimension.
 --   "and"   — stacks with previous selections (duplicate values are no-ops).
@@ -184,22 +178,6 @@ function FilterState.addFilter(state, dimension, value)
     state.trail[#state.trail + 1] = { dimension = dimension, value = value }
     selected[value] = true
     return state
-end
-
--- Returns a NEW state with every trail entry for `dimension` removed.
--- Used when re-opening a facet dropdown to compute "what would the counts
--- be if I hadn't already filtered on this dimension" (so the dropdown can
--- show every value, not just the ones compatible with the current pick).
-function FilterState.withoutDimension(state, dimension)
-    local clone = FilterState.new(state and state.base_dir)
-    if not state then return clone end
-
-    for _, entry in ipairs(state.trail or {}) do
-        if entry.dimension ~= dimension then
-            FilterState.addFilter(clone, entry.dimension, entry.value)
-        end
-    end
-    return clone
 end
 
 -- ---------------------------------------------------------------------------
