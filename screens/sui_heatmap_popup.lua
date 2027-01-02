@@ -20,6 +20,7 @@ local DateNames = require("infra/sui_datenames")
 local SUIStyle  = require("features/sui_style")
 local HD        = require("infra/stats/sui_stats_heatmap")
 local HW        = require("engines/sui_heatmap_widgets")
+local DayScreen = require("screens/stats/sui_day_screen")
 
 -- Fixed block size for the full-screen view — independent of the
 -- homescreen card's own "weeks shown" setting, which is sized to fit a
@@ -96,7 +97,9 @@ function M.show(opts)
             end,
         }
 
-        local range_widget = HW.buildRangeHeatmap(daily_map, start_t, end_t, fonts, inner_w)
+        local range_widget = HW.buildRangeHeatmap(daily_map, start_t, end_t, fonts, inner_w, {
+            on_day = function(day) ctx.push("day", { day = day }) end,
+        })
 
         local day_part_title = TextWidget:new{
             text    = _("TIME OF DAY"),
@@ -135,7 +138,12 @@ function M.show(opts)
         fit_height    = true,
         position      = "bottom",
         navpager_mode = Config.isNavpagerEnabled(),
-        screens       = { __root__ = buildRoot },
+        screens       = {
+            __root__ = buildRoot,
+            day      = DayScreen.screens.day,
+            day_book = DayScreen.screens.day_book,
+        },
+        screen_titles = DayScreen.titles,
     }
     win:show()
 end

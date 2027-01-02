@@ -1,6 +1,7 @@
 -- sui_insights_window.lua — Simple UI
 -- Reading Insights window: today, the streaks, this week and month, when you
--- read, all time and the figures of each year.
+-- read, all time, the records and the figures of each year. A bar at the bottom
+-- jumps between its sections and shows the pages of the one on display.
 
 local Device          = require("device")
 local Font            = require("ui/font")
@@ -11,6 +12,8 @@ local _               = require("infra/sui_i18n").translate
 local N_              = require("infra/sui_i18n").ngettext
 local Config          = require("infra/sui_config")
 local Text            = require("infra/sui_text")
+local DateNames       = require("infra/sui_datenames")
+local Days            = require("infra/stats/sui_stats_days")
 local SUIStyle        = require("features/sui_style")
 local UI              = require("infra/sui_core")
 local Charts          = require("engines/sui_stats_charts")
@@ -19,6 +22,7 @@ local InsightsCharts  = require("screens/insights/sui_insights_charts")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Common          = require("screens/stats/sui_stats_common")
 local Data            = require("screens/insights/sui_insights_data")
+local DayScreen       = require("screens/stats/sui_day_screen")
 
 local M = {}
 
@@ -113,6 +117,8 @@ function M.show(opts)
     -- State is held in upvalues (selected_year, _ri_mode_key) so it
     -- survives across repaints without needing the nav stack.
     -- -------------------------------------------------------------------
+    -- Sections on display, the first page of each and the pages of the window.
+    local nav = { tabs = {}, starts = {}, total = 1 }
     local win_ref  -- filled after SUIWindow:new so callbacks can call repaint
 
     local function buildRootScreen(ctx)
@@ -125,7 +131,7 @@ function M.show(opts)
         local period  = Data.getPeriodStats()
 
         -- Tallest content one page holds: the frames and charts size to it.
-        local avail_h = ctx.page_h
+        local avail_h = ctx.page_h - Frames.navBarHeight(SZ)
 
         local card_w    = Frames.cardWidth(inner_w)
         local content_w = Frames.contentWidth(inner_w, SZ)
@@ -138,6 +144,10 @@ function M.show(opts)
             ctx.repaint()
         end
 
+        local function openDay(day)
+            ctx.push("day", { day = day })
+        end
+
         local function toggleMode()
             _ri_mode_key = (_ri_mode_key == "hours") and "days" or "hours"
             ctx.repaint()
@@ -147,9 +157,13 @@ function M.show(opts)
             inner_w = content_w, avail_h = avail_h, SZ = SZ, charts = chart_data, fmt_time = Data.fmtHours,
         }
 
-        -- Categories flow page by page: Frames.flow packs their children in order.
-        local categories = {}
+        -- Each section holds the categories added after it, and has a tab in the bar.
+        local sections = {}
+        local function section(label)
+            sections[#sections + 1] = { label = label, categories = {} }
+        end
         local function category(title, children)
+            local categories = sections[#sections].categories
             categories[#categories + 1] = { title = title, children = children }
         end
         local function tiles(list)
@@ -165,15 +179,18 @@ function M.show(opts)
             end
         end
 
+        section(_("Today"))
+        local open_today = today.seconds > 0 and function() openDay(os.date("%Y-%m-%d")) end or nil
         category(_("Today"), { tiles{
-            { icon = "clock", label = _("Total time"), value = timeStr(today.seconds) },
-            { icon = "page",  label = _("Pages read"), value = Data.fmtCount(today.pages) },
+            { icon = "clock", label = _("Total time"), value = timeStr(today.seconds), on_tap = open_today },
+            { icon = "page",  label = _("Pages read"), value = Data.fmtCount(today.pages), on_tap = open_today },
         } })
 
         for _i, streak_category in ipairs(Frames.streakCategories(card_w, SZ, streaks, Data.fmtDate)) do
             category(streak_category.title, streak_category.children)
         end
 
+        section(_("Week"))
         local week = {
             tiles{
                 { icon = "clock", label = _("Total time"), value = timeStr(period.thisweek.seconds) },
@@ -189,6 +206,7 @@ function M.show(opts)
         addChart(week, recent.week)
         category(_("This week"), week)
 
+        section(_("Month"))
         local month = { tiles{
             { icon = "clock", label = _("Total time"), value = timeStr(period.month.seconds) },
             { icon = "page",  label = _("Pages read"), value = Data.fmtCount(period.month.pages) },
@@ -197,18 +215,41 @@ function M.show(opts)
         addChart(month, recent.activity)
         category(_("This month"), month)
 
+        section(_("Habits"))
         local habits = {}
         addChart(habits, recent.hours)
         addChart(habits, recent.weekdays)
         addChart(habits, recent.dayparts)
-        if #habits > 0 then category(_("When you read"), habits) end
+        category(_("When you read"), habits)
 
+        section(_("Records"))
         category(_("All time"), { tiles{
             { icon = "clock", label = _("Hours read"),     value = Data.fmtCount(period.alltime.hours) },
             { icon = "page",  label = _("Pages read"),     value = Data.fmtCount(period.alltime.pages) },
             { icon = "book",  label = _("Books finished"), value = Data.fmtCount(period.alltime.book_count) },
         } })
 
+        local records = Data.getRecords()
+        local best = {}
+        local function record(label, rec, sub, on_tap)
+            best[#best + 1] = {
+                icon = "trophy", label = label, sub = sub, value = timeStr(rec.secs), on_tap = on_tap,
+            }
+        end
+        local function dayDate(day) return Data.fmtDate(Days.noon(day)) end
+        if records.day then
+            record(_("Best day"), records.day, dayDate(records.day.day),
+                function() openDay(records.day.day) end)
+            record(_("Best week"), records.week,
+                dayDate(records.week.from) .. " – " .. dayDate(records.week.to))
+            local year_n, month_n = records.month.month:match("^(%d+)-(%d+)$")
+            record(_("Best month"), records.month, (_("{month} {year}"):gsub("{([%w_]+)}", {
+                month = DateNames.monthFull()[tonumber(month_n)], year = year_n,
+            })))
+            category(_("Records"), { Frames.rows{ w = card_w, SZ = SZ, items = best } })
+        end
+
+        section(_("Years"))
         local year_left
         if _ri_mode_key == "hours" then
             year_left = { icon = "clock", label = _("Hours read"), value = timeStr(yearly.duration) }
@@ -260,7 +301,29 @@ function M.show(opts)
             },
         } } })
 
-        return Frames.flow{ inner_w = inner_w, SZ = SZ, max_h = avail_h, categories = categories }
+        local categories, tabs = Frames.sections(sections)
+        local blocks, starts, total = Frames.flow{ inner_w = inner_w, SZ = SZ, max_h = avail_h, categories = categories }
+        nav.tabs, nav.starts, nav.total = tabs, {}, total
+        for i, tab in ipairs(tabs) do nav.starts[i] = starts[tab.first] end
+        return blocks
+    end
+
+    -- Built after the root screen, from the sections it left in `nav`.
+    local function buildNavBar(ctx)
+        local items = {}
+        for i, tab in ipairs(nav.tabs) do
+            items[i] = {
+                label  = tab.label,
+                on_tap = function() ctx.go_to_page(nav.starts[i]) end,
+            }
+        end
+        local active = Frames.sectionAt(nav.starts, ctx.page)
+        local first  = nav.starts[active]
+        return Frames.navBar{
+            w = ctx.inner_w, SZ = ctx.SZ, active = active, items = items,
+            page = ctx.page - first + 1, pages = (nav.starts[active + 1] or nav.total + 1) - first,
+            add_swipe = ctx.addSwipe,
+        }
     end
 
     local function titleFn(ctx)
@@ -278,7 +341,12 @@ function M.show(opts)
         navpager_mode = Config.isNavpagerEnabled and Config.isNavpagerEnabled() or false,
         screens       = {
             __root__ = buildRootScreen,
+            day      = DayScreen.screens.day,
+            day_book = DayScreen.screens.day_book,
         },
+        screen_titles  = DayScreen.titles,
+        screen_footers = { __root__ = buildNavBar },
+        own_pager      = { __root__ = true },
         on_close = function()
             Data.clearCache()
             _ri_streaks = nil

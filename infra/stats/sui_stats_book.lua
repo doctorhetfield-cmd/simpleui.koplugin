@@ -23,6 +23,12 @@
 --   BookStats.fetchStartTimes(books) → { [filepath] = start }
 --       When each book was started: its sidecar date_started ("YYYY-MM-DD")
 --       or the time of its first reading in the statistics database.
+--   BookStats.fetchDay(entry) → { { title, authors, md5, secs, pages }, ... }
+--       Books read on the day of `entry` (an entry of the stats ledger), the
+--       most read first. Unknown authors are "" and an unknown md5 nil. Empty
+--       when the database cannot be read.
+--   BookStats.filepathOf(md5) → filepath | nil
+--       File of a book of the history that is still on the device.
 --   BookStats.invalidate(md5)
 --       Drops the cached entry of one book, or every entry when md5 is nil.
 --   BookStats.formatDuration(secs) → "Xh Ym" | "Xh" | "Ym"
@@ -348,6 +354,51 @@ function BookStats.fetchStartTimes(books)
 
     pcall(conn.close, conn)
     return start_dates
+end
+
+-- The bounds are those of the ledger entry and pages count as they do there, so
+-- the books add up to the figures of the day.
+local DAY_BOOKS_SQL = [[
+    SELECT COALESCE(b.title, ''), COALESCE(b.authors, ''), COALESCE(b.md5, ''),
+           SUM(p.duration),
+           COUNT(DISTINCT CASE WHEN p.duration > 0 THEN p.page END)
+    FROM page_stat_data p LEFT JOIN book b ON b.id = p.id_book
+    WHERE p.start_time >= %d AND p.start_time <= %d
+    GROUP BY p.id_book HAVING SUM(p.duration) > 0
+    ORDER BY SUM(p.duration) DESC, b.title
+]]
+
+function BookStats.fetchDay(entry)
+    local books = {}
+    local conn = Config.openStatsDB()
+    if not conn then return books end
+    local ok, rw = pcall(conn.exec, conn, DAY_BOOKS_SQL:format(entry.first, entry.last))
+    pcall(conn.close, conn)
+    if not ok then
+        logger.warn("simpleui: stats_book: fetchDay failed:", tostring(rw))
+        return books
+    end
+    for i = 1, rw and rw[1] and #rw[1] or 0 do
+        local authors, md5 = rw[2][i], rw[3][i]
+        books[i] = {
+            title   = rw[1][i],
+            authors = authors ~= "N/A" and authors:gsub("\n", ", ") or "",
+            md5     = md5 ~= "" and md5 or nil,
+            secs    = tonumber(rw[4][i]),
+            pages   = tonumber(rw[5][i]),
+        }
+    end
+    return books
+end
+
+function BookStats.filepathOf(md5)
+    if not md5 then return nil end
+    local hist = require("readhistory").hist
+    local SH   = require("modules/sui_module_books_shared")
+    for _i, item in ipairs(hist) do
+        local data = SH.sidecarData(item.file, true)
+        if data and data.partial_md5_checksum == md5 then return item.file end
+    end
 end
 
 function BookStats.invalidate(md5)

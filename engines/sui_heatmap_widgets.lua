@@ -25,10 +25,15 @@ local Device          = require("device")
 local SUIStyle        = require("features/sui_style")
 local Accent          = require("infra/sui_accent")
 local AAPaint         = require("infra/sui_aa_paint")
+local Focus           = require("engines/sui_focus")
 local Geom            = require("ui/geometry")
+local GestureRange    = require("ui/gesturerange")
+local BD              = require("ui/bidi")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
+local InputContainer  = require("ui/widget/container/inputcontainer")
 local LeftContainer   = require("ui/widget/container/leftcontainer")
+local RightContainer  = require("ui/widget/container/rightcontainer")
 local Size            = require("ui/size")
 local TextWidget      = require("ui/widget/textwidget")
 local VerticalGroup   = require("ui/widget/verticalgroup")
@@ -81,7 +86,8 @@ end
 -- border-colored rectangle with the fill rectangle centered inside it, built
 -- from two solid rectangles rather than a bordered FrameContainer (a bordered
 -- frame's padding rounding tends to leave a 1px gap at small cell sizes).
--- Squares are `cell_size` wide with `gap` pixels between them.
+-- Squares are `cell_size` wide with `gap` pixels between them, the first one at
+-- the start of the reading direction.
 local function buildCellRow(cell_size, border, gap, cells, count)
     local inner = math.max(1, cell_size - 2 * border)
     local inset = math.floor((cell_size - inner) / 2)
@@ -97,10 +103,11 @@ local function buildCellRow(cell_size, border, gap, cells, count)
     function row:paintTo(bb, x, y)
         self.dimen.x, self.dimen.y = x, y
         local border_color = SUIStyle.COLOR.gray_strong
+        local rtl = BD.mirroredUILayout()
         for i = 1, count do
             local fill = cells[i]
             if fill then
-                local cx = x + (i - 1) * stride
+                local cx = x + (rtl and count - i or i - 1) * stride
                 AAPaint.fillRect(bb, cx, y, cell_size, cell_size, border_color, 255)
                 AAPaint.fillRect(bb, cx + inset, y + inset, inner, inner, fill, 255)
             end
@@ -167,6 +174,7 @@ function HW.buildRangeGrid(daily_map, start_t, end_t)
             local dt   = os.date("*t", t)
             local in_range = (dstr >= start_str and dstr <= end_str)
             col_days[row] = {
+                day            = dstr,
                 in_range       = in_range,
                 is_month_start = (in_range and dt.day == 1),
                 month          = dt.month,
@@ -180,6 +188,59 @@ function HW.buildRangeGrid(daily_map, start_t, end_t)
     return cols, num_cols
 end
 
+-- Distance from the start of a row of cells painted at `dimen` to screen `x`, along
+-- the reading direction.
+function HW.gridX(x, dimen)
+    if BD.mirroredUILayout() then return dimen.x + dimen.w - 1 - x end
+    return x - dimen.x
+end
+
+-- The day of `cols` (see HW.buildRangeGrid) at (dx, dy) px from the corner of
+-- the first cell; a point between two cells belongs to the nearest one. Nil
+-- outside the grid and its range.
+function HW.dayAt(cols, cell_size, gap, dx, dy)
+    local stride = cell_size + gap
+    local col = cols[math.floor((dx + gap / 2) / stride) + 1]
+    local cell = col and col[math.floor((dy + gap / 2) / stride) + 1]
+    return cell and cell.in_range and cell or nil
+end
+
+-- "YYYY-MM-DD" of the latest day of `cols` with reading, or nil.
+function HW.lastReadDay(cols)
+    for col = #cols, 1, -1 do
+        for row = 7, 1, -1 do
+            local cell = cols[col][row]
+            if cell.in_range and cell.seconds > 0 then return cell.day end
+        end
+    end
+end
+
+-- `widget`, the calendar grid, answering to taps on its days with reading: the
+-- day under the finger goes to `on_day`. `first_row` is the painted row of cells
+-- the position is measured from. One D-pad stop, which opens the latest day.
+local function tappableDays(widget, first_row, cols, cell_size, gap, on_day)
+    local size = widget:getSize()
+    local ic = InputContainer:new{ dimen = Geom:new{ w = size.w, h = size.h }, widget }
+    ic.ges_events = {
+        Tap = { GestureRange:new{ ges = "tap", range = function() return ic.dimen end } },
+    }
+    function ic:onTap(_arg, ges)
+        local origin = first_row.dimen
+        local cell = HW.dayAt(cols, cell_size, gap, HW.gridX(ges.pos.x, origin), ges.pos.y - origin.y)
+        if cell and cell.seconds > 0 then on_day(cell.day) end
+        return true
+    end
+    return Focus.stop(ic, { on_select = function()
+        local day = HW.lastReadDay(cols)
+        if day then on_day(day) end
+    end })
+end
+
+-- Whether a label of `text_w` starting on column `col` ends within the grid.
+function HW.labelFits(col, num_cols, cell_size, gap, text_w)
+    return text_w <= (num_cols - col) * (cell_size + gap) + cell_size
+end
+
 -- Builds the month-start label row + the 7-row/num_cols-column calendar
 -- grid for [start_t, end_t]. Returns the widget and the cell size actually
 -- used (so a caller building a matching legend can reuse it).
@@ -190,6 +251,9 @@ end
 -- the caller's chosen size regardless of what font is used for the
 -- labels (see sui_module_heatmap.lua, which renders its labels in a larger
 -- font than before but wants its grid cells unchanged).
+--
+-- opts.on_day(day), when given, makes the days with reading tappable; `day` is
+-- "YYYY-MM-DD".
 function HW.buildRangeHeatmap(daily_map, start_t, end_t, fonts, max_width, opts)
     local label_fg = opts and opts.label_fg or SUIStyle.COLOR.text_primary
     local cols, num_cols = HW.buildRangeGrid(daily_map, start_t, end_t)
@@ -240,12 +304,23 @@ function HW.buildRangeHeatmap(daily_map, start_t, end_t, fonts, max_width, opts)
 
     local labels_row = HorizontalGroup:new{ align = "bottom" }
     table.insert(labels_row, HorizontalSpan:new{ width = wd_label_w + gap })
+    -- A label that would pass the end of the grid is set against it instead.
+    local labels, end_label = {}, nil
+    for col, text in pairs(month_label_col) do
+        local label = TextWidget:new{ text = text, face = fonts.small, fgcolor = label_fg }
+        if HW.labelFits(col, num_cols, cell_size, gap, label:getSize().w) then
+            labels[col] = label
+        else
+            end_label = label
+        end
+    end
     for col = 1, num_cols do
-        local text = month_label_col[col]
-        if text then
-            table.insert(labels_row, LeftContainer:new{
+        local at_end = col == num_cols and end_label
+        local label  = at_end or labels[col]
+        if label then
+            table.insert(labels_row, (at_end and RightContainer or LeftContainer):new{
                 dimen = Geom:new{ w = cell_size, h = label_h },
-                TextWidget:new{ text = text, face = fonts.small, fgcolor = label_fg },
+                label,
             })
         else
             table.insert(labels_row, HorizontalSpan:new{ width = cell_size })
@@ -262,6 +337,7 @@ function HW.buildRangeHeatmap(daily_map, start_t, end_t, fonts, max_width, opts)
         labels_row,
         VerticalSpan:new{ height = Screen:scaleBySize(6) },
     }
+    local first_row
     for row = 1, 7 do
         local row_group = HorizontalGroup:new{ align = "center" }
         local wd_text = HW.WEEKDAY_LABELS[row]
@@ -280,11 +356,16 @@ function HW.buildRangeHeatmap(daily_map, start_t, end_t, fonts, max_width, opts)
             local d = cols[col][row]
             cells[col] = d.in_range and HW.levelColor(HW.classify(d.seconds, max_seconds)) or false
         end
-        table.insert(row_group, buildCellRow(cell_size, border, gap, cells, num_cols))
+        local cell_row = buildCellRow(cell_size, border, gap, cells, num_cols)
+        first_row = first_row or cell_row
+        table.insert(row_group, cell_row)
         table.insert(widget, row_group)
         if row < 7 then table.insert(widget, VerticalSpan:new{ width = row_gap }) end
     end
 
+    if opts and opts.on_day then
+        widget = tappableDays(widget, first_row, cols, cell_size, gap, opts.on_day)
+    end
     return widget, cell_size
 end
 

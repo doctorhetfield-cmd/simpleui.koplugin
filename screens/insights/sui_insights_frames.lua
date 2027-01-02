@@ -22,18 +22,24 @@
 --       } },
 --   }
 --   -- items: the blocks to place in the window, packed page by page up to `max_h`.
+--   Frames.navBar{ ... }   -- bar that jumps between sections and shows their pages
 
+local BD              = require("ui/bidi")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
 local Font            = require("ui/font")
 local Geom            = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
+local InputContainer  = require("ui/widget/container/inputcontainer")
 local LeftContainer   = require("ui/widget/container/leftcontainer")
 local LineWidget      = require("ui/widget/linewidget")
 local RightContainer  = require("ui/widget/container/rightcontainer")
+local Charts          = require("engines/sui_stats_charts")
+local Focus           = require("engines/sui_focus")
 local RoundedFrame    = require("infra/sui_backdrop").RoundedFrame
 local SUIStyle        = require("features/sui_style")
+local TabStrip        = require("engines/sui_tab_strip")
 local UI              = require("infra/sui_core")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
@@ -176,7 +182,7 @@ end
 
 -- A list of full-width rows in one card, a hairline between them: the icon, the
 -- label (with an optional line under it) and the value at the right edge.
---   w, SZ, items = { { icon, label, value, sub (optional line) }, ... }
+--   w, SZ, items = { { icon, label, value, sub (optional line), on_tap (optional) }, ... }
 function Frames.rows(o)
     local m, SZ = metrics(o.SZ), o.SZ
     local row_w   = o.w - 2 * m.border
@@ -202,7 +208,7 @@ function Frames.rows(o)
                 },
             }
         end
-        body[#body + 1] = CenterContainer:new{
+        local row = CenterContainer:new{
             dimen = Geom:new{ w = row_w, h = row_h },
             HorizontalGroup:new{ align = "center",
                 badge(item.icon, badge_d),
@@ -211,6 +217,11 @@ function Frames.rows(o)
                 RightContainer:new{ dimen = Geom:new{ w = value:getSize().w, h = row_h }, value },
             },
         }
+        if item.on_tap then
+            row = require("engines/sui_window").Input.tapable(row, { on_tap = item.on_tap },
+                Geom:new{ w = row_w, h = row_h })
+        end
+        body[#body + 1] = row
     end
     return outline(m, o.w, nil, m.card_r, 0, body)
 end
@@ -246,14 +257,17 @@ end
 -- one, under the header of its category again. A child taller than `max_h` is kept
 -- whole on a page of its own. The first block of every page after the first is
 -- flagged `force_new_page`, so the window breaks pages where they were counted.
---   inner_w, SZ, max_h, categories = { { title, children }, ... }
+-- A category with `new_page` starts a page of its own. Also returns the page each
+-- category starts on and the number of pages.
+--   inner_w, SZ, max_h, categories = { { title, children, new_page (optional) }, ... }
 function Frames.flow(o)
     local m = metrics(o.SZ)
     local face = categoryFace(o.SZ)
     local head_gap = m.s(HEAD_GAP)
 
     local blocks, used = {}, 0
-    for _i, cat in ipairs(o.categories) do
+    local starts, page = {}, 1
+    for i, cat in ipairs(o.categories) do
         local head_h = Frames.headerHeight{ SZ = o.SZ, inner_w = o.inner_w, title = cat.title }
         local block
         for _j, child in ipairs(cat.children) do
@@ -263,7 +277,9 @@ function Frames.flow(o)
                 block[#block + 1] = child
                 used = used + m.gap + child_h
             else
-                local new_page = used > 0 and used + head_h + child_h > o.max_h
+                local new_page = used > 0
+                    and ((cat.new_page and not block) or used + head_h + child_h > o.max_h)
+                if new_page then page = page + 1 end
                 block = VerticalGroup:new{ align = "left",
                     VerticalSpan:new{ width = m.section_gap },
                     text(cat.title, face, o.inner_w, { bold = true }),
@@ -274,9 +290,105 @@ function Frames.flow(o)
                 blocks[#blocks + 1] = block
                 used = (new_page and 0 or used) + head_h + child_h
             end
+            starts[i] = starts[i] or page
         end
     end
-    return blocks
+    return blocks, starts, page
+end
+
+-- Flattens sections of categories for Frames.flow: each section starts a page of its
+-- own. Also returns one tab per section, `first` being the index of its first
+-- category. Categories without children and sections without categories are left out.
+--   list = { { label, categories }, ... }
+function Frames.sections(list)
+    local categories, tabs = {}, {}
+    for _i, section in ipairs(list) do
+        local tab
+        for _j, cat in ipairs(section.categories) do
+            if #cat.children > 0 then
+                categories[#categories + 1] = cat
+                if not tab then
+                    cat.new_page = true
+                    tab = { label = section.label, first = #categories }
+                    tabs[#tabs + 1] = tab
+                end
+            end
+        end
+    end
+    return categories, tabs
+end
+
+-- Index of the last of `starts` (first pages, in order) at or before `page`.
+function Frames.sectionAt(starts, page)
+    local at = 1
+    for i, first in ipairs(starts) do
+        if first <= page then at = i end
+    end
+    return at
+end
+
+-- Sizes of the bar that jumps between sections, from the top: the row of dots, a
+-- gap and the strip of pills.
+local function navBarMetrics(SZ)
+    local m = metrics(SZ)
+    local face = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_CAPTION))
+    local surface = { strength = 0, border_sz = m.border }
+    return m, {
+        dot = m.s(6), dots_h = m.s(16), dots_gap = m.s(6), face = face, surface = surface,
+        strip_h = math.max(m.s(34), TabStrip.height("pill", face, surface)),
+    }
+end
+
+-- Height of Frames.navBar.
+function Frames.navBarHeight(SZ)
+    local _m, b = navBarMetrics(SZ)
+    return b.dots_h + b.dots_gap + b.strip_h
+end
+
+-- A strip of pills across `w`, one per section, the active one filled. Above it, one
+-- dot per page of the active section, the page on display filled; a section of one
+-- page leaves that row empty. Both run along the reading direction.
+--   w, SZ, active = index of the active item, items = { { label, on_tap }, ... }
+--   page, pages = page on display within the active section, and how many it has
+--   add_swipe = function(container): makes a swipe on the bar turn the page (ctx.addSwipe)
+function Frames.navBar(o)
+    local m, b = navBarMetrics(o.SZ)
+    local rtl = BD.mirroredUILayout()
+
+    local tabs = {}
+    for i, item in ipairs(o.items) do
+        table.insert(tabs, rtl and 1 or #tabs + 1, { id = i, label = item.label })
+    end
+    local strip = TabStrip.new{
+        width = o.w, height = b.strip_h, face = b.face, style = "pill", surface = b.surface,
+        tabs = tabs, active = o.active, focus_prefix = "section",
+        on_select = function(i) o.items[i].on_tap() end,
+    }
+    -- The D-pad enters a page on its content, not on the bar.
+    for _i, stop in ipairs(Focus.collect(strip)) do stop.opts.chrome = true end
+
+    local dots
+    if o.pages > 1 then
+        local states = {}
+        for i = 1, o.pages do
+            states[rtl and o.pages + 1 - i or i] = i == o.page and "read" or "none"
+        end
+        dots = Charts.weekDots{
+            states = states, size = b.dot, gap = m.s(8), color = SUIStyle.accent(SUIStyle.COLOR.text_primary),
+        }
+    end
+    local bar = InputContainer:new{
+        dimen = Geom:new{ w = o.w, h = Frames.navBarHeight(o.SZ) },
+        VerticalGroup:new{ align = "left",
+            CenterContainer:new{
+                dimen = Geom:new{ w = o.w, h = b.dots_h }, dots or VerticalSpan:new{ width = 0 },
+            },
+            VerticalSpan:new{ width = b.dots_gap },
+            strip,
+        },
+    }
+    o.add_swipe(bar)
+    return bar
 end
 
 -- Frames.streakCategories — the "Day streak" and "Week streak" categories (current

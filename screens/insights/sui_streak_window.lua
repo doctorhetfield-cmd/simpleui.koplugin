@@ -23,6 +23,7 @@ local Charts          = require("engines/sui_stats_charts")
 local Frames          = require("screens/insights/sui_insights_frames")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Data            = require("screens/insights/sui_insights_data")
+local DayScreen       = require("screens/stats/sui_day_screen")
 
 local M = {}
 
@@ -167,6 +168,16 @@ local function _smDayCell(SZ, cell_w, cell_h, is_counted, is_frozen, is_run)
     }
 end
 
+-- What a tap on a day of the calendar does: "day" opens the books read on it,
+-- "freeze" offers a freeze for yesterday, "explain" tells how freezes work; nil
+-- leaves the day inert.
+--   o = { active = has reading time, yesterday, freeze_mode }
+function M._dayAction(o)
+    if o.active then return "day" end
+    if not o.freeze_mode then return nil end
+    return o.yesterday and "freeze" or "explain"
+end
+
 --- Opens the Streak window.
 --- opts: { on_back = function }
 function M.show(opts)
@@ -212,7 +223,6 @@ function M.show(opts)
         local today_t             = os.date("*t")
         -- Noon of yesterday: a DST change cannot move it to another day.
         local yest_ts             = os.time{ year = today_t.year, month = today_t.month, day = today_t.day - 1, hour = 12 }
-        local yest_t              = freeze_mode_on and os.date("*t", yest_ts) or nil
         local yest_str            = freeze_mode_on and os.date("%Y-%m-%d", yest_ts) or nil
         local yest_active         = freeze_mode_on and _smGetRealActivityFor(yest_str) or false
         local day_before_active   = freeze_mode_on and _smGetRealActivityFor(SUIStreak.prevDay(yest_str)) or false
@@ -234,11 +244,8 @@ function M.show(opts)
             ctx.repaint()
         end
 
-        -- Tap handler for every OTHER day cell (i.e. not yesterday): the
-        -- freeze mechanic can never be spent on an arbitrary past day, so
-        -- there's nothing to confirm here — just an InfoMessage explaining
-        -- why, so tapping any cell always does *something* instead of
-        -- silently nothing.
+        -- Tap handler for every other day cell without reading: a freeze can
+        -- never be spent on an arbitrary day, and the message says why.
         local function explainFreezeMechanic()
             UI.Notify.toast(_("Freezes can only cover a single missed day, and only right after an active one. Tap yesterday's cell to use one, when eligible."))
         end
@@ -254,9 +261,7 @@ function M.show(opts)
             end
             if not gap_eligible then
                 local msg
-                if yest_active then
-                    msg = _("You already read yesterday — there's nothing to freeze.")
-                elseif yest_already_frozen then
+                if yest_already_frozen then
                     msg = _("Yesterday is already covered by a freeze.")
                 else
                     msg = _("A freeze can only bridge a single missed day right after an active one — yesterday doesn't qualify.")
@@ -403,21 +408,22 @@ function M.show(opts)
                     and ((counted[day_num - 1] == true) or (counted[day_num + 1] == true))
                 local cell_widget = _smDayCell(ctx.SZ, cell_w, cell_h, counted[day_num], frozen[day_num], is_run)
 
-                -- Every real day cell is tappable when freeze mode is on —
-                -- not just "yesterday" — so a tap never falls flat. Only
-                -- yesterday's cell (and only when the month/year currently
-                -- on screen is the one it actually falls in — it may be
-                -- last month's last day when today is the 1st) can ever
-                -- actually spend a freeze, via promptUseFreezeForYesterday
-                -- above; every other cell routes to explainFreezeMechanic,
-                -- which just explains why that day isn't tappable for
-                -- spending one.
-                if freeze_mode_on then
-                    local is_yesterday_cell = yest_t
-                        and selected_year == yest_t.year and selected_month == yest_t.month
-                        and day_num == yest_t.day
-                    local on_tap = is_yesterday_cell and promptUseFreezeForYesterday or explainFreezeMechanic
-
+                -- Yesterday may be the last day of the previous month.
+                local day_str = string.format("%04d-%02d-%02d", selected_year, selected_month, day_num)
+                local action = M._dayAction{
+                    active      = active_set[day_str],
+                    yesterday   = day_str == yest_str,
+                    freeze_mode = freeze_mode_on,
+                }
+                local on_tap
+                if action == "day" then
+                    on_tap = function() ctx.push("day", { day = day_str }) end
+                elseif action == "freeze" then
+                    on_tap = promptUseFreezeForYesterday
+                elseif action == "explain" then
+                    on_tap = explainFreezeMechanic
+                end
+                if on_tap then
                     cell_widget = SUIWindow.Input.tapable(cell_widget, { on_tap = on_tap })
                 end
 
@@ -532,7 +538,10 @@ function M.show(opts)
         navpager_mode = Config.isNavpagerEnabled and Config.isNavpagerEnabled() or false,
         screens       = {
             __root__ = buildRootScreen,
+            day      = DayScreen.screens.day,
+            day_book = DayScreen.screens.day_book,
         },
+        screen_titles = DayScreen.titles,
         on_close = function()
             Data.dropLedger()
         end,

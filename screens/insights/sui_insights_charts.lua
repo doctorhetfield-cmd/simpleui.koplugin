@@ -56,7 +56,7 @@ function InsightsCharts.sections(opts)
     local color    = SUIStyle.COLOR.text_primary
     local ink      = SUIStyle.accent(color)  -- bars, calendar and share bar
     local face_lbl = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_CAPTION - 2))
-    local face_cap = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_DETAIL))
+    local face_cap = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_CAPTION))
     local lbl_h    = face_lbl.size + SZ(Screen:scaleBySize(2))
     local bar_h    = math.max(SZ(Screen:scaleBySize(40)),
                          math.min(SZ(Screen:scaleBySize(90)), math.floor(avail_h * BAR_H_PCT)))

@@ -418,16 +418,10 @@ function M.buildScreen(ctx, book, stats, opts)
 end
 
 
--- Opens a window with the statistics screen of the book at opts.filepath.
--- opts: { filepath = string, on_back = function }
-function M.show(opts)
-    opts = opts or {}
-    local filepath = opts.filepath
-    if not filepath then return end
-
-    -- Build a minimal book descriptor expected by BookStats.fetchDetail /
-    -- M.buildScreen.  Title and authors are best-effort from the sidecar;
-    -- BookStats.fetchDetail will overwrite them with DB values anyway.
+-- Book descriptor of the file, as BookStats.fetchDetail and M.buildScreen expect
+-- it. Title and authors are best-effort from the sidecar; BookStats.fetchDetail
+-- overwrites them with the database values.
+function M.bookFor(filepath)
     local book = { filepath = filepath }
     local ok_ds, DocSettings = pcall(require, "docsettings")
     if ok_ds and DocSettings and DocSettings.hasSidecarFile
@@ -459,6 +453,17 @@ function M.show(opts)
     if not book.title or book.title == "" then
         book.title = filepath:match("([^/]+)$") or filepath
     end
+    return book
+end
+
+-- Opens a window with the statistics screen of the book at opts.filepath.
+-- opts: { filepath = string, on_back = function }
+function M.show(opts)
+    opts = opts or {}
+    local filepath = opts.filepath
+    if not filepath then return end
+
+    local book = M.bookFor(filepath)
 
     -- Fetch statistics; bail with an InfoMessage if none exist.
     local d, err = BookStats.fetchDetail(book)

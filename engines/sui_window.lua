@@ -25,6 +25,8 @@
 --   ctx.inner_w          — available content width
 --   ctx.page_h           — tallest content one page can hold when the screen
 --                          paginates (title bar and page bar already deducted)
+--   ctx.page             — current page of the screen
+--   ctx.go_to_page(page) — show another page of the screen
 --   ctx.pad              — modal padding
 --   ctx.current()        — current navigation stack frame { id, params }
 --   ctx.push(id, params) — navigate to a screen registered in opts.screens
@@ -48,6 +50,10 @@
 --
 -- screen_footers:
 --   Optional map<screen_id, function(ctx)→widget> for per-screen fixed footers.
+--
+-- own_pager:
+--   Optional set<screen_id, true> of the screens whose footer shows the pages
+--   itself (ctx.page, ctx.go_to_page): the window leaves its page bar out there.
 --
 -- Component selection guide:
 --   ListRow   — menu/navigation item (tap → push or action)
@@ -222,6 +228,7 @@ end
 ---                  — per-screen title overrides (optional)
 ---   screen_headers table<string, function(ctx)→widget> | nil
 ---   screen_footers table<string, function(ctx)→widget> | nil
+---   own_pager      table<string, true> | nil — screens without the page bar
 ---   icon           string | nil  — SUIStyle icon key drawn before the title on
 ---                                  every screen; defaults to the settings icon
 ---                                  for windows with `has_settings_btn`
@@ -362,6 +369,7 @@ local function _applyGeometry(win, width, height)
     win._screen_w      = Screen:getWidth()
     win._screen_h      = Screen:getHeight()
     win._pad_v         = math.floor(Size.padding.large * landscape_factor)
+    win._title_h       = nil   -- measured again at the new scale
 end
 
 function SUIWindow:new(opts)
@@ -427,6 +435,7 @@ function SUIWindow:new(opts)
     o._on_back        = opts.on_back
     o._screen_headers = opts.screen_headers or {}
     o._screen_footers = opts.screen_footers or {}
+    o._own_pager      = opts.own_pager or {}
 
     o._nav_stack     = { { id = "__root__", params = {} } }
     for _i, frame in ipairs(opts.nav_path or {}) do
@@ -580,7 +589,7 @@ function SUIWindow:show()
         function self._wrapper:focusEntryStops(stops)
             local options = {}
             for _i, stop in ipairs(stops) do
-                if not stop.opts.title_bar then options[#options + 1] = stop end
+                if not stop.opts.chrome then options[#options + 1] = stop end
             end
             return #options > 0 and options or stops
         end
@@ -660,11 +669,7 @@ function SUIWindow:show()
         self._wrapper._sui_window_instance = self
 
         function self._wrapper:onGotoPage(page)
-            local p = math.max(1, math.min(page, win._total_pages))
-            if p ~= win._current_page then
-                win._current_page = p
-                win:_repaint()
-            end
+            win:goToPage(page)
             return true
         end
 
@@ -1000,8 +1005,10 @@ end
 -- SUIWindow — Repaint engine
 -- ===========================================================================
 
--- Height reserved at the bottom of a paginated screen for the page bar.
-local function _pageBarH()
+-- Height reserved at the bottom of a paginated screen for the page bar; none on
+-- a screen with its own pager.
+function SUIWindow:_pageBarH()
+    if self._own_pager[self:_navCurrent().id] then return 0 end
     return SZ(Screen:scaleBySize(28)) + SZ(Screen:scaleBySize(18))
 end
 
@@ -1028,7 +1035,7 @@ function SUIWindow:titleButton(icon, edge, on_tap, closes, pad_top, pad_bottom)
         bounds = function() return win:_modalRegion() end,
     }
     -- The D-pad enters a screen on its options, not on the title buttons.
-    button._sui_focus_stop.title_bar = true
+    button._sui_focus_stop.chrome = true
     return button
 end
 
@@ -1126,12 +1133,12 @@ function SUIWindow:_maxPageHeight(ctx)
         if title_bar then title_bar:free() end
     end
     return self._modal_max_h - 2 * Size.border.window - self._pad_v
-        - self._title_h - _pageBarH()
+        - self._title_h - self:_pageBarH()
 end
 
 function SUIWindow:_rebuildFrame(ctx, items)
     local border  = Size.border.window
-    local bar_h   = _pageBarH()
+    local bar_h   = self:_pageBarH()
     local inner_h = self._modal_h - 2 * border - self._pad_v
 
     local tb, title_h = self:_buildTitleBar(ctx)
@@ -1239,7 +1246,7 @@ function SUIWindow:_rebuildFrame(ctx, items)
     if np > 1 or self:_hasCornerBtn() then
         pages = self:_buildPages(items, avail_h - bar_h, shrink_to_fit, fit_page_idx)
         np    = #pages
-        req_bar_space = true
+        req_bar_space = bar_h > 0
     end
 
     self._total_pages  = np
@@ -1368,6 +1375,14 @@ function SUIWindow:repaint()
     self:_repaint()
 end
 
+--- Shows page `page` of the current screen, kept within its pages.
+function SUIWindow:goToPage(page)
+    page = math.max(1, math.min(page, self._total_pages))
+    if page == self._current_page then return end
+    self._current_page = page
+    self:_repaint()
+end
+
 --- Turns one page for the horizontal swipe `ges`. Returns true when the page
 --- changed.
 function SUIWindow:_swipePage(ges)
@@ -1433,6 +1448,8 @@ function SUIWindow:_repaint()
             win:_navPop(opts)
         end,
         repaint       = function() win:_repaint() end,
+        page          = self._current_page,
+        go_to_page    = function(page) win:goToPage(page) end,
         close         = function() win:close() end,
         jump_to_last_page = function() win._force_last_page = true end,
         addSwipe      = function(ic)
@@ -2717,6 +2734,7 @@ function SUIWindow.PeriodHeader(opts)
                     range = function() return btn.dimen end } },
             }
             function btn:onTap() cb(); return true end
+            Focus.stop(btn, { on_select = cb })
         end
         return btn
     end

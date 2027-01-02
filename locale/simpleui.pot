@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: simpleui\n"
-"POT-Creation-Date: 2026-12-31 18:35+0000\n"
+"POT-Creation-Date: 2027-01-02 11:07+0000\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -133,12 +133,12 @@ msgstr ""
 msgid "%d%% left. I'll be brave."
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:487
+#: screens/insights/sui_streak_window.lua:493
 msgid "%d/%d days · %d/%d min to next freeze"
 msgstr ""
 
 #: infra/sui_text.lua:127
-#: screens/insights/sui_insights_data.lua:247
+#: screens/insights/sui_insights_data.lua:258
 msgid "%dh"
 msgstr ""
 
@@ -218,11 +218,11 @@ msgstr ""
 msgid "%s is waiting. I know waiting!"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:400
+#: infra/stats/sui_stats_book.lua:451
 msgid "%s left"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:399
+#: infra/stats/sui_stats_book.lua:450
 #: modules/sui_module_reading_goals.lua:901
 #: modules/sui_module_reading_goals.lua:921
 msgid "%s read"
@@ -453,7 +453,7 @@ msgstr ""
 msgid "A folder named \"Books\" will be created and set as the library home."
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:262
+#: screens/insights/sui_streak_window.lua:267
 msgid "A freeze can only bridge a single missed day right after an active one — yesterday doesn't qualify."
 msgstr ""
 
@@ -724,8 +724,8 @@ msgstr ""
 msgid "Add Button"
 msgstr ""
 
-#: engines/sui_window.lua:1197
-#: engines/sui_window.lua:4371
+#: engines/sui_window.lua:1204
+#: engines/sui_window.lua:4389
 #: features/sui_arrange.lua:285
 #: screens/settings/sui_statusbar_menu.lua:154
 #: screens/settings/sui_statusbar_menu.lua:191
@@ -862,7 +862,7 @@ msgstr ""
 msgid "All caps"
 msgstr ""
 
-#: engines/sui_window.lua:4449
+#: engines/sui_window.lua:4467
 #: screens/sui_settings_window.lua:667
 msgid "All items have already been added."
 msgstr ""
@@ -881,7 +881,7 @@ msgstr ""
 
 #: modules/reading_stats/sui_module_reading_stats.lua:489
 #: modules/reading_stats/sui_module_reading_stats.lua:490
-#: screens/insights/sui_insights_window.lua:206
+#: screens/insights/sui_insights_window.lua:226
 msgid "All time"
 msgstr ""
 
@@ -1049,7 +1049,7 @@ msgstr ""
 msgid "Arrange"
 msgstr ""
 
-#: engines/sui_window.lua:4370
+#: engines/sui_window.lua:4388
 #: screens/sui_launcher_window.lua:270
 #: screens/sui_settings_window.lua:894
 msgid "Arrange Items"
@@ -1155,7 +1155,7 @@ msgstr ""
 msgid "Automatic Update Check"
 msgstr ""
 
-#: screens/insights/sui_insights_window.lua:183
+#: screens/insights/sui_insights_window.lua:200
 #: screens/stats/sui_book_stats_window.lua:360
 msgid "Average per day"
 msgstr ""
@@ -1308,12 +1308,24 @@ msgstr ""
 msgid "Below Cover"
 msgstr ""
 
+#: screens/insights/sui_insights_window.lua:241
+msgid "Best day"
+msgstr ""
+
+#: screens/insights/sui_insights_window.lua:246
+msgid "Best month"
+msgstr ""
+
 #: modules/critter/sui_dialog.lua:630
 msgid "Best part of my day."
 msgstr ""
 
-#: screens/insights/sui_insights_frames.lua:295
+#: screens/insights/sui_insights_frames.lua:407
 msgid "Best streak"
+msgstr ""
+
+#: screens/insights/sui_insights_window.lua:243
+msgid "Best week"
 msgstr ""
 
 #: modules/reading_stats/sui_module_reading_stats.lua:2139
@@ -1378,7 +1390,8 @@ msgstr ""
 msgid "Book Stack"
 msgstr ""
 
-#: screens/stats/sui_book_stats_window.lua:476
+#: screens/stats/sui_book_stats_window.lua:481
+#: screens/stats/sui_day_screen.lua:117
 msgid "Book Statistics"
 msgstr ""
 
@@ -1440,7 +1453,7 @@ msgstr ""
 msgid "Books abandoned"
 msgstr ""
 
-#: screens/insights/sui_insights_window.lua:248
+#: screens/insights/sui_insights_window.lua:289
 msgid "Books and pages"
 msgstr ""
 
@@ -1465,7 +1478,7 @@ msgid "Books eat time. Old magic."
 msgstr ""
 
 #: modules/reading_stats/sui_module_reading_stats.lua:490
-#: screens/insights/sui_insights_window.lua:209
+#: screens/insights/sui_insights_window.lua:229
 msgid "Books finished"
 msgstr ""
 
@@ -1602,7 +1615,7 @@ msgstr ""
 
 #: screens/insights/sui_insights_charts.lua:228
 #: screens/insights/sui_insights_charts.lua:268
-#: screens/insights/sui_insights_window.lua:238
+#: screens/insights/sui_insights_window.lua:279
 msgid "By month"
 msgstr ""
 
@@ -1622,11 +1635,11 @@ msgstr ""
 msgid "By time of day"
 msgstr ""
 
-#: screens/insights/sui_insights_window.lua:242
+#: screens/insights/sui_insights_window.lua:283
 msgid "By year"
 msgstr ""
 
-#: screens/sui_heatmap_popup.lua:77
+#: screens/sui_heatmap_popup.lua:78
 msgid "CALENDAR"
 msgstr ""
 
@@ -1636,7 +1649,7 @@ msgid "COLLECTION"
 msgstr ""
 
 #: modules/sui_module_heatmap.lua:378
-#: screens/insights/sui_streak_window.lua:201
+#: screens/insights/sui_streak_window.lua:212
 msgid "Calendar"
 msgstr ""
 
@@ -1933,7 +1946,7 @@ msgstr ""
 msgid "Closing Book Notice"
 msgstr ""
 
-#: main.lua:942
+#: main.lua:944
 msgid "Closing book…"
 msgstr ""
 
@@ -2122,7 +2135,7 @@ msgstr ""
 msgid "Could not open backup file for writing"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:179
+#: infra/stats/sui_stats_book.lua:185
 msgid "Could not open statistics database."
 msgstr ""
 
@@ -2243,7 +2256,7 @@ msgstr ""
 msgid "Current book"
 msgstr ""
 
-#: screens/insights/sui_insights_frames.lua:294
+#: screens/insights/sui_insights_frames.lua:406
 msgid "Current streak"
 msgstr ""
 
@@ -2425,6 +2438,10 @@ msgstr ""
 msgid "Dawn tide. Good morning."
 msgstr ""
 
+#: screens/stats/sui_day_screen.lua:117
+msgid "Day"
+msgstr ""
+
 #: modules/critter/sui_dialog.lua:446
 #: modules/critter/sui_dialog.lua:448
 msgid "Day %d, here we come!"
@@ -2446,7 +2463,7 @@ msgstr ""
 msgid "Day one. My favourite kind."
 msgstr ""
 
-#: screens/insights/sui_insights_frames.lua:300
+#: screens/insights/sui_insights_frames.lua:412
 msgid "Day streak"
 msgstr ""
 
@@ -2458,7 +2475,7 @@ msgstr ""
 msgid "Days and months"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:385
+#: infra/stats/sui_stats_book.lua:436
 msgid "Days of reading"
 msgstr ""
 
@@ -2541,8 +2558,8 @@ msgstr ""
 msgid "Default: System"
 msgstr ""
 
-#: engines/sui_window.lua:2435
-#: engines/sui_window.lua:3677
+#: engines/sui_window.lua:2452
+#: engines/sui_window.lua:3695
 #: features/dialogs/sui_bento_sheet.lua:136
 #: features/library/sui_hold_rows.lua:136
 #: features/quickactions/sui_qa_settings.lua:174
@@ -3440,15 +3457,15 @@ msgid "Free widths"
 msgstr ""
 
 #: features/sui_stats_menu.lua:63
-#: screens/insights/sui_streak_window.lua:483
+#: screens/insights/sui_streak_window.lua:489
 msgid "Freezes"
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:243
+#: screens/insights/sui_streak_window.lua:250
 msgid "Freezes can only cover a single missed day, and only right after an active one. Tap yesterday's cell to use one, when eligible."
 msgstr ""
 
-#: engines/sui_heatmap_widgets.lua:120
+#: engines/sui_heatmap_widgets.lua:127
 #: infra/sui_datenames.lua:52
 msgid "Fri"
 msgstr ""
@@ -3735,6 +3752,7 @@ msgid "Ha! You'll pay for this!"
 msgstr ""
 
 #: modules/reading_stats/sui_module_reading_stats.lua:843
+#: screens/insights/sui_insights_window.lua:218
 msgid "Habits"
 msgstr ""
 
@@ -4020,8 +4038,8 @@ msgstr ""
 msgid "Hours per month:"
 msgstr ""
 
-#: screens/insights/sui_insights_window.lua:207
-#: screens/insights/sui_insights_window.lua:214
+#: screens/insights/sui_insights_window.lua:227
+#: screens/insights/sui_insights_window.lua:255
 msgid "Hours read"
 msgstr ""
 
@@ -4893,7 +4911,7 @@ msgstr ""
 msgid "Large"
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:465
+#: screens/insights/sui_streak_window.lua:471
 msgid "Last %d days"
 msgstr ""
 
@@ -4901,8 +4919,8 @@ msgstr ""
 msgid "Last %d weeks"
 msgstr ""
 
-#: screens/insights/sui_insights_window.lua:183
-#: screens/insights/sui_insights_window.lua:185
+#: screens/insights/sui_insights_window.lua:200
+#: screens/insights/sui_insights_window.lua:202
 msgid "Last 7 days"
 msgstr ""
 
@@ -4979,7 +4997,7 @@ msgstr ""
 msgid "Left. No, not that left."
 msgstr ""
 
-#: engines/sui_heatmap_widgets.lua:406
+#: engines/sui_heatmap_widgets.lua:487
 #: modules/sui_module_heatmap.lua:171
 msgid "Less"
 msgstr ""
@@ -5416,7 +5434,7 @@ msgstr ""
 msgid "Momentum"
 msgstr ""
 
-#: engines/sui_heatmap_widgets.lua:120
+#: engines/sui_heatmap_widgets.lua:127
 #: infra/sui_datenames.lua:52
 msgid "Mon"
 msgstr ""
@@ -5465,6 +5483,10 @@ msgstr ""
 msgid "Mongo, NO. Not the bookmarks."
 msgstr ""
 
+#: screens/insights/sui_insights_window.lua:209
+msgid "Month"
+msgstr ""
+
 #: infra/sui_goals.lua:63
 msgid "Monthly Goal"
 msgstr ""
@@ -5481,7 +5503,7 @@ msgstr ""
 msgid "Monthly reading time goal"
 msgstr ""
 
-#: engines/sui_heatmap_widgets.lua:412
+#: engines/sui_heatmap_widgets.lua:493
 msgid "More"
 msgstr ""
 
@@ -5565,7 +5587,7 @@ msgstr ""
 msgid "Mostly with my face."
 msgstr ""
 
-#: engines/sui_window.lua:3660
+#: engines/sui_window.lua:3678
 msgid "Move down"
 msgstr ""
 
@@ -5573,12 +5595,12 @@ msgstr ""
 msgid "Move row"
 msgstr ""
 
-#: engines/sui_window.lua:3654
+#: engines/sui_window.lua:3672
 #: screens/sui_settings_window.lua:517
 msgid "Move to page"
 msgstr ""
 
-#: engines/sui_window.lua:3657
+#: engines/sui_window.lua:3675
 msgid "Move up"
 msgstr ""
 
@@ -5997,7 +6019,7 @@ msgstr ""
 msgid "No export directory"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:170
+#: infra/stats/sui_stats_book.lua:176
 msgid "No filepath."
 msgstr ""
 
@@ -6029,12 +6051,12 @@ msgstr ""
 msgid "No icons found in:"
 msgstr ""
 
-#: engines/sui_window.lua:3348
-#: engines/sui_window.lua:4154
+#: engines/sui_window.lua:3366
+#: engines/sui_window.lua:4172
 msgid "No items available."
 msgstr ""
 
-#: engines/sui_window.lua:3889
+#: engines/sui_window.lua:3907
 #: infra/sui_config.lua:2180
 #: modules/reading_stats/sui_module_reading_stats.lua:2063
 #: modules/sui_module_action_list.lua:298
@@ -6050,7 +6072,7 @@ msgstr ""
 msgid "No items selected."
 msgstr ""
 
-#: engines/sui_window.lua:4063
+#: engines/sui_window.lua:4081
 #: screens/sui_settings_window.lua:415
 #: screens/sui_settings_window.lua:543
 msgid "No modules"
@@ -6093,6 +6115,10 @@ msgstr ""
 msgid "No reading on the same days last week"
 msgstr ""
 
+#: screens/stats/sui_day_screen.lua:105
+msgid "No reading on this day"
+msgstr ""
+
 #: modules/critter/sui_dialog.lua:585
 msgid "No reading yet today. Shall we fix that?"
 msgstr ""
@@ -6113,9 +6139,10 @@ msgstr ""
 msgid "No spoilers. Okay, spoilers."
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:175
-#: infra/stats/sui_stats_book.lua:210
-#: screens/stats/sui_book_stats_window.lua:466
+#: infra/stats/sui_stats_book.lua:181
+#: infra/stats/sui_stats_book.lua:216
+#: screens/stats/sui_book_stats_window.lua:471
+#: screens/stats/sui_day_screen.lua:44
 msgid "No statistics found for this book."
 msgstr ""
 
@@ -6614,12 +6641,12 @@ msgstr ""
 msgid "Pack folder not accessible: "
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:383
+#: infra/stats/sui_stats_book.lua:434
 msgid "Page"
 msgstr ""
 
 #: engines/sui_screen_engine.lua:1787
-#: engines/sui_window.lua:1879
+#: engines/sui_window.lua:1896
 #: features/library/sui_book_rows.lua:76
 #: infra/patches/sui_menus_patches.lua:947
 #: infra/patches/sui_window_steps_patches.lua:412
@@ -6632,7 +6659,7 @@ msgstr ""
 msgid "Page %d"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:396
+#: infra/stats/sui_stats_book.lua:447
 msgid "Page %s/%s"
 msgstr ""
 
@@ -6678,7 +6705,7 @@ msgid "Pages goal"
 msgstr ""
 
 #: modules/reading_stats/sui_module_reading_stats.lua:484
-#: screens/insights/sui_insights_window.lua:185
+#: screens/insights/sui_insights_window.lua:202
 msgid "Pages per day"
 msgstr ""
 
@@ -6695,10 +6722,11 @@ msgid "Pages per hour"
 msgstr ""
 
 #: modules/reading_stats/sui_module_reading_stats.lua:839
-#: screens/insights/sui_insights_window.lua:170
-#: screens/insights/sui_insights_window.lua:180
-#: screens/insights/sui_insights_window.lua:194
-#: screens/insights/sui_insights_window.lua:208
+#: screens/insights/sui_insights_window.lua:186
+#: screens/insights/sui_insights_window.lua:197
+#: screens/insights/sui_insights_window.lua:212
+#: screens/insights/sui_insights_window.lua:228
+#: screens/stats/sui_day_screen.lua:98
 msgid "Pages read"
 msgstr ""
 
@@ -6786,7 +6814,7 @@ msgstr ""
 msgid "Percentage"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:384
+#: infra/stats/sui_stats_book.lua:435
 msgid "Percentage read"
 msgstr ""
 
@@ -7345,12 +7373,12 @@ msgstr ""
 #: features/sui_stats_menu.lua:135
 #: modules/sui_module_heatmap.lua:201
 #: modules/sui_module_heatmap.lua:203
-#: screens/sui_heatmap_popup.lua:133
+#: screens/sui_heatmap_popup.lua:136
 msgid "Reading Heatmap"
 msgstr ""
 
 #: features/sui_stats_menu.lua:132
-#: screens/insights/sui_insights_window.lua:267
+#: screens/insights/sui_insights_window.lua:330
 msgid "Reading Insights"
 msgstr ""
 
@@ -7466,6 +7494,8 @@ msgstr ""
 #: modules/reading_stats/sui_module_reading_stats.lua:525
 #: modules/reading_stats/sui_module_reading_stats.lua:528
 #: modules/reading_stats/sui_module_reading_stats.lua:533
+#: screens/insights/sui_insights_window.lua:225
+#: screens/insights/sui_insights_window.lua:249
 msgid "Records"
 msgstr ""
 
@@ -7512,8 +7542,8 @@ msgstr ""
 msgid "Remove this folder's cover image?"
 msgstr ""
 
-#: engines/sui_window.lua:2432
-#: engines/sui_window.lua:3666
+#: engines/sui_window.lua:2449
+#: engines/sui_window.lua:3684
 #: features/library/sui_hold_rows.lua:270
 #: features/sui_preset_menu.lua:98
 #: screens/sui_launcher_window.lua:85
@@ -7985,8 +8015,8 @@ msgstr ""
 msgid "Secondary Color"
 msgstr ""
 
-#: engines/sui_window.lua:2421
-#: engines/sui_window.lua:3651
+#: engines/sui_window.lua:2438
+#: engines/sui_window.lua:3669
 #: features/library/sui_hold_rows.lua:245
 msgid "Select"
 msgstr ""
@@ -8258,7 +8288,7 @@ msgid "Simple"
 msgstr ""
 
 #: _meta.lua:4
-#: main.lua:1406
+#: main.lua:1408
 msgid "Simple UI"
 msgstr ""
 
@@ -8282,39 +8312,39 @@ msgstr ""
 msgid "Simple UI is up to date (%s)."
 msgstr ""
 
-#: main.lua:50
+#: main.lua:52
 msgid "Simple UI requires KOReader 2026.03 or newer. Please update KOReader to use it."
 msgstr ""
 
-#: main.lua:205
+#: main.lua:207
 msgid "Simple UI was updated (%s → %s).\n\nA restart is recommended to apply all changes cleanly."
 msgstr ""
 
-#: main.lua:247
+#: main.lua:249
 msgid "Simple UI: Go to Homescreen"
 msgstr ""
 
-#: main.lua:253
+#: main.lua:255
 msgid "Simple UI: Go to Library"
 msgstr ""
 
-#: main.lua:277
+#: main.lua:279
 msgid "Simple UI: Launcher"
 msgstr ""
 
-#: main.lua:283
+#: main.lua:285
 msgid "Simple UI: Navigation Bar"
 msgstr ""
 
-#: main.lua:271
+#: main.lua:273
 msgid "Simple UI: Recent"
 msgstr ""
 
-#: main.lua:265
+#: main.lua:267
 msgid "Simple UI: Settings"
 msgstr ""
 
-#: main.lua:259
+#: main.lua:261
 msgid "Simple UI: Toggle Homescreen / Library"
 msgstr ""
 
@@ -8689,7 +8719,7 @@ msgstr ""
 #: features/sui_stats_menu.lua:134
 #: modules/reading_stats/sui_module_reading_stats.lua:508
 #: modules/reading_stats/sui_module_reading_stats.lua:514
-#: screens/insights/sui_streak_window.lua:528
+#: screens/insights/sui_streak_window.lua:534
 msgid "Streak"
 msgstr ""
 
@@ -8810,7 +8840,7 @@ msgstr ""
 msgid "System action error: %s"
 msgstr ""
 
-#: screens/sui_heatmap_popup.lua:102
+#: screens/sui_heatmap_popup.lua:105
 msgid "TIME OF DAY"
 msgstr ""
 
@@ -9117,11 +9147,15 @@ msgstr ""
 msgid "The dust told me."
 msgstr ""
 
+#: screens/stats/sui_day_screen.lua:38
+msgid "The file of this book was not found."
+msgstr ""
+
 #: modules/critter/sui_reaction_lines.lua:367
 msgid "The hero returns after a long quest!"
 msgstr ""
 
-#: main.lua:450
+#: main.lua:452
 #: screens/sui_bottombar.lua:1502
 msgid "The navigation bar is already available on this screen."
 msgstr ""
@@ -9269,7 +9303,7 @@ msgstr ""
 
 #: modules/reading_stats/sui_module_reading_stats.lua:485
 #: modules/reading_stats/sui_module_reading_stats.lua:486
-#: screens/insights/sui_insights_window.lua:198
+#: screens/insights/sui_insights_window.lua:216
 msgid "This month"
 msgstr ""
 
@@ -9288,7 +9322,7 @@ msgstr ""
 #: modules/reading_stats/sui_module_reading_stats.lua:480
 #: modules/reading_stats/sui_module_reading_stats.lua:481
 #: modules/sui_module_reading_goals.lua:974
-#: screens/insights/sui_insights_window.lua:190
+#: screens/insights/sui_insights_window.lua:207
 msgid "This week"
 msgstr ""
 
@@ -9347,11 +9381,11 @@ msgstr ""
 msgid "Time of day"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:386
+#: infra/stats/sui_stats_book.lua:437
 msgid "Time read"
 msgstr ""
 
-#: infra/stats/sui_stats_book.lua:387
+#: infra/stats/sui_stats_book.lua:438
 msgid "Time remaining"
 msgstr ""
 
@@ -9442,7 +9476,8 @@ msgstr ""
 #: modules/reading_stats/sui_module_reading_stats.lua:478
 #: modules/reading_stats/sui_module_reading_stats.lua:479
 #: modules/sui_module_reading_goals.lua:962
-#: screens/insights/sui_insights_window.lua:168
+#: screens/insights/sui_insights_window.lua:182
+#: screens/insights/sui_insights_window.lua:184
 msgid "Today"
 msgstr ""
 
@@ -9462,7 +9497,7 @@ msgstr ""
 msgid "Together, with books."
 msgstr ""
 
-#: engines/sui_window.lua:3669
+#: engines/sui_window.lua:3687
 msgid "Toggle"
 msgstr ""
 
@@ -9501,9 +9536,10 @@ msgstr ""
 msgid "Total reading time"
 msgstr ""
 
-#: screens/insights/sui_insights_window.lua:169
-#: screens/insights/sui_insights_window.lua:179
-#: screens/insights/sui_insights_window.lua:193
+#: screens/insights/sui_insights_window.lua:185
+#: screens/insights/sui_insights_window.lua:196
+#: screens/insights/sui_insights_window.lua:211
+#: screens/stats/sui_day_screen.lua:97
 msgid "Total time"
 msgstr ""
 
@@ -9603,6 +9639,7 @@ msgid "Uniform Aspect Ratio (2:3)"
 msgstr ""
 
 #: engines/sui_cover_placeholder.lua:146
+#: screens/stats/sui_day_screen.lua:54
 msgid "Unknown"
 msgstr ""
 
@@ -9627,8 +9664,8 @@ msgstr ""
 msgid "Unsupported icon format.\nPlease use a PNG or SVG file."
 msgstr ""
 
-#: engines/sui_window.lua:2429
-#: engines/sui_window.lua:3663
+#: engines/sui_window.lua:2446
+#: engines/sui_window.lua:3681
 msgid "Update"
 msgstr ""
 
@@ -9660,7 +9697,7 @@ msgstr ""
 msgid "Use at most %1 characters."
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:271
+#: screens/insights/sui_streak_window.lua:276
 msgid "Use freeze"
 msgstr ""
 
@@ -9773,7 +9810,7 @@ msgstr ""
 msgid "We just stir again."
 msgstr ""
 
-#: engines/sui_heatmap_widgets.lua:120
+#: engines/sui_heatmap_widgets.lua:127
 #: infra/sui_datenames.lua:52
 msgid "Wed"
 msgstr ""
@@ -9782,7 +9819,11 @@ msgstr ""
 msgid "Wednesday"
 msgstr ""
 
-#: screens/insights/sui_insights_frames.lua:303
+#: screens/insights/sui_insights_window.lua:193
+msgid "Week"
+msgstr ""
+
+#: screens/insights/sui_insights_frames.lua:415
 msgid "Week streak"
 msgstr ""
 
@@ -9925,7 +9966,7 @@ msgstr ""
 msgid "When you close a book, do the characters wait?"
 msgstr ""
 
-#: screens/insights/sui_insights_window.lua:204
+#: screens/insights/sui_insights_window.lua:223
 msgid "When you read"
 msgstr ""
 
@@ -10051,6 +10092,10 @@ msgstr ""
 msgid "Year:"
 msgstr ""
 
+#: screens/insights/sui_insights_window.lua:252
+msgid "Years"
+msgstr ""
+
 #: modules/critter/sui_voice_phrases.lua:673
 msgid "Yes you are!"
 msgstr ""
@@ -10087,16 +10132,12 @@ msgstr ""
 msgid "Yes. I'll sleep on the cover, then."
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:260
+#: screens/insights/sui_streak_window.lua:265
 msgid "Yesterday is already covered by a freeze."
 msgstr ""
 
 #: modules/critter/sui_voice_phrases.lua:216
 msgid "You abandoned %s. Like me."
-msgstr ""
-
-#: screens/insights/sui_streak_window.lua:258
-msgid "You already read yesterday — there's nothing to freeze."
 msgstr ""
 
 #: modules/critter/sui_game_lines.lua:42
@@ -10119,7 +10160,7 @@ msgstr ""
 msgid "You can read by me."
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:252
+#: screens/insights/sui_streak_window.lua:259
 msgid "You don't have any freezes available yet."
 msgstr ""
 
@@ -10135,7 +10176,7 @@ msgstr ""
 msgid "You had a book in your hand."
 msgstr ""
 
-#: screens/insights/sui_streak_window.lua:269
+#: screens/insights/sui_streak_window.lua:274
 msgid "You have %d freeze(s) available.\nUse one to cover %s?"
 msgstr ""
 
@@ -10372,21 +10413,21 @@ msgstr ""
 msgid "abandoned"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:68
+#: screens/insights/sui_insights_data.lua:70
 #: screens/stats/sui_stats_common.lua:23
 msgid "apr"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:72
+#: screens/insights/sui_insights_data.lua:74
 msgid "april"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:69
+#: screens/insights/sui_insights_data.lua:71
 #: screens/stats/sui_stats_common.lua:24
 msgid "aug"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:73
+#: screens/insights/sui_insights_data.lua:75
 msgid "august"
 msgstr ""
 
@@ -10428,12 +10469,12 @@ msgstr ""
 msgid "days read (12 weeks)"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:69
+#: screens/insights/sui_insights_data.lua:71
 #: screens/stats/sui_stats_common.lua:24
 msgid "dec"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:73
+#: screens/insights/sui_insights_data.lua:75
 msgid "december"
 msgstr ""
 
@@ -10460,12 +10501,12 @@ msgstr ""
 msgid "enabled"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:68
+#: screens/insights/sui_insights_data.lua:70
 #: screens/stats/sui_stats_common.lua:23
 msgid "feb"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:72
+#: screens/insights/sui_insights_data.lua:74
 msgid "february"
 msgstr ""
 
@@ -10481,30 +10522,30 @@ msgstr ""
 msgid "in progress"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:68
+#: screens/insights/sui_insights_data.lua:70
 #: screens/stats/sui_stats_common.lua:23
 msgid "jan"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:72
+#: screens/insights/sui_insights_data.lua:74
 msgid "january"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:69
+#: screens/insights/sui_insights_data.lua:71
 #: screens/stats/sui_stats_common.lua:24
 msgid "jul"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:73
+#: screens/insights/sui_insights_data.lua:75
 msgid "july"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:68
+#: screens/insights/sui_insights_data.lua:70
 #: screens/stats/sui_stats_common.lua:23
 msgid "jun"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:72
+#: screens/insights/sui_insights_data.lua:74
 msgid "june"
 msgstr ""
 
@@ -10536,17 +10577,17 @@ msgstr ""
 msgid "longest streak (days)"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:68
+#: screens/insights/sui_insights_data.lua:70
 #: screens/stats/sui_stats_common.lua:23
 msgid "mar"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:72
+#: screens/insights/sui_insights_data.lua:74
 msgid "march"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:68
-#: screens/insights/sui_insights_data.lua:72
+#: screens/insights/sui_insights_data.lua:70
+#: screens/insights/sui_insights_data.lua:74
 #: screens/stats/sui_stats_common.lua:23
 msgid "may"
 msgstr ""
@@ -10573,12 +10614,12 @@ msgstr ""
 msgid "nothing read a year ago"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:69
+#: screens/insights/sui_insights_data.lua:71
 #: screens/stats/sui_stats_common.lua:24
 msgid "nov"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:73
+#: screens/insights/sui_insights_data.lua:75
 msgid "november"
 msgstr ""
 
@@ -10586,12 +10627,12 @@ msgstr ""
 msgid "number of books"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:69
+#: screens/insights/sui_insights_data.lua:71
 #: screens/stats/sui_stats_common.lua:24
 msgid "oct"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:73
+#: screens/insights/sui_insights_data.lua:75
 msgid "october"
 msgstr ""
 
@@ -10680,12 +10721,12 @@ msgstr ""
 msgid "recently opened"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:69
+#: screens/insights/sui_insights_data.lua:71
 #: screens/stats/sui_stats_common.lua:24
 msgid "sep"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:73
+#: screens/insights/sui_insights_data.lua:75
 msgid "september"
 msgstr ""
 
@@ -10713,7 +10754,7 @@ msgstr ""
 msgid "vs the same days last week"
 msgstr ""
 
-#: screens/insights/sui_insights_data.lua:261
+#: screens/insights/sui_insights_data.lua:272
 msgid "{day2} {month_short} '{year2}"
 msgstr ""
 
@@ -10721,11 +10762,12 @@ msgstr ""
 msgid "{day}/{month_num}/{year}"
 msgstr ""
 
-#: engines/sui_window.lua:3070
+#: engines/sui_window.lua:3088
+#: screens/insights/sui_insights_window.lua:246
 msgid "{month} {year}"
 msgstr ""
 
-#: screens/sui_heatmap_popup.lua:43
+#: screens/sui_heatmap_popup.lua:44
 msgid "{start_day2} {start_month_short} – {end_day2} {end_month_short} {end_year}"
 msgstr ""
 
@@ -10738,6 +10780,7 @@ msgid "{weekday}, {day} {month}"
 msgstr ""
 
 #: modules/sui_module_clock.lua:39
+#: screens/stats/sui_day_screen.lua:27
 msgid "{weekday}, {day} {month} {year}"
 msgstr ""
 
@@ -10903,9 +10946,9 @@ msgid_plural "%d books! I'd have a sash by now."
 msgstr[0] ""
 msgstr[1] ""
 
-#: infra/stats/sui_stats_book.lua:398
+#: infra/stats/sui_stats_book.lua:449
 #: modules/sui_module_reading_goals.lua:890
-#: screens/insights/sui_insights_frames.lua:301
+#: screens/insights/sui_insights_frames.lua:413
 msgid "%d day"
 msgid_plural "%d days"
 msgstr[0] ""
@@ -11117,6 +11160,7 @@ msgstr[1] ""
 
 #: modules/sui_module_reading_goals.lua:882
 #: screens/insights/sui_insights_charts.lua:255
+#: screens/stats/sui_day_screen.lua:51
 msgid "%d page"
 msgid_plural "%d pages"
 msgstr[0] ""
@@ -11140,7 +11184,7 @@ msgid_plural "%d pages/day"
 msgstr[0] ""
 msgstr[1] ""
 
-#: screens/insights/sui_insights_frames.lua:304
+#: screens/insights/sui_insights_frames.lua:416
 msgid "%d week"
 msgid_plural "%d weeks"
 msgstr[0] ""
@@ -11194,7 +11238,7 @@ msgid_plural "Collection \"%1\" created with %2 books."
 msgstr[0] ""
 msgstr[1] ""
 
-#: screens/insights/sui_insights_window.lua:218
+#: screens/insights/sui_insights_window.lua:259
 msgid "Day read"
 msgid_plural "Days read"
 msgstr[0] ""
@@ -11206,7 +11250,7 @@ msgid_plural "Finished – %1 pages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: screens/insights/sui_streak_window.lua:486
+#: screens/insights/sui_streak_window.lua:492
 msgid "Freeze available"
 msgid_plural "Freezes available"
 msgstr[0] ""
@@ -11248,7 +11292,7 @@ msgid_plural "Our streak is at %d days. No pressure."
 msgstr[0] ""
 msgstr[1] ""
 
-#: screens/insights/sui_insights_window.lua:231
+#: screens/insights/sui_insights_window.lua:272
 msgid "Page read"
 msgid_plural "Pages read"
 msgstr[0] ""

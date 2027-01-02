@@ -8,6 +8,7 @@ local Config          = require("infra/sui_config")
 local Text            = require("infra/sui_text")
 local SUIStreak       = require("infra/stats/sui_stats_streak")
 local Ledger          = require("infra/stats/sui_stats_ledger")
+local Days            = require("infra/stats/sui_stats_days")
 local DateNames       = require("infra/sui_datenames")
 
 local Data = {}
@@ -27,7 +28,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Kept per-year; cleared when the window is closed.
 -- _ri_cache[year] = { yearly_stats, monthly_data }
--- _ri_cache.periods / .alltime: the period figures of the session.
+-- _ri_cache.periods / .alltime / .records: the period figures and the reading
+-- records of the session.
 -- _ledger: the stats ledger snapshot (infra/stats/sui_stats_ledger) the Reading
 -- Insights and Streak windows read their daily history from, taken once per
 -- window session.
@@ -238,6 +240,15 @@ local function _riGetAllTimeStats()
     return r
 end
 
+-- Best day, week and month of the recorded history (see Days.records).
+local function _riGetRecords()
+    if not _ri_cache.records then
+        local ledger = _getLedger()
+        _ri_cache.records = Days.records(ledger and ledger.list or {})
+    end
+    return _ri_cache.records
+end
+
 -- ---------------------------------------------------------------------------
 -- Formatting
 -- ---------------------------------------------------------------------------
@@ -322,6 +333,7 @@ Data.getYearRange     = _riGetYearRange
 Data.getStreaks       = _riGetStreaks
 Data.getTodayStats    = _riGetTodayStats
 Data.getPeriodStats   = _riGetPeriodStats
+Data.getRecords       = _riGetRecords
 Data.getActivity      = _riGetActivity
 Data.getActivityYears = _riGetActivityYears
 Data.getOrFetchYear   = _riGetOrFetchYear

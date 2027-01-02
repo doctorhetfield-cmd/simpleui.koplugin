@@ -1747,6 +1747,14 @@ msgstr "Comportamento"
 msgid "Below Cover"
 msgstr "Abaixo da Capa"
 
+#: screens/insights/sui_insights_window.lua:241
+msgid "Best day"
+msgstr "Melhor dia"
+
+#: screens/insights/sui_insights_window.lua:246
+msgid "Best month"
+msgstr "Melhor mês"
+
 #: modules/critter/dialog.lua:630
 msgid "Best part of my day."
 msgstr "A melhor parte do meu dia."
@@ -1754,6 +1762,10 @@ msgstr "A melhor parte do meu dia."
 #: screens/sui_stats_windows.lua:1714
 msgid "Best streak"
 msgstr "Melhor sequência"
+
+#: screens/insights/sui_insights_window.lua:243
+msgid "Best week"
+msgstr "Melhor semana"
 
 #: modules/reading_stats/module_reading_stats.lua:1717
 #: modules/reading_stats/module_reading_stats.lua:1728
@@ -2746,6 +2758,10 @@ msgstr "Data de início"
 #: modules/critter/voice_phrases.lua:243
 msgid "Dawn tide. Good morning."
 msgstr "Maré da aurora. Bom dia."
+
+#: screens/stats/sui_day_screen.lua:117
+msgid "Day"
+msgstr "Dia"
 
 #: modules/critter/dialog.lua:446 modules/critter/dialog.lua:448
 msgid "Day %d, here we come!"
@@ -5792,6 +5808,10 @@ msgstr "Segundas-feiras, né?"
 msgid "Mongo, NO. Not the bookmarks."
 msgstr "Mongo, NÃO. Os marcadores não."
 
+#: screens/insights/sui_insights_window.lua:209
+msgid "Month"
+msgstr "Mês"
+
 #: infra/sui_goals.lua:58
 msgid "Monthly Goal"
 msgstr "Meta Mensal"
@@ -6411,6 +6431,10 @@ msgstr "Nenhuma leitura neste ano"
 #: screens/insights/sui_insights_charts.lua:106
 msgid "No reading on the same days last week"
 msgstr "Sem leitura nos mesmos dias da semana passada"
+
+#: screens/stats/sui_day_screen.lua:105
+msgid "No reading on this day"
+msgstr "Nenhuma leitura neste dia"
 
 #: modules/critter/dialog.lua:585
 msgid "No reading yet today. Shall we fix that?"
@@ -9403,6 +9427,10 @@ msgstr "Fiz amizade com a poeira."
 msgid "The dust told me."
 msgstr "A poeira me contou."
 
+#: screens/stats/sui_day_screen.lua:38
+msgid "The file of this book was not found."
+msgstr "O arquivo deste livro não foi encontrado."
+
 #: modules/critter/reaction_lines.lua:367
 msgid "The hero returns after a long quest!"
 msgstr "O herói volta de uma longa jornada!"
@@ -10099,6 +10127,10 @@ msgstr "Qua"
 msgid "Wednesday"
 msgstr "Quarta-feira"
 
+#: screens/insights/sui_insights_window.lua:193
+msgid "Week"
+msgstr "Semana"
+
 #: screens/sui_stats_windows.lua:1722
 msgid "Week streak"
 msgstr "Sequência semanal"
@@ -10433,6 +10465,10 @@ msgstr "AAAA-MM-DD ou AAAA"
 #: features/sui_manual_books.lua:146
 msgid "Year:"
 msgstr "Ano:"
+
+#: screens/insights/sui_insights_window.lua:252
+msgid "Years"
+msgstr "Anos"
 
 #: modules/critter/voice_phrases.lua:673
 msgid "Yes you are!"
