@@ -35,8 +35,8 @@ local InputContainer  = require("ui/widget/container/inputcontainer")
 local LeftContainer   = require("ui/widget/container/leftcontainer")
 local LineWidget      = require("ui/widget/linewidget")
 local RightContainer  = require("ui/widget/container/rightcontainer")
-local Charts          = require("engines/sui_stats_charts")
 local Focus           = require("engines/sui_focus")
+local PageNav         = require("engines/sui_page_nav")
 local RoundedFrame    = require("infra/sui_backdrop").RoundedFrame
 local SUIStyle        = require("features/sui_style")
 local TabStrip        = require("engines/sui_tab_strip")
@@ -49,6 +49,7 @@ local N_              = require("infra/sui_i18n").ngettext
 
 local Frames = {}
 
+local OTHER_DOT_ALPHA = 70     -- 0-255 ink of the dots of the pages not on display
 local TILE_VALUE_BOOST = 1.3   -- value size of a tile, relative to FS_TITLE
 
 local function metrics(SZ)
@@ -346,8 +347,9 @@ function Frames.navBarHeight(SZ)
 end
 
 -- A strip of pills across `w`, one per section, the active one filled. Above it, one
--- dot per page of the active section, the page on display filled; a section of one
--- page leaves that row empty. Both run along the reading direction.
+-- dot per page of the active section (see PageNav.dotWindow for a long one), the page
+-- on display filled; a section of one page leaves that row empty. Both run along the
+-- reading direction.
 --   w, SZ, active = index of the active item, items = { { label, on_tap }, ... }
 --   page, pages = page on display within the active section, and how many it has
 --   add_swipe = function(container): makes a swipe on the bar turn the page (ctx.addSwipe)
@@ -369,13 +371,11 @@ function Frames.navBar(o)
 
     local dots
     if o.pages > 1 then
-        local states = {}
-        for i = 1, o.pages do
-            states[rtl and o.pages + 1 - i or i] = i == o.page and "read" or "none"
-        end
-        dots = Charts.weekDots{
-            states = states, size = b.dot, gap = m.s(8), color = SUIStyle.accent(SUIStyle.COLOR.text_primary),
-        }
+        local color = SUIStyle.accent(SUIStyle.COLOR.text_primary)
+        dots = PageNav.buildDots(b.dots_h, {
+            page = o.page, total = o.pages, dot = b.dot, pitch = b.dot + m.s(8),
+            current = color, other = color, other_alpha = OTHER_DOT_ALPHA,
+        })
     end
     local bar = InputContainer:new{
         dimen = Geom:new{ w = o.w, h = Frames.navBarHeight(o.SZ) },

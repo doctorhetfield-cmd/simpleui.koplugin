@@ -1714,59 +1714,73 @@ end
 -- SUIWindow — Page bar
 -- ===========================================================================
 
--- Share of the inner width the page track takes when no corner button limits it.
-local PAGE_TRACK_RATIO = 0.6
+local _PageDotsClass
 
-local _PageTrackClass
-
-function SUIWindow._pageTrackClass()
-    if _PageTrackClass then return _PageTrackClass end
+function SUIWindow._pageDotsClass()
+    if _PageDotsClass then return _PageDotsClass end
     local BaseWidget = require("ui/widget/widget")
-    -- Horizontal track with a thumb on the current page. `corner_rects` holds
-    -- the horizontal spans of the corner buttons sharing the row.
-    _PageTrackClass = BaseWidget:extend{
+    local PageNav    = require("engines/sui_page_nav")
+    -- Row of page dots, the current page in the accent colour. `corner_rects`
+    -- returns the horizontal spans of the corner buttons sharing the row, and
+    -- `label_w` is the width of the page count below the dots.
+    _PageDotsClass = BaseWidget:extend{
         current_page = 1,
         total_pages  = 1,
         width        = 0,
         height       = 0,
+        label_w      = 0,
         corner_rects = nil,
     }
-    function _PageTrackClass:getSize()
+    local function dotSize() return SZ(Screen:scaleBySize(7)) end
+    function _PageDotsClass:getSize()
         return Geom:new{ w = self.width, h = self.height }
     end
-    -- Offset and width of the track: centred, clear of the corner buttons.
-    function _PageTrackClass:span()
+    -- Centre of the dots and the page count, and the room on each side of it:
+    -- the middle of the window or, when the corner buttons leave too little room
+    -- there, the middle of the space between them.
+    function _PageDotsClass:room()
         local center = self.width / 2
-        local half   = center * PAGE_TRACK_RATIO
+        local lo, hi = 0, self.width
         local gap    = SZ(Screen:scaleBySize(20))
         for _i, rect in ipairs(self.corner_rects() or {}) do
-            local clear = rect.x < center and center - (rect.x + rect.w) or rect.x - center
-            half = math.min(half, clear - gap)
+            if rect.x + rect.w / 2 < center then
+                lo = math.max(lo, rect.x + rect.w + gap)
+            else
+                hi = math.min(hi, rect.x - gap)
+            end
         end
-        half = math.max(0, math.floor(half))
-        return math.floor(center) - half, half * 2
+        local _first, count = PageNav.dotWindow(self.current_page, self.total_pages)
+        local half = math.min(center - lo, hi - center)
+        if half * 2 < math.max(self.label_w, count * dotSize() * 2) then
+            center, half = (lo + hi) / 2, (hi - lo) / 2
+        end
+        return center, half
     end
-    -- Page at offset `x` from the left edge of the widget.
-    function _PageTrackClass:pageAt(x)
-        local left, w = self:span()
-        if w == 0 then return self.current_page end
-        local page = math.floor((x - left) * self.total_pages / w) + 1
-        page = math.max(1, math.min(page, self.total_pages))
-        return BD.mirroredUILayout() and self.total_pages - page + 1 or page
+    -- Offset of the row and distance between dots, closer together when there is
+    -- less room; nil when the dots do not fit.
+    function _PageDotsClass:layout(dot)
+        local _first, count = PageNav.dotWindow(self.current_page, self.total_pages)
+        local center, half  = self:room()
+        local pitch = math.min(SZ(Screen:scaleBySize(32)), math.floor(half * 2 / count))
+        if pitch <= dot then return nil end
+        return math.floor(center - pitch * count / 2), pitch
     end
-    function _PageTrackClass:paintTo(bb, x, y)
-        local left, w = self:span()
-        if w == 0 then return end
-        local h       = SZ(Screen:scaleBySize(4))
-        local thumb_w = math.min(w, math.max(math.floor(w / self.total_pages), h * 3))
-        local pos     = (self.current_page - 1) / math.max(1, self.total_pages - 1)
-        if BD.mirroredUILayout() then pos = 1 - pos end
-        local ty = y + math.floor((self.height - h) / 2)
-        AAPaint.fillPill(bb, x + left, ty, w, h, SUIStyle.COLOR.track, 255)
-        AAPaint.fillPill(bb, x + left + math.floor((w - thumb_w) * pos + 0.5), ty,
-            thumb_w, h, SUIStyle.COLOR.text_primary, 255)
+    -- Page of the dot at offset `x` from the left edge of the widget, nil
+    -- beside the dots.
+    function _PageDotsClass:pageAt(x)
+        local left, pitch = self:layout(dotSize())
+        return left and PageNav.dotAt(x - left, pitch, self.current_page, self.total_pages)
     end
-    return _PageTrackClass
+    function _PageDotsClass:paintTo(bb, x, y)
+        local dot         = dotSize()
+        local left, pitch = self:layout(dot)
+        if not left then return end
+        PageNav.paintDots(bb, x + left, y, self.height, {
+            page = self.current_page, total = self.total_pages, dot = dot, pitch = pitch,
+            current = SUIStyle.accent(SUIStyle.COLOR.text_primary), other = SUIStyle.COLOR.text_dim,
+        })
+    end
+    return _PageDotsClass
 end
 
 -- True when the current screen shows the action button (root screen only).
@@ -1879,10 +1893,11 @@ function SUIWindow:_buildCornerButton(spec, inner_h, bar_h, side, left_x)
     return btn
 end
 
+-- Page bar: the page dots with the page count below them.
 function SUIWindow:_buildPageBar(total_pages)
-    local TRACK_H = SZ(Screen:scaleBySize(28))
+    local DOTS_H  = SZ(Screen:scaleBySize(28))
     local LABEL_H = SZ(Screen:scaleBySize(18))
-    local total_h = LABEL_H + TRACK_H
+    local total_h = LABEL_H + DOTS_H
 
     if total_pages <= 1 then
         if self:_hasCornerBtn() then
@@ -1891,65 +1906,57 @@ function SUIWindow:_buildPageBar(total_pages)
         return VerticalSpan:new{ width = 0 }
     end
 
-    local label_face = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_CAPTION))
-    local label_text = TextWidget:new{
+    local win   = self
+    local label = TextWidget:new{
         text    = T(_("Page %1 of %2"), self._current_page, total_pages),
-        face    = label_face,
+        face    = Font:getFace(SUIStyle.FACE_REGULAR, SZ(SUIStyle.FS_CAPTION)),
         fgcolor = SUIStyle.COLOR.text_primary,
     }
-    local label_centered = CenterContainer:new{
-        dimen = Geom:new{ w = self._inner_w, h = LABEL_H },
-        [1]   = label_text,
-    }
-
-    local win   = self
-    local track = SUIWindow._pageTrackClass():new{
+    local dots  = SUIWindow._pageDotsClass():new{
         current_page = self._current_page,
         total_pages  = total_pages,
         width        = self._inner_w,
-        height       = TRACK_H,
+        height       = DOTS_H,
+        label_w      = label:getSize().w,
         -- The corner buttons are built after this bar.
         corner_rects = function() return win._corner_btn_rects end,
     }
 
-    local stacked = VerticalGroup:new{
-        align = "center",
-        track,
-        label_centered,
+    local label_row = CenterContainer:new{
+        dimen = Geom:new{ w = self._inner_w, h = LABEL_H },
+        [1]   = label,
     }
-    stacked.dimen = Geom:new{ w = self._inner_w, h = total_h }
+    -- The page count stays centred under the dots.
+    function label_row:paintTo(bb, x, y)
+        local center = dots:room()
+        CenterContainer.paintTo(self, bb, x + math.floor(center - dots.width / 2), y)
+    end
+    local content = VerticalGroup:new{ align = "center", dots, label_row }
 
     if not Device:isTouchDevice() then
-        return stacked
+        return content
     end
 
     local bar = InputContainer:new{
         dimen = Geom:new{ w = self._inner_w, h = total_h },
-        [1]   = stacked,
+        [1]   = content,
     }
     bar.ges_events = {
-        TapTrack   = { GestureRange:new{ ges = "tap",   range = function() return bar.dimen end } },
-        SwipeTrack = { GestureRange:new{ ges = "swipe", range = function() return bar.dimen end } },
+        TapDots   = { GestureRange:new{ ges = "tap",   range = function() return bar.dimen end } },
+        SwipeDots = { GestureRange:new{ ges = "swipe", range = function() return bar.dimen end } },
     }
-    function bar:onTapTrack(_, ges)
-        if not self.dimen then return false end
-        if ges.pos.y >= self.dimen.y + TRACK_H then return false end
-        -- Taps on a corner button belong to the button, not to the track.
-        local pad = SZ(Screen:scaleBySize(20))
-        for _i, rect in ipairs(win._corner_btn_rects or {}) do
-            local abs_x = self.dimen.x + rect.x
-            if ges.pos.x >= abs_x - pad and ges.pos.x <= abs_x + rect.w + pad then
-                return false
-            end
-        end
-        local idx = track:pageAt(ges.pos.x - self.dimen.x)
-        if idx ~= win._current_page then
-            win._current_page = idx
+    function bar:onTapDots(_, ges)
+        if ges.pos.y >= self.dimen.y + DOTS_H then return false end
+        -- A tap beside the dots may belong to a corner button.
+        local page = dots:pageAt(ges.pos.x - self.dimen.x)
+        if not page then return false end
+        if page ~= win._current_page then
+            win._current_page = page
             win:_repaint()
         end
         return true
     end
-    function bar:onSwipeTrack(_, ges) return win:_swipePage(ges) end
+    function bar:onSwipeDots(_, ges) return win:_swipePage(ges) end
 
     return bar
 end

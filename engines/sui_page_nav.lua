@@ -9,6 +9,10 @@
 -- glyphs, so they blend with whatever surface they sit on. buildPager adds
 -- the indicator text between them. buildProgressBar draws the current page
 -- as a read-only bar.
+--
+-- Page dots: dotWindow picks the pages a row of dots stands for, paintDots draws
+-- the row and dotAt finds the page under a tap. buildDots wraps them in a
+-- read-only widget.
 
 local BD              = require("ui/bidi")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -54,6 +58,73 @@ function M.swipeDelta(ges)
     end
     if dir == "west" then return 1 end
     if dir == "east" then return -1 end
+end
+
+-- Most dots a row of page dots shows (see dotWindow).
+local MAX_DOTS = 10
+
+-- Pages that a row of at most MAX_DOTS page dots stands for when page `page` of
+-- `total` is on display. Past the first pages the current one is the dot before
+-- the last, until the last page is in the row.
+-- Returns the page of the first dot, the number of dots, and whether there are
+-- pages before the first dot and after the last one.
+function M.dotWindow(page, total)
+    local count = math.min(total, MAX_DOTS)
+    local first = math.max(1, math.min(page - count + 2, total - count + 1))
+    return first, count, first > 1, first + count - 1 < total
+end
+
+-- Paints the row of page dots inside the `h` pixels from `y`, its left edge at
+-- `x`, along the reading direction. A dot at an end of the row is small when
+-- there are more pages past it. `o`:
+--   page, total    current page and page count (1-based)
+--   dot, pitch     diameter of a dot and width of its slot
+--   current, other colours of the current page's dot and of the rest
+--   other_alpha    0-255 ink of the rest (default 255)
+function M.paintDots(bb, x, y, h, o)
+    local first, count, more_before, more_after = M.dotWindow(o.page, o.total)
+    local mirrored = BD.mirroredUILayout()
+    local inset    = math.max(1, math.floor(o.dot * 0.22 + 0.5))
+    local left     = x + math.floor((o.pitch - o.dot) / 2)
+    local top      = y + math.floor((h - o.dot) / 2)
+    for i = 1, count do
+        local slot    = mirrored and count - i or i - 1
+        local small   = i == 1 and more_before or i == count and more_after
+        local trim    = small and inset or 0
+        local size    = o.dot - 2 * trim
+        local on_page = first + i - 1 == o.page
+        AAPaint.fillPill(bb, left + slot * o.pitch + trim, top + trim, size, size,
+            on_page and o.current or o.other, on_page and 255 or o.other_alpha or 255)
+    end
+end
+
+-- Page of the dot at offset `x` from the left edge of a row of dots `pitch`
+-- apart, nil beside the row.
+function M.dotAt(x, pitch, page, total)
+    local first, count = M.dotWindow(page, total)
+    local slot = math.floor(x / pitch)
+    if slot < 0 or slot >= count then return nil end
+    return first + (BD.mirroredUILayout() and count - 1 - slot or slot)
+end
+
+local PageDots = Widget:extend{
+    height = 0,
+    look   = nil, -- what to paint (see paintDots)
+}
+
+function PageDots:getSize()
+    local _first, count = M.dotWindow(self.look.page, self.look.total)
+    return Geom:new{ w = count * self.look.pitch, h = self.height }
+end
+
+function PageDots:paintTo(bb, x, y)
+    M.paintDots(bb, x, y, self.height, self.look)
+end
+
+-- Builds a read-only row of page dots `h` tall; `look` is the table of
+-- paintDots.
+function M.buildDots(h, look)
+    return PageDots:new{ height = h, look = look }
 end
 
 -- Chevron `glyph` in a `w` x `h` tap area, dimmed and inert unless `enabled`;

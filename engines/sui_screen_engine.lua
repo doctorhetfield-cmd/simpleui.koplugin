@@ -54,6 +54,7 @@ local Registry         = require("modules/sui_moduleregistry")
 local SUISettings = require("infra/sui_store")
 local Event            = require("ui/event")
 local Focus            = require("engines/sui_focus")
+local PageNav          = require("engines/sui_page_nav")
 local Screen           = Device.screen
 local UI               = require("infra/sui_core")
 local Bottombar        = require("screens/sui_bottombar")
@@ -148,7 +149,8 @@ local DotWidget = _BaseWidget:extend{
 }
 
 function DotWidget:getSize()
-    return Geom:new{ w = self.total_pages * self.touch_w, h = self.bar_h }
+    local _first, count = PageNav.dotWindow(self.current_page, self.total_pages)
+    return Geom:new{ w = count * self.touch_w, h = self.bar_h }
 end
 
 -- Pill behind the dots, in the surface of the pagination bar (tone, opacity and
@@ -158,7 +160,7 @@ function DotWidget:_paintPill(bb, x, y, surface)
     if surface.strength <= 0 and surface.border_sz <= 0 then return end
     local pill_x = x + math.floor((self.touch_w - self.pill_h) / 2)
     local pill_y = y + math.floor((self.bar_h - self.pill_h) / 2)
-    local pill_w = (self.total_pages - 1) * self.touch_w + self.pill_h
+    local pill_w = self:getSize().w - self.touch_w + self.pill_h
     Backdrop.paintSurface(bb, pill_x, pill_y, pill_w, self.pill_h, surface, math.floor(self.pill_h / 2))
 end
 
@@ -167,17 +169,10 @@ function DotWidget:paintTo(bb, x, y)
     self:_paintPill(bb, x, y, surface)
     local active, inactive = Backdrop.contentColors(surface, _getDotInactive())
     active = Backdrop.accentOn(surface) or active
-    local dot_r = math.floor(self.dot_size / 2)
-    local cy    = y + math.floor(self.bar_h / 2)
-    local tw    = self.touch_w
-    for i = 1, self.total_pages do
-        local cx = x + (i - 1) * tw + math.floor(tw / 2)
-        if i == self.current_page then
-            bb:paintCircle(cx, cy, dot_r, active)
-        else
-            bb:paintCircle(cx, cy, dot_r, inactive)
-        end
-    end
+    PageNav.paintDots(bb, x, y, self.bar_h, {
+        page = self.current_page, total = self.total_pages, dot = self.dot_size, pitch = self.touch_w,
+        current = active, other = inactive,
+    })
 end
 
 -- ScreenEngine is the module's public API (ScreenEngine._open, style
@@ -631,11 +626,9 @@ local function buildDotFooter(goto_fn)
     }
     function bar_input:onTapDot(_args, ges)
         if not (ges and ges.pos) then return true end
-        local total_w  = dot_widget.total_pages * TOUCH_W
-        local bar_left = math.floor((Screen:getWidth() - total_w) / 2)
-        local tapped   = math.floor((ges.pos.x - bar_left) / TOUCH_W) + 1
-        tapped = math.max(1, math.min(tapped, dot_widget.total_pages))
-        goto_fn(tapped)
+        local page = PageNav.dotAt(ges.pos.x - self.dimen.x, TOUCH_W,
+            dot_widget.current_page, dot_widget.total_pages)
+        if page then goto_fn(page) end
         return true
     end
     function bar_input:onSwipeDot(_args, ges)
@@ -662,7 +655,6 @@ local function buildDotFooter(goto_fn)
         widget     = centred,
         dot_widget = dot_widget,
         bar_input  = bar_input,
-        touch_w    = TOUCH_W,
     }
 end
 
@@ -1771,10 +1763,9 @@ function ScreenWidget:_updateFooter(current_page, total_pages)
     if use_dots then
         local fd      = self._footer_dot
         local dw      = fd.dot_widget
-        local total_w = total_pages * fd.touch_w
         dw.current_page       = current_page
         dw.total_pages        = total_pages
-        fd.bar_input.dimen.w  = total_w
+        fd.bar_input.dimen.w  = dw:getSize().w
         fd.bar_input.dimen.h  = dw.bar_h
         fd.widget.dimen.w     = sw
         footer_bc[1]          = fd.widget
