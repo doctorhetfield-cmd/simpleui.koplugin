@@ -3,11 +3,12 @@
 --
 -- Single responsibility: fetch all numeric stats needed by reading_stats and
 -- reading_goals in the minimum number of DB roundtrips, cache the result for
--- the current calendar day, and expose a single invalidate() entry point.
+-- the current day, and expose a single invalidate() entry point.
 -- Consumers read ctx.stats.* — they contain no DB or cache logic of their own.
 --
--- DB source: page_stat_data (base table) instead of the page_stat VIEW, so
--- SQLite can use the start_time index to bound each scan to its window.
+-- DB source: page_stat_data (base table), so SQLite can use the start_time
+-- index to bound each scan to its window. Pages read come from the ledger,
+-- which counts them on the page_stat view.
 --
 -- DB roundtrips per cold-cache call: one ledger read (one-row tracking check
 --   plus today's rows). Every window and the streak are built from its
@@ -24,20 +25,23 @@ local Config = require("infra/sui_config")
 local BookStatus = require("infra/sui_book_status")
 local Perf   = require("infra/sui_perf")
 local Finished = require("infra/stats/sui_stats_finished")
+local Clock  = require("infra/stats/sui_stats_clock")
 
 local SP = {}
 
 -- ---------------------------------------------------------------------------
 -- Cache
 -- ---------------------------------------------------------------------------
--- Keyed by calendar day ("YYYY-MM-DD"). Invalidated by SP.invalidate(),
+-- Keyed by day and start of the day (Clock.key()). Invalidated by SP.invalidate(),
 -- called from:
 --   • main.lua:onCloseDocument   (after a reading session)
 --   • module_reading_goals       (after goal thresholds change)
--- The day key handles midnight rollover without an explicit call.
+-- The key handles a new day, and another start of the day, without an explicit
+-- call. The finished books follow the calendar date instead: the result carries
+-- the one they were counted on (_books_day).
 
 local _cache     = nil   -- the stats table
-local _cache_day = nil   -- "YYYY-MM-DD" when the cache was built
+local _cache_day = nil   -- Clock.key() when the cache was built
 local _db_stamp  = nil   -- statistics DB change token taken before _cache's queries ran
 local _books_dirty = false -- finished-book counts changed since _cache was built
 
@@ -130,8 +134,8 @@ end
 -- Days of the recent finished-book count (books_recent), today included.
 SP.RECENT_BOOK_DAYS = 30
 
--- First day ("YYYY-MM-DD") of the recent finished-book count, for the date `t`
--- (os.date("*t")). Anchored at noon so that a DST change cannot move a day.
+-- First day ("YYYY-MM-DD") of the recent finished-book count, for the calendar
+-- date `t` (os.date("*t")). Anchored at noon so that a DST change cannot move a day.
 local function recentSince(t)
     return os.date("%Y-%m-%d", os.time{
         year = t.year, month = t.month, day = t.day - (SP.RECENT_BOOK_DAYS - 1), hour = 12 })
@@ -159,7 +163,7 @@ end
 --   week_date     — Monday of the current calendar week ("This week" card).
 --   rolling7_date — today minus 6 full days ("avg 7 days" card). Must stay a
 --     true trailing window, independent of week_date.
--- Dates are computed by SP.periodTotals() from a single os.date("*t") table.
+-- Dates are computed by SP.periodTotals() from the date fields of a single table.
 -- ---------------------------------------------------------------------------
 local function timeSeriesFromLedger(snap, today_str, week_date, rolling7_date, month_date, year_str)
     local r = {
@@ -199,9 +203,9 @@ local function timeSeriesFromLedger(snap, today_str, week_date, rolling7_date, m
     return r
 end
 
---- Time series of the ledger snapshot `snap` for the day `t` (os.date("*t")):
---- today, the calendar week from Monday, the last 7 days and the month. Shared
---- by SP.get() and the Reading Insights window.
+--- Time series of the ledger snapshot `snap` for the day `t`, the date fields of
+--- Clock.now(): today, the calendar week from Monday, the last 7 days and the
+--- month. Shared by SP.get() and the Reading Insights window.
 function SP.periodTotals(snap, t)
     -- Dates built from the date fields at noon, so no DST change, even one at
     -- midnight, can move them to another day.
@@ -432,7 +436,7 @@ end
 -- newer; a failed query is cached for the day too, so an unsupported SQLite
 -- costs one attempt, not one per refresh.
 --
--- Cached for the calendar day, like the time series, and dropped by the same
+-- Cached for the day, like the time series, and dropped by the same
 -- invalidations. Computed on demand: only when a card that shows a record is
 -- selected.
 local RECORDS_WINDOW_DAYS = 90
@@ -440,7 +444,7 @@ local SESSION_GAP_SECS    = 600
 local SESSION_MIN_SECS    = 60
 
 local _records     = nil   -- the records table, or false when the query failed
-local _records_day = nil   -- "YYYY-MM-DD" when _records was built
+local _records_day = nil   -- Clock.key() when _records was built
 
 local function fetchSessionRecords(conn, since)
     local records = { sessions = 0, longest_secs = 0, avg_secs = 0, pages_per_hour = 0 }
@@ -482,7 +486,7 @@ end
 --- query failed. The same table is returned until the cache is invalidated.
 function SP.getSessionRecords(db_conn)
     if not db_conn then return nil end
-    local today = os.date("%Y-%m-%d")
+    local today = Clock.key()
     if _records_day ~= today then
         _records     = fetchSessionRecords(db_conn, os.time() - RECORDS_WINDOW_DAYS * 86400)
         _records_day = today
@@ -495,19 +499,19 @@ end
 -- back. Cached per day, dropped by SP.invalidate().
 -- ---------------------------------------------------------------------------
 local _year_ago     = nil   -- the result, or false when nothing was read
-local _year_ago_day = nil   -- "YYYY-MM-DD" when _year_ago was built
+local _year_ago_day = nil   -- Clock.key() when _year_ago was built
 
 local function fetchYearAgo(conn)
-    local from, to = require("infra/stats/sui_stats_year_ago").window(os.time())
+    local from, to = require("infra/stats/sui_stats_year_ago").window(Clock.now())
     local result = false
     local ok, err = pcall(function()
         local rw = conn:exec(string.format([[
             SELECT b.title, b.authors, SUM(p.duration),
-                   COUNT(DISTINCT date(p.start_time, 'unixepoch', 'localtime'))
+                   COUNT(DISTINCT %s)
             FROM page_stat_data p JOIN book b ON b.id = p.id_book
             WHERE p.start_time >= %d AND p.start_time < %d AND p.duration > 0
             GROUP BY p.id_book ORDER BY SUM(p.duration) DESC LIMIT 1;
-        ]], from, to))
+        ]], Clock.sqlDay("p.start_time"), from, to))
         if not (rw and rw[1] and rw[1][1]) then return end
         -- The statistics plugin stores "N/A" for a book without authors.
         local authors = tostring(rw[2] and rw[2][1] or "")
@@ -529,7 +533,7 @@ end
 --- { title, authors, secs, days }, false when nothing was read then. Returns nil
 --- when the day is not cached and there is no DB connection, or the query failed.
 function SP.getYearAgo(db_conn)
-    local today = os.date("%Y-%m-%d")
+    local today = Clock.key()
     if _year_ago_day ~= today then
         if not db_conn then return nil end
         local found = fetchYearAgo(db_conn)
@@ -546,7 +550,7 @@ end
 -- dropped by SP.invalidate() / SP.invalidateTimeSeries().
 -- ---------------------------------------------------------------------------
 local _charts     = nil   -- the chart table, or false when the queries failed
-local _charts_day = nil   -- "YYYY-MM-DD" when _charts was built
+local _charts_day = nil   -- Clock.key() when _charts was built
 
 local function dropChartData()
     _charts_day = nil
@@ -555,7 +559,7 @@ local function dropChartData()
 end
 
 -- The days before today never change during a session, so their share of the
--- chart data is kept in the settings store and rebuilt once per calendar day;
+-- chart data is kept in the settings store and rebuilt once a day;
 -- every refresh only queries today. SP.invalidate() (a full reset) drops it.
 local _CHART_HISTORY_KEY = "simpleui_chart_history_v1"
 
@@ -572,17 +576,17 @@ end
 
 -- Returns { day, days = { ["YYYY-MM-DD"] = secs }, by_hour = [weekday][hour] }
 -- for the days up to yesterday, or nil plus the fatal flag when a query failed.
-local function chartHistory(conn, today_str, days_start, hour_start, yesterday)
+local function chartHistory(conn, day_key, days_start, hour_start, yesterday)
     local SUIStore = _getSUIStore()
     if SUIStore then
         local ok, stored = pcall(SUIStore.readSetting, SUIStore, _CHART_HISTORY_KEY)
-        if ok and type(stored) == "table" and stored.day == today_str and stored.days then return stored end
+        if ok and type(stored) == "table" and stored.day == day_key and stored.days then return stored end
     end
     local HD = require("infra/stats/sui_stats_heatmap")
     local days, fatal_daily = HD.getDailyReadingData(days_start, yesterday, conn)
     local by_hour, fatal_hour = HD.getWeekdayHourReadingData(hour_start, yesterday, conn)
     if fatal_daily or fatal_hour then return nil, true end
-    local history = { day = today_str, days = days, by_hour = by_hour }
+    local history = { day = day_key, days = days, by_hour = by_hour }
     if SUIStore and SUIStore.setNoFlush then
         pcall(SUIStore.setNoFlush, SUIStore, _CHART_HISTORY_KEY, history)
     end
@@ -591,7 +595,7 @@ end
 
 local function fetchChartData(conn)
     local HD = require("infra/stats/sui_stats_heatmap")
-    local t = os.date("*t")
+    local t = os.date("*t", Clock.now())
     local monday_offset = (t.wday - 2) % 7   -- t.wday: 1 = Sunday
     -- Noon-anchored so that a DST change cannot move a day.
     local function weekDay(i)
@@ -602,7 +606,7 @@ local function fetchChartData(conn)
     local hour_start = HD.getWeekBlockRange(HD.HOUR_CHART_WEEKS, 0)
     local days_start = weekDay(-7 * (HD.HEAT_WEEKS - 1))
 
-    local history = chartHistory(conn, os.date("%Y-%m-%d", today), days_start, hour_start, yesterday)
+    local history = chartHistory(conn, Clock.key(), days_start, hour_start, yesterday)
     if not history then return false end
     local daily_today, fatal_daily = HD.getDailyReadingData(today, today, conn)
     local hour_today, fatal_hour = HD.getWeekdayHourReadingData(today, today, conn)
@@ -640,7 +644,7 @@ end
 --- is returned until the cache is invalidated.
 function SP.getChartData(db_conn)
     if not db_conn then return nil end
-    local today = os.date("%Y-%m-%d")
+    local today = Clock.key()
     if _charts_day ~= today then
         _charts     = fetchChartData(db_conn)
         _charts_day = today
@@ -654,16 +658,16 @@ end
 -- Cached per day and dropped by SP.invalidate() / SP.invalidateTimeSeries().
 -- ---------------------------------------------------------------------------
 local _year     = nil   -- the year table, or false when the query failed
-local _year_day = nil   -- "YYYY-MM-DD" when _year was built
+local _year_day = nil   -- Clock.key() when _year was built
 
 -- Seconds read per month of the year up to yesterday, kept in the settings
--- store and rebuilt once per calendar day, so a refresh only queries today.
+-- store and rebuilt once a day, so a refresh only queries today.
 -- Nil when a query failed.
-local function yearHistory(conn, t, today_str)
+local function yearHistory(conn, t, day_key)
     local SUIStore = _getSUIStore()
     if SUIStore then
         local ok, stored = pcall(SUIStore.readSetting, SUIStore, _YEAR_HISTORY_KEY)
-        if ok and type(stored) == "table" and stored.day == today_str and type(stored.months) == "table" then
+        if ok and type(stored) == "table" and stored.day == day_key and type(stored.months) == "table" then
             return stored.months
         end
     end
@@ -680,15 +684,15 @@ local function yearHistory(conn, t, today_str)
         months = HD.monthTotals(daily, t.year)
     end
     if SUIStore and SUIStore.setNoFlush then
-        pcall(SUIStore.setNoFlush, SUIStore, _YEAR_HISTORY_KEY, { day = today_str, months = months })
+        pcall(SUIStore.setNoFlush, SUIStore, _YEAR_HISTORY_KEY, { day = day_key, months = months })
     end
     return months
 end
 
 local function fetchYearData(conn)
     local HD = require("infra/stats/sui_stats_heatmap")
-    local t = os.date("*t")
-    local months = yearHistory(conn, t, os.date("%Y-%m-%d"))
+    local t = os.date("*t", Clock.now())
+    local months = yearHistory(conn, t, Clock.key())
     if not months then return false end
     local today = os.time{ year = t.year, month = t.month, day = t.day, hour = 12 }
     local daily_today, fatal = HD.getDailyReadingData(today, today, conn)
@@ -704,7 +708,7 @@ end
 --- same table is returned until the cache is invalidated.
 function SP.getYearData(db_conn)
     if not db_conn then return nil end
-    local today = os.date("%Y-%m-%d")
+    local today = Clock.key()
     if _year_day ~= today then
         _year     = fetchYearData(db_conn)
         _year_day = today
@@ -719,7 +723,7 @@ end
 -- SP.invalidateTimeSeries() / SP.invalidateBooks().
 -- ---------------------------------------------------------------------------
 local _activity     = {}    -- year -> the activity table
-local _activity_day = nil   -- "YYYY-MM-DD" when _activity was built
+local _activity_day = nil   -- Clock.key() when _activity was built
 
 local function fetchYearActivity(snap, year)
     local months = snap:monthTotals(year)
@@ -734,7 +738,7 @@ local function fetchYearActivity(snap, year)
     for m = 1, 12 do
         total_books, total_pages = total_books + books[m], total_pages + pages[m]
     end
-    local current = os.date("*t")
+    local current = os.date("*t", Clock.now())
     return { books = books, pages = pages, month = year == current.year and current.month or 12,
              total_books = total_books, total_pages = total_pages }
 end
@@ -746,29 +750,28 @@ end
 --- same table is returned until the cache is invalidated.
 function SP.getYearActivity(snap, year)
     if not snap then return nil end
-    local today = os.date("%Y-%m-%d")
+    local today = Clock.key()
     if _activity_day ~= today then
         _activity     = {}
         _activity_day = today
     end
-    year = year or tonumber(os.date("%Y"))
+    year = year or tonumber(os.date("%Y", Clock.now()))
     if _activity[year] == nil then _activity[year] = fetchYearActivity(snap, year) end
     return _activity[year]
 end
 
 -- Partial-invalidation flag, declared here so SP.get(), SP.invalidate() and
 -- SP.invalidateTimeSeries() all close over the same local.
---   _streak_cache_valid: set when the streak is known-unchanged; consumed and
---     cleared by SP.get(). (_books_dirty, declared with the cache, is the
+--   _streak_day: Clock.key() of the day the cached streak is known-unchanged
+--     on, else nil; consumed by SP.get(). (_books_dirty, declared with the cache, is the
 --     equivalent for the book counts.)
-local _streak_cache_valid = false
+local _streak_day = nil
 
 -- ---------------------------------------------------------------------------
--- SP.get(db_conn, year_str, needs_books) — main entry point.
+-- SP.get(db_conn, needs_books) — main entry point.
 --
 -- db_conn:     shared ljsqlite3 connection from ctx.db_conn (may be nil if
 --              the DB is unavailable; returns a zero-filled table then).
--- year_str:    current year as a string, e.g. "2025" — pass ctx.year_str.
 -- needs_books: when true, fills books_year/books_total/books_months/
 --              books_recent (the last SP.RECENT_BOOK_DAYS days, today included)
 --              from the finished-books ledger. Pass false when no active module
@@ -777,18 +780,20 @@ local _streak_cache_valid = false
 -- Returns a table; sets result.db_conn_fatal = true on a fatal DB error
 -- (caller should propagate to ctx.db_conn_fatal).
 -- ---------------------------------------------------------------------------
-function SP.get(db_conn, year_str, needs_books)
+function SP.get(db_conn, needs_books)
     if needs_books == nil then needs_books = true end
-    local now         = os.time()
-    local t           = os.date("*t", now)
-    local today_str   = string.format("%04d-%02d-%02d", t.year, t.month, t.day)
+    local day_key     = Clock.key()
+    local t           = os.date("*t", Clock.now())
+    local today_str   = Clock.today()
+    local books_t     = os.date("*t")
+    local books_day   = os.date("%Y-%m-%d")
 
-    -- Cache hit: same calendar day. When needs_books=true, the cache must
-    -- also carry up-to-date books data — books_total > 0 isn't a reliable
+    -- Cache hit: same day. When needs_books=true, the cache must
+    -- also carry the books data of this calendar date — books_total > 0 isn't a reliable
     -- sentinel for a user with zero finished books, so completeness is
     -- tracked with the explicit `_has_books` flag instead.
-    if _cache and _cache_day == today_str then
-        if not needs_books or (_cache._has_books and not _books_dirty) then
+    if _cache and _cache_day == day_key then
+        if not needs_books or (_cache._has_books and _cache._books_day == books_day and not _books_dirty) then
             return _cache
         end
         -- DB fields are already correct; only the book counts need to run.
@@ -812,10 +817,10 @@ function SP.get(db_conn, year_str, needs_books)
             books_total   = 0,
             db_conn_fatal = _cache.db_conn_fatal,
             _has_books    = true,
-            _books_day    = today_str,
+            _books_day    = books_day,
             _changed      = { timeseries = false, streak = false, books = true },
         }
-        local by, bt, bm, br = Finished.countFinishedBooks(year_str or tostring(t.year), recentSince(t))
+        local by, bt, bm, br = Finished.countFinishedBooks(tostring(books_t.year), recentSince(books_t))
         result.books_year   = by
         result.books_total  = bt
         result.books_months = bm
@@ -825,7 +830,7 @@ function SP.get(db_conn, year_str, needs_books)
         return result
     end
 
-    -- The last STREAK_DOTS_DAYS calendar days, oldest first. Anchored at noon so
+    -- The last STREAK_DOTS_DAYS days, oldest first. Anchored at noon so
     -- that a DST change cannot move a day.
     local streak_week_dates = {}
     for i = 1, STREAK_DOTS_DAYS do
@@ -834,7 +839,8 @@ function SP.get(db_conn, year_str, needs_books)
     end
     -- _changed tells consumers which categories were re-fetched this call, so
     -- updateStats() can skip rebuilding cards whose data is unchanged.
-    local streak_carried = _streak_cache_valid
+    local streak_carried = _streak_day == day_key
+    _streak_day = nil
 
     local result = {
         today_secs    = 0,
@@ -895,13 +901,12 @@ function SP.get(db_conn, year_str, needs_books)
             end
             Perf.mark("stats: freeze time done")
 
-            if _streak_cache_valid then
+            if streak_carried then
                 -- Streak only changes on the first session of a new day;
                 -- for later sessions the same day, reuse the cached value.
                 result.streak      = (_cache and _cache.streak) or 0
                 result.streak_week = _cache and _cache.streak_week
                 result.longest_streak = _cache and _cache.longest_streak
-                _streak_cache_valid = false
             else
                 local active = snap and activeDaysOf(snap)
                 result.streak, result.streak_week = fetchStreak(active, today_str, streak_week_dates)
@@ -928,7 +933,7 @@ function SP.get(db_conn, year_str, needs_books)
     local previous = _cache
     if needs_books then
         Perf.mark("stats: before finished books")
-        local by, bt, bm, br = Finished.countFinishedBooks(year_str or tostring(t.year), recentSince(t))
+        local by, bt, bm, br = Finished.countFinishedBooks(tostring(books_t.year), recentSince(books_t))
         Perf.mark("stats: finished books done")
         result.books_year   = by
         result.books_total  = bt
@@ -938,9 +943,9 @@ function SP.get(db_conn, year_str, needs_books)
             and previous.books_year == by and previous.books_total == bt
             and previous.books_recent == br and sameMonths(previous.books_months, bm))
         result._has_books = true
-        result._books_day = today_str
+        result._books_day = books_day
         _books_dirty = false
-    elseif previous and previous._books_day == today_str and not _books_dirty then
+    elseif previous and previous._books_day == books_day and not _books_dirty then
         -- Counted earlier today and unchanged since: carried over.
         result.books_year   = previous.books_year
         result.books_total  = previous.books_total
@@ -948,7 +953,7 @@ function SP.get(db_conn, year_str, needs_books)
         result.books_recent = previous.books_recent
         result._changed.books = false
         result._has_books = true
-        result._books_day = today_str
+        result._books_day = books_day
     else
         -- Not counted: the last known counts only feed the cold-start
         -- snapshot, and a later needs_books=true call counts them.
@@ -960,7 +965,7 @@ function SP.get(db_conn, year_str, needs_books)
     end
 
     _cache     = result
-    _cache_day = today_str
+    _cache_day = day_key
     _db_stamp  = queries_ok and db_stamp or nil
     _persistStaleStats(result)
     Perf.mark("stats: persist done")
@@ -979,7 +984,7 @@ function SP.prewarm()
             local SF = _getStreakFreeze()
             if snap then
                 local frozen = SF and SF.getFrozenDatesInRange and SF.getFrozenDatesInRange(nil, nil) or {}
-                longestStreak(snap, activeDaysOf(snap), frozen, os.date("%Y-%m-%d"), 0)
+                longestStreak(snap, activeDaysOf(snap), frozen, Clock.today(), 0)
             end
         end)
         conn:close()
@@ -1002,7 +1007,7 @@ function SP.invalidate(keep_status_counts)
     _activity_day       = nil
     dropChartData()
     dropChartHistory()
-    _streak_cache_valid = false
+    _streak_day = nil
     if not keep_status_counts then SP.invalidateStatusCounts() end
 end
 
@@ -1012,7 +1017,7 @@ end
 -- finished-book counts are only recomputed when SP.invalidateBooks() flagged
 -- them.
 --
--- Streak is preserved too, but only within the same calendar day the cache
+-- Streak is preserved too, but only within the same day the cache
 -- was built on — the streak can only change on the first session of a new
 -- day, so any later close that day is a safe no-op to skip.
 -- ---------------------------------------------------------------------------
@@ -1022,8 +1027,8 @@ function SP.invalidateTimeSeries()
     _activity_day = nil
     dropChartData()
     if not _cache then return end
-    _streak_cache_valid = _cache_day == os.date("%Y-%m-%d") and _cache.today_secs > 0
-    _cache_day          = nil
+    _streak_day = _cache_day == Clock.key() and _cache.today_secs > 0 and _cache_day or nil
+    _cache_day  = nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -1047,8 +1052,8 @@ end
 -- ---------------------------------------------------------------------------
 function SP.invalidateStreak()
     if not _cache then return end
-    _streak_cache_valid = false
-    _cache_day          = nil
+    _streak_day = nil
+    _cache_day  = nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -1088,9 +1093,7 @@ end
 --- The cached statistics when they were built today, nil otherwise. No DB
 --- access and no disk read: for callers that only show what is already there.
 function SP.getToday()
-    local t = os.date("*t")
-    local today = string.format("%04d-%02d-%02d", t.year, t.month, t.day)
-    return _cache_day == today and _cache or nil
+    return _cache_day == Clock.key() and _cache or nil
 end
 
 -- Book counts cached here follow every change to the finished-books ledger,

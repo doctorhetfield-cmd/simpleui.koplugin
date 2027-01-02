@@ -22,6 +22,7 @@ local InsightsCharts  = require("screens/insights/sui_insights_charts")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Common          = require("screens/stats/sui_stats_common")
 local Data            = require("screens/insights/sui_insights_data")
+local Clock           = require("infra/stats/sui_stats_clock")
 local DayScreen       = require("screens/stats/sui_day_screen")
 
 local M = {}
@@ -32,8 +33,8 @@ local function _riMonthlyChart(inner_w, monthly_data, value_key, selected_year, 
     SZ = SZ or UI.SZ
     if not monthly_data or #monthly_data == 0 then return VerticalGroup:new{} end
 
-    local current_year  = tonumber(os.date("%Y"))
-    local current_month = os.date("%Y-%m")
+    local current_year  = tonumber(os.date("%Y", Clock.now()))
+    local current_month = os.date("%Y-%m", Clock.now())
 
     local peak = 1
     for _, m in ipairs(monthly_data) do
@@ -180,7 +181,7 @@ function M.show(opts)
         end
 
         section(_("Today"))
-        local open_today = today.seconds > 0 and function() openDay(os.date("%Y-%m-%d")) end or nil
+        local open_today = today.seconds > 0 and function() openDay(Clock.today()) end or nil
         category(_("Today"), { tiles{
             { icon = "clock", label = _("Total time"), value = timeStr(today.seconds), on_tap = open_today },
             { icon = "page",  label = _("Pages read"), value = Data.fmtCount(today.pages), on_tap = open_today },

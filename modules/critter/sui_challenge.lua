@@ -3,19 +3,21 @@
 -- proposes in the conversation and checks when the statistics arrive. The rules
 -- are pure; only Challenge.read / write touch the settings.
 --
--- A state is { day, kind, target?, hour?, base_secs, base_pages, at, started_at?,
--- done, credited }:
+-- A state is { day, kind, target?, hour?, base_day?, base_secs, base_pages, at,
+-- started_at?, done, credited }:
 --   day          day of the acceptance ("YYYY-MM-DD"); the challenge ends with it
 --   kind         "minutes" | "pages" | "streak" | "before"
 --   target       minutes or pages to read after the acceptance (minutes, pages)
 --   hour         hour (0-23) a session must start before (before)
+--   base_day     day of the statistics when it was accepted; once another starts,
+--                today's figures count from zero
 --   base_secs    today's reading seconds when it was accepted
 --   base_pages   today's pages when it was accepted
 --   at           time of the acceptance
 --   started_at   earliest start of a session after the acceptance (before)
 --   done         the goal was met
 --   credited     the mood and the reaction for meeting it were given
--- `stats` is { today_secs?, today_pages?, streak?, daily_goal_secs? }, the
+-- `stats` is { stats_day?, today_secs?, today_pages?, streak?, daily_goal_secs? }, the
 -- homonymous facts of the module (sui_phrases.lua). Every function returns a new
 -- table and leaves its argument alone.
 
@@ -115,7 +117,7 @@ end
 function Challenge.accepted(offer, stats, now)
     return {
         day = today(now), kind = offer.kind, target = offer.target, hour = offer.hour,
-        base_secs = stats.today_secs or 0, base_pages = stats.today_pages or 0,
+        base_day = stats.stats_day, base_secs = stats.today_secs or 0, base_pages = stats.today_pages or 0,
         at = now, done = false, credited = false,
     }
 end
@@ -133,12 +135,14 @@ end
 function Challenge.progress(state, stats)
     local kind = state.kind
     local have, need
+    local same_day = not state.base_day or state.base_day == stats.stats_day
+    local base_secs, base_pages = same_day and state.base_secs or 0, same_day and state.base_pages or 0
     if kind == "minutes" then
-        have, need = math.floor(math.max(0, (stats.today_secs or 0) - state.base_secs) / 60), state.target
+        have, need = math.floor(math.max(0, (stats.today_secs or 0) - base_secs) / 60), state.target
     elseif kind == "pages" then
-        have, need = math.max(0, (stats.today_pages or 0) - state.base_pages), state.target
+        have, need = math.max(0, (stats.today_pages or 0) - base_pages), state.target
     elseif kind == "streak" then
-        have, need = math.min(STREAK_SECS, math.max(0, (stats.today_secs or 0) - state.base_secs)), STREAK_SECS
+        have, need = math.min(STREAK_SECS, math.max(0, (stats.today_secs or 0) - base_secs)), STREAK_SECS
     else
         have, need = state.started_at and 1 or 0, 1
     end
@@ -178,6 +182,7 @@ function Challenge.normalize(raw, day)
     end
     return {
         day = raw.day, kind = raw.kind, target = target, hour = hour,
+        base_day = Mood.isDay(raw.base_day) and raw.base_day or nil,
         base_secs = number(raw.base_secs) or 0, base_pages = number(raw.base_pages) or 0,
         at = raw.at, started_at = number(raw.started_at),
         done = flag(raw.done), credited = flag(raw.credited),

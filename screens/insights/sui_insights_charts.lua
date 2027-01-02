@@ -20,6 +20,7 @@
 local CenterContainer = require("ui/widget/container/centercontainer")
 local AAPaint         = require("infra/sui_aa_paint")
 local Charts          = require("engines/sui_stats_charts")
+local Clock           = require("infra/stats/sui_stats_clock")
 local DateNames       = require("infra/sui_datenames")
 local Device          = require("device")
 local Font            = require("ui/font")
@@ -60,7 +61,7 @@ function InsightsCharts.sections(opts)
     local lbl_h    = face_lbl.size + SZ(Screen:scaleBySize(2))
     local bar_h    = math.max(SZ(Screen:scaleBySize(40)),
                          math.min(SZ(Screen:scaleBySize(90)), math.floor(avail_h * BAR_H_PCT)))
-    local now      = os.time()
+    local now      = Clock.now()
     local today    = os.date("*t", now)
 
     local function space(px)

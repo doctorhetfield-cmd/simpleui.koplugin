@@ -6,7 +6,7 @@
 --       days        distinct days the book was read
 --       total_secs  total reading time
 --       avg_time    average seconds per page (nil when unknown)
---       Cached by md5 and time-per-page cap; `force` skips the cache. A `shared_conn` is reused
+--       Cached by md5, time-per-page cap and start of the day; `force` skips the cache. A `shared_conn` is reused
 --       instead of opening a connection; when it fails with a fatal error,
 --       ctx.db_conn_fatal is set so the owner can discard it.
 --   BookStats.maxSecPerPage() → seconds
@@ -49,6 +49,7 @@
 
 local logger = require("logger")
 local Config = require("infra/sui_config")
+local Clock  = require("infra/stats/sui_stats_clock")
 local I18n   = require("infra/sui_i18n")
 local _      = I18n.translate
 local N_     = I18n.ngettext
@@ -67,10 +68,11 @@ local function touch(entry)
     entry.tick = tick
 end
 
--- The entry of `md5`, unless it was computed with another time-per-page cap.
-local function cacheGet(md5, cap)
+-- The entry of `md5`, unless it was computed with another time-per-page cap or
+-- start of the day.
+local function cacheGet(md5, cap, shift)
     local entry = entries[md5]
-    if not entry or entry.cap ~= cap then return nil end
+    if not entry or entry.cap ~= cap or entry.shift ~= shift then return nil end
     touch(entry)
     return entry.value
 end
@@ -82,7 +84,7 @@ local function cacheRemove(md5)
     end
 end
 
-local function cachePut(md5, value, cap)
+local function cachePut(md5, value, cap, shift)
     if not entries[md5] then
         if count >= CACHE_MAX then
             local oldest_md5, oldest_tick
@@ -96,8 +98,9 @@ local function cachePut(md5, value, cap)
         entries[md5] = {}
         count = count + 1
     end
-    entries[md5].value, entries[md5].cap = value, cap
-    touch(entries[md5])
+    local entry = entries[md5]
+    entry.value, entry.cap, entry.shift = value, cap, shift
+    touch(entry)
 end
 
 function BookStats.maxSecPerPage()
@@ -109,36 +112,39 @@ end
 -- Days read, total seconds, pages read and seconds capped per page of the
 -- book `id_book`, from the reading started within [range_start, range_end]
 -- (either bound optional). Zeros when there is none. ps_agg accumulates
--- per-page totals; the outer SELECT aggregates them. Relies on
+-- per-page totals; the outer SELECT aggregates them and counts the days of
+-- every row. Reading before the start of the day on the first date of the range
+-- counts for that date. Relies on
 -- page_stat_data's (id_book, page, start_time) index.
 local function queryAggregate(conn, id_book, range_start, range_end)
     local range_clause = ""
     if range_start then range_clause = range_clause .. string.format(" AND start_time >= %d", range_start) end
     if range_end   then range_clause = range_clause .. string.format(" AND start_time <= %d", range_end) end
+    local day = Clock.sqlDay("start_time")
+    if range_start then day = string.format("max(%s, '%s')", day, os.date("%Y-%m-%d", range_start)) end
     local days, secs, pages, capped = conn:rowexec(string.format([[
         WITH ps_agg AS (
             SELECT page,
-                   sum(duration)   AS page_dur,
-                   min(start_time) AS first_start
+                   sum(duration) AS page_dur
             FROM page_stat
             WHERE id_book = %d%s
             GROUP BY page
         )
         SELECT
-            count(DISTINCT date(first_start, 'unixepoch', 'localtime')),
+            (SELECT count(DISTINCT %s) FROM page_stat_data WHERE id_book = %d%s),
             sum(page_dur),
             count(*),
             sum(min(page_dur, %d))
         FROM ps_agg
-    ]], id_book, range_clause, BookStats.maxSecPerPage()))
+    ]], id_book, range_clause, day, id_book, range_clause, BookStats.maxSecPerPage()))
     return tonumber(days) or 0, tonumber(secs) or 0, tonumber(pages) or 0, tonumber(capped) or 0
 end
 
 function BookStats.fetch(md5, shared_conn, ctx, force)
     if not md5 then return nil end
-    local cap = BookStats.maxSecPerPage()
+    local cap, shift = BookStats.maxSecPerPage(), Clock.shift()
     if not force then
-        local cached = cacheGet(md5, cap)
+        local cached = cacheGet(md5, cap, shift)
         if cached then return cached end
     end
 
@@ -165,7 +171,7 @@ function BookStats.fetch(md5, shared_conn, ctx, force)
         end
     end
     if not shared_conn then pcall(function() conn:close() end) end
-    if result then cachePut(md5, result, cap) end
+    if result then cachePut(md5, result, cap, shift) end
     return result
 end
 
@@ -334,7 +340,7 @@ function BookStats.fetchStartTimes(books)
 
     local sql = string.format([[
         SELECT b.md5, MIN(ps.start_time)
-        FROM page_stat ps JOIN book b ON ps.id_book = b.id
+        FROM page_stat_data ps JOIN book b ON ps.id_book = b.id
         WHERE b.md5 IN (%s)
         GROUP BY b.id
     ]], table.concat(md5_list_q, ","))
@@ -356,12 +362,11 @@ function BookStats.fetchStartTimes(books)
     return start_dates
 end
 
--- The bounds are those of the ledger entry and pages count as they do there, so
--- the books add up to the figures of the day.
+-- The bounds are those of the ledger entry and the pages come from it, so the
+-- books add up to the figures of the day.
 local DAY_BOOKS_SQL = [[
     SELECT COALESCE(b.title, ''), COALESCE(b.authors, ''), COALESCE(b.md5, ''),
-           SUM(p.duration),
-           COUNT(DISTINCT CASE WHEN p.duration > 0 THEN p.page END)
+           SUM(p.duration), p.id_book
     FROM page_stat_data p LEFT JOIN book b ON b.id = p.id_book
     WHERE p.start_time >= %d AND p.start_time <= %d
     GROUP BY p.id_book HAVING SUM(p.duration) > 0
@@ -385,7 +390,7 @@ function BookStats.fetchDay(entry)
             authors = authors ~= "N/A" and authors:gsub("\n", ", ") or "",
             md5     = md5 ~= "" and md5 or nil,
             secs    = tonumber(rw[4][i]),
-            pages   = tonumber(rw[5][i]),
+            pages   = entry.by_book[tonumber(rw[5][i])] or 0,
         }
     end
     return books

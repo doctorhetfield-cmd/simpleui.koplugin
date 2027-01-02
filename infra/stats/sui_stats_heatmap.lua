@@ -11,6 +11,7 @@
 
 local Config = require("infra/sui_config")
 local Ledger = require("infra/stats/sui_stats_ledger")
+local Clock  = require("infra/stats/sui_stats_clock")
 
 local HD = {}
 
@@ -39,12 +40,10 @@ local function runQuery(shared_conn, sql, row_fn)
     return ok, err
 end
 
--- Epoch bounds [lo, hi) of the local days start_t..end_t.
+-- Epoch bounds [lo, hi) of the days of the noons start_t..end_t.
 local function dayBounds(start_t, end_t)
     local s, e = os.date("*t", start_t), os.date("*t", end_t)
-    local lo = os.time{ year = s.year, month = s.month, day = s.day, hour = 0 }
-    local hi = os.time{ year = e.year, month = e.month, day = e.day + 1, hour = 0 }
-    return lo, hi
+    return Clock.dayStart(s.year, s.month, s.day), Clock.dayStart(e.year, e.month, e.day + 1)
 end
 
 -- ---------------------------------------------------------------------------
@@ -70,7 +69,7 @@ end
 function HD.getWeekBlockRange(weeks, blocks_back)
     weeks       = weeks or 12
     blocks_back = blocks_back or 0
-    local today = os.date("*t")
+    local today = os.date("*t", Clock.now())
     local end_t = os.time({
         year = today.year, month = today.month,
         day  = today.day - (weeks * 7) * blocks_back,
@@ -92,8 +91,8 @@ function HD.maxBlocksBack(weeks, earliest_t)
     if not earliest_t or earliest_t <= 0 then return 0 end
     local blocks_back = 0
     while blocks_back < 500 do
-        local _, block_end = HD.getWeekBlockRange(weeks, blocks_back + 1)
-        if block_end < earliest_t then break end
+        local _, block_end = dayBounds(HD.getWeekBlockRange(weeks, blocks_back + 1))
+        if block_end <= earliest_t then break end
         blocks_back = blocks_back + 1
     end
     return blocks_back
@@ -111,11 +110,12 @@ function HD.getDailyReadingData(start_t, end_t, shared_conn)
 end
 
 -- Returns { [1..7] = { [0..23] = seconds_read } }, 1 = Monday, for the
--- inclusive [start_t, end_t] range.
+-- inclusive [start_t, end_t] range. The weekday is that of the day the reading
+-- belongs to; the hour is the one on the clock.
 function HD.getWeekdayHourReadingData(start_t, end_t, shared_conn)
     local start_str = os.date("%Y-%m-%d", start_t)
     local end_str   = os.date("%Y-%m-%d", end_t)
-    local today     = os.date("%Y-%m-%d")
+    local today     = Clock.key()
     local cache_key = start_str .. ".." .. end_str
     local stamp     = Config.getStatsDbStamp()
     local lo, hi    = dayBounds(start_t, end_t)
@@ -124,13 +124,13 @@ function HD.getWeekdayHourReadingData(start_t, end_t, shared_conn)
     if hit and hit.day == today and stamp and hit.stamp == stamp then return hit.data end
 
     local sql = string.format([[
-        SELECT strftime('%%w', start_time, 'unixepoch', 'localtime') AS dow,
+        SELECT strftime('%%w', start_time - %d, 'unixepoch', 'localtime') AS dow,
                CAST(strftime('%%H', start_time, 'unixepoch', 'localtime') AS INTEGER) AS hour,
                SUM(duration)
         FROM page_stat_data
         WHERE start_time >= %d AND start_time < %d
         GROUP BY dow, hour
-    ]], lo, hi)
+    ]], Clock.shift(), lo, hi)
 
     local data = {}
     for wd = 1, 7 do

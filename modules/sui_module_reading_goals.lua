@@ -32,6 +32,7 @@ local Focus        = require("engines/sui_focus")
 local UI           = require("infra/sui_core")
 local SUISettings  = require("infra/sui_store")
 local Goals        = require("infra/sui_goals")
+local Clock        = require("infra/stats/sui_stats_clock")
 local GoalPace     = require("infra/stats/sui_stats_goal_pace")
 local DateNames    = require("infra/sui_datenames")
 local ManualBooks  = require("features/sui_manual_books")
@@ -112,9 +113,13 @@ end
 
 local function _getYearStr()  return os.date("%Y") end
 local function _getMonthStr()
-    local t = os.date("*t")
-    return DateNames.monthShort()[t.month] or os.date("%b")
+    local now = Clock.now()
+    return DateNames.monthShort()[os.date("*t", now).month] or os.date("%b", now)
 end
+
+-- Changes with the day of the reading and with the calendar date, which the
+-- yearly goal follows.
+local function _dayKey() return os.date("%Y-%m-%d") .. "|" .. Clock.key() end
 
 -- Settings key suffixes, under pfx .. instance id (see M.setting_suffixes).
 local ELEM_ORDER_SUFFIX = "_elem_order"
@@ -401,14 +406,14 @@ end
 -- Builds a single inline row: Label [bar] XX%  detail
 -- Used by the Compact layout. All elements are horizontally laid out and vertically centred.
 -- lbl_w is pre-computed by _measureLblW so both rows share the same column width.
-local function buildCompactGoalRow(inner_w, lbl_w, group, label_str, pct, pct_str, detail_str, mark, on_tap, cd, ink)
+local function buildCompactGoalRow(inner_w, lbl_w, group, label_fn, pct, pct_str, detail_str, mark, on_tap, cd, ink)
     local state = { pct = pct, pct_str = pct_str, detail = detail_str, mark = mark }
     local frame = FrameContainer:new{
         bordersize = 0, padding = 0,
         dimen      = Geom:new{ w = inner_w, h = cd.row_h },
     }
     local function rebuild()
-        frame[1] = _buildInnerCompact(inner_w, lbl_w, group, label_str,
+        frame[1] = _buildInnerCompact(inner_w, lbl_w, group, label_fn(),
             state.pct, state.pct_str, state.detail, state.mark, cd, ink)
     end
     rebuild()
@@ -491,7 +496,7 @@ end
 
 -- Builds a two-line goal row: label + bar + pct on the first line, detail text below.
 -- Used by the Default layout. Accepts a pre-computed dims table from _scaledDims.
-local function buildGoalRow(inner_w, label_str, pct, pct_str, detail_str, mark, on_tap, d, ink)
+local function buildGoalRow(inner_w, label_fn, pct, pct_str, detail_str, mark, on_tap, d, ink)
     local state = { pct = pct, pct_str = pct_str, detail = detail_str, mark = mark }
     local frame = FrameContainer:new{
         bordersize     = 0,
@@ -499,7 +504,7 @@ local function buildGoalRow(inner_w, label_str, pct, pct_str, detail_str, mark, 
         padding_bottom = d.bot_pad,
     }
     local function rebuild()
-        frame[1] = _buildInnerDefault(inner_w, label_str,
+        frame[1] = _buildInnerDefault(inner_w, label_fn(),
             state.pct, state.pct_str, state.detail, state.mark, d, ink)
     end
     rebuild()
@@ -808,13 +813,13 @@ local function _ringTopGap(scale)
     return math.max(6, math.floor(_RING_TOP_GAP_BASE * scale))
 end
 
-local function buildGoalCardWidget(card_w, _card_h, label_str, pct, pct_str, detail_str, mark, status_str, on_tap, d, ink, ring_content)
+local function buildGoalCardWidget(card_w, _card_h, label_fn, pct, pct_str, detail_str, mark, status_str, on_tap, d, ink, ring_content)
     local host = WidgetContainer:new{}
     local ring_ref
     local side_w, side_h = card_w, card_w
     local function set_inner(p, ps, det, mk, st)
         local inner, ring, ring_d, total_h = _buildGoalCardInner(
-            card_w, card_w, label_str, p, ps, det, mk, st, d, ink, ring_content)
+            card_w, card_w, label_fn(), p, ps, det, mk, st, d, ink, ring_content)
         if ring_ref and ring_ref.free then ring_ref:free() end
         ring_ref = ring
         side_w = ring_d or card_w
@@ -954,7 +959,7 @@ local KINDS = {
     monthly = { label  = _getMonthStr,
                 done   = function(ctx) return (ctx.stats or {}).month_secs or 0 end,
                 pace   = function(done)
-                    return GoalPace.period(done, Goals.get("monthly"), GoalPace.monthElapsed(os.time()))
+                    return GoalPace.period(done, Goals.get("monthly"), GoalPace.monthElapsed(Clock.now()))
                 end,
                 format = _monthlyData,
                 on_tap = function() Goals.showDialog("monthly") end,
@@ -1047,12 +1052,10 @@ local function build(id, w, ctx)
     -- Content colours over the module fill.
     local ink = ctx.ink or Chrome.PLAIN_INK
 
-    -- Row labels, read once per build; the widest one sets the shared column width.
-    local labels, lbl_labels = {}, {}
-    for i, kind in ipairs(kinds) do
-        labels[kind] = KINDS[kind].label()
-        lbl_labels[i] = labels[kind]
-    end
+    -- The widest row label sets the shared column width. Each row reads its
+    -- own again when it is updated: the year and the month change with the day.
+    local lbl_labels = {}
+    for i, kind in ipairs(kinds) do lbl_labels[i] = KINDS[kind].label() end
 
     local show_pace = getShowPace(id, ctx.pfx)
 
@@ -1082,7 +1085,7 @@ local function build(id, w, ctx)
             if i > 1 then row[#row + 1] = HorizontalSpan:new{ width = gap } end
             local pct, pct_str, detail, mark, status_str = _rowData(kind, ctx, status, show_pace)
             local card_widget, card_update_fn = buildGoalCardWidget(
-                card_w, card_h, labels[kind], pct, pct_str, detail, mark, status_str, KINDS[kind].on_tap, cd,
+                card_w, card_h, KINDS[kind].label, pct, pct_str, detail, mark, status_str, KINDS[kind].on_tap, cd,
                 ink, ring_content)
             row[#row + 1] = card_widget
             addStop(kind, card_widget)
@@ -1118,7 +1121,7 @@ local function build(id, w, ctx)
             if i > 1 then rows_children[#rows_children+1] = VerticalSpan:new{ width = cd.row_gap } end
             local r = rows[kind]
             local row_widget, row_update_fn = buildCompactGoalRow(
-                inner_w, cd.lbl_w, group, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
+                inner_w, cd.lbl_w, group, KINDS[kind].label, r.pct, r.pct_str, r.detail, r.mark,
                 KINDS[kind].on_tap, cd, ink)
             rows_children[#rows_children+1] = row_widget
             addStop(kind, row_widget)
@@ -1135,7 +1138,7 @@ local function build(id, w, ctx)
             if i > 1 then rows_children[#rows_children+1] = VerticalSpan:new{ width = d.row_gap } end
             local r = rows[kind]
             local row_widget, row_update_fn = buildGoalRow(
-                inner_w, labels[kind], r.pct, r.pct_str, r.detail, r.mark,
+                inner_w, KINDS[kind].label, r.pct, r.pct_str, r.detail, r.mark,
                 KINDS[kind].on_tap, d, ink)
             rows_children[#rows_children+1] = row_widget
             addStop(kind, row_widget)
@@ -1146,7 +1149,7 @@ local function build(id, w, ctx)
     local final_frame = VerticalGroup:new(rows_children)
     final_frame._rg_update_funcs = rg_update_funcs
     final_frame._rg_charts = ctx.stat_charts
-    final_frame._rg_day = os.date("%Y-%m-%d")
+    final_frame._rg_day = _dayKey()
     return final_frame
     end)
     
@@ -1185,7 +1188,7 @@ local function updateStats(widget, ctx)
     local same_charts = widget._rg_charts == ctx.stat_charts
     widget._rg_charts = ctx.stat_charts
     -- The pace follows the date: a new day updates every row.
-    local today = os.date("%Y-%m-%d")
+    local today = _dayKey()
     local same_day = widget._rg_day == today
     widget._rg_day = today
     local any_updated = false

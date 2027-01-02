@@ -1,10 +1,13 @@
 -- sui_stats_year_ago.lua — Simple UI (Stats)
--- The week around today's date one year back: pure date arithmetic.
+-- The week around today's date one year back: date arithmetic only.
 --
 --   YearAgo.window(now) -> from_ts, to_ts
---     from_ts   00:00 three days before the date a year ago
---     to_ts     00:00 four days after it (exclusive)
+--     now       Clock.now() (infra/stats/sui_stats_clock)
+--     from_ts   start of the day three days before the date a year ago
+--     to_ts     start of the day four days after it (exclusive)
 --     29 February counts as 28 February of the year before.
+
+local Clock = require("infra/stats/sui_stats_clock")
 
 local YearAgo = {}
 
@@ -15,7 +18,7 @@ function YearAgo.window(now)
     local t = os.date("*t", now)
     local day = (t.month == 2 and t.day == 29) and 28 or t.day
     local function at(offset)
-        return os.time{ year = t.year - 1, month = t.month, day = day + offset, hour = 0 }
+        return Clock.dayStart(t.year - 1, t.month, day + offset)
     end
     return at(-DAYS_BEFORE), at(DAYS_AFTER)
 end

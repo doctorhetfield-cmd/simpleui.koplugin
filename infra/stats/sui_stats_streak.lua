@@ -20,6 +20,7 @@
 -- freeze mode on, what dates are frozen" policy decisions in the callers.
 
 local SUISettings = require("infra/sui_store")
+local Clock       = require("infra/stats/sui_stats_clock")
 
 local M = {}
 
@@ -54,7 +55,7 @@ M.prevDay = _prevDay
 --                  compute the "real" streak with no freeze influence at
 --                  all (this is what "Real streak only" mode must do).
 --   today, yesterday : "YYYY-MM-DD" overrides — mainly for tests. Default
---                  to the actual current calendar day/its predecessor.
+--                  to the current day of the statistics/its predecessor.
 --
 -- Returns the number of consecutive active days ending at today or
 -- yesterday (0 if neither today nor yesterday is active — i.e. the streak
@@ -70,7 +71,7 @@ function M.computeCurrentDayStreak(active_dates, opts)
         for _, d in ipairs(opts.frozen_dates) do set[d] = true end
     end
 
-    local today     = opts.today     or os.date("%Y-%m-%d")
+    local today     = opts.today     or Clock.today()
     local yesterday = opts.yesterday or _prevDay(today)
 
     local cur
@@ -233,7 +234,7 @@ function M.spendFreezeForYesterday()
     local avail = SUISettings:get(KEY_FREEZES) or 0
     if avail <= 0 then return false end
 
-    local yesterday = _prevDay(os.date("%Y-%m-%d"))
+    local yesterday = _prevDay(Clock.today())
     if M.isDateFrozen(yesterday) then return false end
 
     local dates = SUISettings:get(KEY_FROZEN_DATES) or {}

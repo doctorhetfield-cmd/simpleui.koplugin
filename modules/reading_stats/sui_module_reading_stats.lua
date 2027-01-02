@@ -45,6 +45,7 @@ local HD          = require("infra/stats/sui_stats_heatmap")
 local SpanGrid    = require("infra/sui_span_grid")
 local DateNames   = require("infra/sui_datenames")
 local Catalog     = require("modules/reading_stats/sui_catalog")
+local Clock       = require("infra/stats/sui_stats_clock")
 local GoalPace    = require("infra/stats/sui_stats_goal_pace")
 local Goals       = require("infra/sui_goals")
 local LibraryCounts = require("features/library/sui_library_counts")
@@ -767,7 +768,7 @@ local function ensureData(ctx, ids, mode)
     end
     if not ctx._needs_books and anyIn(ids, BOOK_STAT_IDS) then
         SP = SP or require("infra/stats/sui_stats_provider")
-        ctx.stats        = SP.get(ctx.db_conn, ctx.year_str, true)
+        ctx.stats        = SP.get(ctx.db_conn, true)
         ctx._needs_books = true
     end
 end
@@ -869,10 +870,10 @@ local GOAL_OF = { goal_year = "annual", goal_month = "monthly", goal_today = "da
 -- card reads them.
 local DERIVED = {
     heat_days_read = function(stats)
-        return stats.chart_days and daysRead(HD.lastDays(stats.chart_days, HEAT_DAYS, os.time()))
+        return stats.chart_days and daysRead(HD.lastDays(stats.chart_days, HEAT_DAYS, Clock.now()))
     end,
     consistency_days = function(stats)
-        return stats.chart_days and HD.lastDays(stats.chart_days, CONSISTENCY_DAYS, os.time())
+        return stats.chart_days and HD.lastDays(stats.chart_days, CONSISTENCY_DAYS, Clock.now())
     end,
     consistency_active = function(stats)
         return stats.consistency_days and daysRead(stats.consistency_days)
@@ -890,7 +891,7 @@ local DERIVED = {
         return GoalPace.year(stats.books_year, Goals.get("annual"), os.time())
     end,
     goal_month = function(stats)
-        return GoalPace.period(stats.month_secs, Goals.get("monthly"), GoalPace.monthElapsed(os.time()))
+        return GoalPace.period(stats.month_secs, Goals.get("monthly"), GoalPace.monthElapsed(Clock.now()))
     end,
     goal_today = function(stats)
         return GoalPace.period(stats.today_secs, Goals.get("daily"), nil)
@@ -916,7 +917,7 @@ local DERIVED = {
     week_delta = function(stats)
         local days, week = stats.chart_days, stats.chart_week
         if not (days and week) then return nil end
-        local now = os.time()
+        local now = Clock.now()
         return HD.weekDelta(HD.weekValues(days, now, 0), HD.weekValues(days, now, -1), week.today)
     end,
 }
@@ -1069,7 +1070,7 @@ end
 local function _buildMonthBars(stats, d, max_w, free_h, clr_blk)
     local days = stats.chart_days
     if not days then return nil end
-    local now = os.time()
+    local now = Clock.now()
     local t = os.date("*t", now)
     local month = HD.monthDays(days, t.year, t.month)
     local bar_w, gap = Charts.fitBars(#month, max_w, d.bar_max)
@@ -1090,7 +1091,7 @@ end
 local function _buildHeatmap(stats, d, max_w, free_h, clr_blk)
     local days = stats.chart_days
     if not days then return nil end
-    local now = os.time()
+    local now = Clock.now()
     local size, gap, cols, gap_x = Charts.fitGrid(7, HD.HEAT_WEEKS, max_w, free_h, d.dot_max, 12)
     if size then
         local grid = HD.heatGrid(days, cols, now)
@@ -1114,7 +1115,7 @@ local function _buildWeekCompare(stats, d, max_w, free_h, clr_blk)
     if not days then return nil end
     local bar_w, gap = Charts.fitBars(7, max_w, d.bar_max, true)
     if not bar_w then return nil end
-    local now = os.time()
+    local now = Clock.now()
     return Charts.bars{
         values = HD.weekValues(days, now, 0), ghost = HD.weekValues(days, now, -1),
         bar_w = bar_w, gap = gap, avail_h = free_h, color = clr_blk,

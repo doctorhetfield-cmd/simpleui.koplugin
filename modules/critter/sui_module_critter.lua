@@ -85,7 +85,6 @@ local SUIFonts    = require("infra/sui_fonts")
 local Recommend   = require("modules/critter/sui_recommend")
 local Challenge   = require("modules/critter/sui_challenge")
 local Goals       = require("infra/sui_goals")
-local SUISettings = require("infra/sui_store")
 local Focus       = require("engines/sui_focus")
 local UI          = require("infra/sui_core")
 local Chrome      = require("features/sui_module_chrome")
@@ -93,6 +92,8 @@ local SUIStyle    = require("features/sui_style")
 local Assets      = require("modules/critter/sui_assets")
 local Book        = require("modules/critter/sui_book")
 local Bubble      = require("modules/critter/sui_bubble")
+local Celebration = require("modules/critter/sui_celebration")
+local Clock       = require("infra/stats/sui_stats_clock")
 local Mood        = require("modules/critter/sui_mood")
 local Phrases     = require("modules/critter/sui_phrases")
 local ReactionLines = require("modules/critter/sui_reaction_lines")
@@ -108,18 +109,9 @@ local Screen = Device.screen
 local KEY_SIDE   = "critter_side"      -- "left" | "right"
 local KEY_ALIGN  = "critter_align"     -- "left" | "center" | "right"
 
--- Longest streak already celebrated, shared by every screen.
-local BEST_STREAK_KEY = "simpleui_critter_best_streak"
-local BEST_DAY_KEY    = "simpleui_critter_best_streak_day"
-local CELEBRATED_KEY  = "simpleui_critter_celebrated"   -- token of the last achievement shown
-
 local SIDES   = { "left", "right" }
 local ALIGNS  = { "left", "center", "right" }
 local DEFAULT_ALIGN = "center"
-
--- A streak is a record from this length on, and a milestone at these lengths.
-local MIN_RECORD_STREAK = 3
-local MILESTONES = { [7] = true, [14] = true, [30] = true, [50] = true, [100] = true, [365] = true }
 
 -- Seconds after which a phrase that is still valid gives way to another one.
 local REROLL_SECS = 20 * 60
@@ -205,27 +197,6 @@ local function observeReactions(with_device)
     if ok then Reactions.observeDevice(capacity, charging == true) end
 end
 
--- True on the day `streak` beat the longest streak of the reading history
--- (`longest`, which includes the current run). The first longest streak seen
--- only sets the mark; the one already celebrated and the day it was reached
--- are remembered.
-local function trackStreakRecord(streak, longest)
-    if not (streak and longest) then return false end
-    local today = os.date("%Y-%m-%d")
-    local best = tonumber(SUISettings:get(BEST_STREAK_KEY))
-    if best == nil or longest < best then
-        SUISettings:setNoFlush(BEST_STREAK_KEY, longest)
-        return false
-    end
-    if longest > best then
-        SUISettings:setNoFlush(BEST_STREAK_KEY, longest)
-        if streak < longest then return false end
-        SUISettings:setNoFlush(BEST_DAY_KEY, today)
-        return streak >= MIN_RECORD_STREAK
-    end
-    return streak == longest and streak >= MIN_RECORD_STREAK and SUISettings:get(BEST_DAY_KEY) == today
-end
-
 -- Id of the critter chosen.
 local function critterId()
     local critter = Assets.get(CritterSettings.pick())
@@ -239,7 +210,7 @@ local function collectFacts(ctx)
     local streak = stats.streak
     -- Stale statistics (first paint after a return) may be from a past day: they
     -- only move the mood to today, the reading is credited once they are fresh.
-    Mood.update(os.date("%Y-%m-%d"), not ctx.stats_stale and stats.today_secs or nil, Goals.get("daily"))
+    Mood.update(Clock.today(), not ctx.stats_stale and stats.today_secs or nil, Goals.get("daily"))
     local facts = {
         period           = Phrases.period(now.hour),
         weekday          = now.wday,
@@ -247,9 +218,10 @@ local function collectFacts(ctx)
         month            = now.month,
         day              = now.day,
         streak           = streak,
-        streak_record    = trackStreakRecord(streak, stats.longest_streak),
-        streak_milestone = streak ~= nil and MILESTONES[streak] == true,
+        streak_record    = Celebration.trackRecord(streak, stats.longest_streak, stats.today_secs),
+        streak_milestone = Celebration.isMilestone(streak, stats.today_secs),
         books_year       = stats.books_year,
+        stats_day        = Clock.today(),
         today_secs       = stats.today_secs,
         today_pages      = stats.today_pages,
         stats_fresh      = not ctx.stats_stale,
@@ -280,16 +252,6 @@ local function factsKey(facts, signature)
         facts.book and facts.book.title or "", facts.book and facts.book.percent or "",
         facts.book and facts.book.days or "",
     }, "|")
-end
-
--- Token of the achievement (streak record or milestone) the critter has still
--- to celebrate today, nil when there is none or it was already shown.
-local function celebrationDue(facts)
-    local kind = (facts.streak_record and "record") or (facts.streak_milestone and "milestone")
-    if not kind then return nil end
-    local token = table.concat({ os.date("%Y-%m-%d"), kind, facts.streak }, ":")
-    if SUISettings:get(CELEBRATED_KEY) == token then return nil end
-    return token
 end
 
 -- { key, signature, phrase, at, cold, sticky } of the phrase every critter shows,
@@ -336,7 +298,7 @@ local function choosePhrase(facts, opts, signature, force)
             return line
         end
     end
-    local due = celebrationDue(facts)
+    local due = Celebration.due(facts)
     local last = _shown
     if not force and last and now - last.at < REROLL_SECS then
         if last.sticky then return last.phrase end
@@ -353,7 +315,7 @@ local function choosePhrase(facts, opts, signature, force)
         end
     end
     local phrase = Phrases.pick(facts, opts, due ~= nil)
-    if due and phrase and phrase.source.celebrate then SUISettings:setNoFlush(CELEBRATED_KEY, due) end
+    if due and phrase and phrase.source.celebrate then Celebration.shown(due) end
     _shown = {
         key = key, signature = signature, phrase = phrase, at = now,
         cold = facts.streak == nil,

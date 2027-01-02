@@ -6,6 +6,7 @@
 -- a book suggestion, a game (sui_games.lua) or a quote. The window that shows the exchange is
 -- sui_talk_window.lua.
 
+local Clock      = require("infra/stats/sui_stats_clock")
 local Dialog     = require("modules/critter/sui_dialog")
 local GameLines  = require("modules/critter/sui_game_lines")
 local Games      = require("modules/critter/sui_games")
@@ -23,7 +24,7 @@ local WIN_GAIN = 1
 
 -- The mood on today's date: a new day starts from that day's cap.
 local function currentState()
-    return Mood.rollDay(Mood.read(), os.date("%Y-%m-%d"))
+    return Mood.rollDay(Mood.read(), Clock.today())
 end
 
 local function applyDelta(delta)

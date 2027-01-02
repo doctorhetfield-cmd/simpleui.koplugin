@@ -1605,9 +1605,6 @@ function ScreenWidget:_buildCtx()
     -- on-demand query, gated the same way.
     local needs_charts = Registry.wantsData(self._pfx, "charts")
 
-    -- Compute once here; reused by SP.get and stored in ctx so the async
-    -- refresh tick (scheduleIn 50ms) does not need a second os.date call.
-    local year_str    = os.date("%Y")
     local stats_data  = nil
     if wants_stats then
         local SP = _getStatsProvider()
@@ -1615,7 +1612,7 @@ function ScreenWidget:_buildCtx()
             if self._defer_stats then
                 stats_data = SP.getStale() or {}
             else
-                stats_data = SP.get(self._db_conn, year_str, needs_books)
+                stats_data = SP.get(self._db_conn, needs_books)
             end
             if stats_data and stats_data.db_conn_fatal then
                 logger.warn("simpleui: screen (" .. tostring(self._id) .. "): StatsProvider reported fatal DB error — dropping connection")
@@ -1704,7 +1701,6 @@ function ScreenWidget:_buildCtx()
         _needs_records         = needs_records,
         _needs_year            = needs_year,
         _needs_charts          = needs_charts,
-        year_str               = year_str,   -- cached once per render; re-used by async tick
         landscape_factor       = landscape_factor,
         pfx                    = self._pfx,
         pfx_qa                 = self._pfx_qa,
@@ -2979,7 +2975,7 @@ function ScreenWidget:_scheduleDataRefresh(stats_only)
         { run = function()
             local SP = _getStatsProvider()
             if not SP then return end
-            local new_stats = SP.get(self._db_conn, self._ctx_cache.year_str, self._ctx_cache._needs_books)
+            local new_stats = SP.get(self._db_conn, self._ctx_cache._needs_books)
             if new_stats then self._ctx_cache.stats = new_stats end
             if self._ctx_cache._needs_status and SP.getStatusCounts then
                 self._ctx_cache.status_counts = SP.getStatusCounts()

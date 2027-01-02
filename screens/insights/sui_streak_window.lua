@@ -23,6 +23,7 @@ local Charts          = require("engines/sui_stats_charts")
 local Frames          = require("screens/insights/sui_insights_frames")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Data            = require("screens/insights/sui_insights_data")
+local Clock           = require("infra/stats/sui_stats_clock")
 local DayScreen       = require("screens/stats/sui_day_screen")
 
 local M = {}
@@ -81,7 +82,7 @@ end
 -- activity), "frozen" (a spent freeze; none when the freeze mechanic is off)
 -- or "none".
 local function _smRecentDayStates(count)
-    local t = os.date("*t")
+    local t = os.date("*t", Clock.now())
     local dates = {}
     for i = count - 1, 0, -1 do
         dates[#dates + 1] = os.date("%Y-%m-%d", os.time{ year = t.year, month = t.month, day = t.day - i, hour = 12 })
@@ -196,7 +197,7 @@ function M.show(opts)
 
     local freeze_mode_on = SUIStreak.isFreezeModeEnabled()
 
-    local now_t = os.date("*t")
+    local now_t = os.date("*t", Clock.now())
     local selected_year  = now_t.year
     local selected_month = now_t.month
     -- Earliest year the month selector offers: the first year with any
@@ -220,7 +221,7 @@ function M.show(opts)
         -- never an arbitrary past day, so at most one cell in the whole
         -- calendar is ever tappable for this.
         local freezes_available   = freeze_mode_on and SUIStreak.getFreezesAvailable() or 0
-        local today_t             = os.date("*t")
+        local today_t             = os.date("*t", Clock.now())
         -- Noon of yesterday: a DST change cannot move it to another day.
         local yest_ts             = os.time{ year = today_t.year, month = today_t.month, day = today_t.day - 1, hour = 12 }
         local yest_str            = freeze_mode_on and os.date("%Y-%m-%d", yest_ts) or nil
